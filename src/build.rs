@@ -221,7 +221,7 @@ struct LayerWork {
 /// stat (per subset) → global scale training → scale mapping → position
 /// adjustment; coord transform happens at render time (paper §6.3).
 pub fn build(spec: &PlotSpec) -> GogResult<BuiltPlot> {
-    if spec.layers.is_empty() {
+    if spec.layers.is_empty() && spec.images.is_empty() {
         return Err(GogError::Spec(
             "plot has no layers; add e.g. geom_point()".into(),
         ));
@@ -2566,6 +2566,24 @@ mod tests {
         let built2 = build(&spec2).unwrap();
         let md2 = built2.layers[0].panels[0].as_ref().unwrap();
         assert_eq!(md2.image, vec!["const.png".to_string(); 2]);
+    }
+
+    #[test]
+    fn annotation_only_plot_builds() {
+        // A plot with image annotations but zero layers (the true-color
+        // geom_raster path) builds and normalizes its annotation.
+        let spec = PlotSpec {
+            images: vec![ImageSpec {
+                data: Arc::from(vec![0u8; 4]),
+                xmin: -0.5,
+                xmax: 2.5,
+                ymin: -0.5,
+                ymax: 1.5,
+            }],
+            ..PlotSpec::default()
+        };
+        let built = build(&spec).unwrap();
+        assert_eq!(built.images.len(), 1);
     }
 
     #[test]

@@ -1,5 +1,47 @@
 # Changelog
 
+## Unreleased
+
+Native ndarray input and imshow-style raster rendering.
+
+### Data input
+- numpy ndarrays are accepted natively: dict column values may be
+  ndarrays (or any `tolist()`-able array-like — pandas Series, pyarrow
+  arrays) and are converted through `tolist()` so numeric dtypes infer
+  correctly instead of stringifying; nested column values now error with
+  guidance instead of silently garbling.
+- A 1-D ndarray passed as plot data becomes a single `value` column; a
+  2-D ndarray is treated as an image (`x` = column index, `y` = row
+  index, `value` = intensity).
+
+### geom_raster
+- `geom_raster(image=<2-D array>)` renders the array like matplotlib's
+  `imshow`: `x` = column index, `y` = row index, value on the fill
+  scale, cell edges at half-pixel extents, position scales pinned to the
+  pixel grid with no expansion, and (default `origin="upper"`) a
+  reversed y axis putting row 0 at the top; `origin="lower"` restores
+  bottom-up rows.
+- `geom_raster(image=<3-D (H, W, 3|4) array>)` renders true-color
+  RGB(A): float arrays are read as `[0, 1]` intensities (clamped, like
+  imshow), other dtypes as `[0, 255]`, encoded to PNG and stretched
+  across the pixel grid as an under-layer annotation (no fill scale, no
+  legend).
+- `geom_raster()` with no position aesthetics and image-style data
+  (columns `x`, `y`, `value` — e.g. `ggplot(two_d_array)`) auto-maps
+  `x`/`y`/`fill` and applies the same image geometry.
+
+### Rendering
+- Tile/raster layers above 4096 cells rasterize into an offscreen bitmap
+  embedded in the SVG output, keeping document size independent of the
+  cell count (a 570×570 image previously emitted ~325k `<rect>`
+  elements, ~26 MB, which marimo refuses to display).
+- `build()` accepts annotation-only plots (image annotations with no
+  layers), which the true-color path relies on.
+- `Scale::range()` keeps the transformed domain ordered under a
+  decreasing transform, so `scale_y_reverse` combined with explicit
+  limits orients correctly (low values at the top) instead of silently
+  un-reversing.
+
 ## 0.2.0
 
 Images, heatmaps and Jupyter/marimo integration.

@@ -112,11 +112,18 @@ ggplot(df, aes(x="price", y=after_stat("density"))).geom_histogram(bin_width=500
 # 2d-binned heatmap (Table 7's bin2d) and a matrix raster
 ggplot(df, aes(x="x", y="y", fill=after_stat("count"))).stat_bin2d(bins=16)
 ggplot(grid, aes(x="col", y="row", fill="v")).geom_raster()
+
+# Images: an ndarray renders like plt.imshow (row 0 at top, pixel axes)
+ggplot(image).geom_raster()          # 2-D grayscale → fill-scale heatmap
+ggplot().geom_raster(image=rgb)      # 3-D H×W×3 array → true-color image
+ggplot().geom_raster(image=image, origin="upper")
 ```
 
 Every chain method returns a new cheap clone, so partial specs stay
 reusable. Data sources: anything exposing `__arrow_c_stream__` (polars,
-pandas ≥ 2.2, pyarrow) or a plain dict of lists. Jupyter and marimo
+pandas ≥ 2.2, pyarrow), a plain dict of columns (1-D numpy arrays work
+as column values), or an ndarray (1-D → a `value` column; 2-D → an
+image). Jupyter and marimo
 render plots automatically via the `_repr_html_` / `_repr_svg_` /
 `_repr_png_` display hooks and `_repr_mimebundle_`; `display()` shows
 explicitly (falling back to a browser tab outside notebooks).

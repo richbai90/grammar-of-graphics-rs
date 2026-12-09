@@ -179,6 +179,21 @@ def heatmap_tour(dirpath: Path) -> None:
     )
     dirpath.joinpath("tour_raster_matrix.svg").write_text(mat.svg(450, 400))
 
+    # An ndarray rendered imshow-style: geom_raster(image=...) with row 0
+    # at the top and pixel-grid axes (no numpy needed — nested lists work).
+    size = 48
+    image = [
+        [
+            int(255 * ((cx / (size - 1)) + (1 - cy / (size - 1))) / 2)
+            for cx in range(size)
+        ]
+        for cy in range(size)
+    ]
+    imshow = (
+        ggplot().geom_raster(image=image).ggtitle("geom_raster image array")
+    )
+    dirpath.joinpath("tour_raster_image.svg").write_text(imshow.svg(420, 400))
+
 
 def main() -> None:
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("gallery")

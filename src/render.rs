@@ -648,9 +648,14 @@ fn draw_layer<DB: DrawingBackend>(
         crate::geom::GeomKind::Path => draw_paths(panel, md, tf, pr, false)?,
         crate::geom::GeomKind::Line => draw_paths(panel, md, tf, pr, true)?,
         crate::geom::GeomKind::Polygon => draw_polygons(panel, md, tf, pr)?,
-        // Rectangle-cell renderings (heatmaps, rasters).
+        // Rectangle-cell renderings (heatmaps, rasters). Dense layers go
+        // through an offscreen bitmap so SVG output stays small.
         crate::geom::GeomKind::Tile | crate::geom::GeomKind::Raster => {
-            draw_tiles(panel, md, tf, pr)?
+            if is_heavy_tile_layer(layer) {
+                draw_tiles_offscreen(panel, md, tf, pr)?
+            } else {
+                draw_tiles(panel, md, tf, pr)?
+            }
         }
         crate::geom::GeomKind::Image => draw_images(panel, md, tf, pr, imgs)?,
         // Interval renderings (paper Fig. 6) all read the rect geometry.
@@ -1064,6 +1069,59 @@ fn draw_tiles<DB: DrawingBackend>(
             .map_err(backend_err)?;
     }
     Ok(())
+}
+
+/// Cell count above which a tile/raster layer renders through an offscreen
+/// bitmap instead of one vector rectangle per cell: an image-sized raster
+/// would otherwise emit hundreds of thousands of `<rect>` elements (tens of
+/// MB of SVG) and a proportional render cost.
+const HEAVY_TILES: usize = 4096;
+
+/// True when a tile/raster layer holds enough cells to warrant the
+/// offscreen bitmap path.
+fn is_heavy_tile_layer(layer: &BuiltLayer) -> bool {
+    matches!(
+        layer.geom.kind,
+        crate::geom::GeomKind::Tile | crate::geom::GeomKind::Raster
+    ) && layer
+        .panels
+        .iter()
+        .flatten()
+        .map(|md| md.rects.len())
+        .sum::<usize>()
+        > HEAVY_TILES
+}
+
+/// Render a dense tile/raster layer by rasterizing its cells into an
+/// offscreen RGB buffer (pre-filled with the panel background) and blitting
+/// it into the panel. On the SVG backend the bitmap is embedded directly,
+/// keeping the document size independent of the cell count.
+fn draw_tiles_offscreen<DB: DrawingBackend>(
+    panel: &DrawingArea<DB, Shift>,
+    md: &MappedData,
+    tf: &PanelTransform,
+    pr: &PanelRect,
+) -> GogResult<()> {
+    let (w, h) = (pr.w.max(1), pr.h.max(1));
+    let len = w as usize * h as usize * 3;
+    let mut buf: Vec<u8> = PANEL_BG_RGB.iter().copied().cycle().take(len).collect();
+    {
+        let offscreen = BitMapBackend::with_buffer(&mut buf, (w, h)).into_drawing_area();
+        let local = PanelRect { x: 0, y: 0, w, h };
+        draw_tiles(&offscreen, md, tf, &local)?;
+        offscreen.present().map_err(backend_err)?;
+    }
+    let img = image::RgbImage::from_raw(w, h, buf)
+        .ok_or_else(|| GogError::Render("tile buffer size mismatch".into()))?;
+    blit_image(
+        panel,
+        &image::DynamicImage::ImageRgb8(img),
+        pr.x,
+        pr.y,
+        w,
+        h,
+        1.0,
+    )
 }
 
 /// Per-row image stamps: each row's `image` aesthetic holds a file path;

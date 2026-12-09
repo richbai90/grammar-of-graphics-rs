@@ -100,9 +100,17 @@ class Plot:
         """Add a tile layer: rectangle cells centered at (x, y) with
         small gaps (``width=`` sets the cell fraction, default 0.9)."""
 
-    def geom_raster(self, **kwargs: Any) -> Plot:
+    def geom_raster(
+        self,
+        image: Any | None = None,
+        origin: str | None = None,
+        **kwargs: Any,
+    ) -> Plot:
         """Add a raster layer: rectangle cells centered at (x, y)
-        filling their extents completely."""
+        filling their extents completely. ``image=`` takes a 2-D numeric
+        array (rendered like imshow: row 0 at top, value on the fill
+        scale, pixel-grid axes) or a 3-D (H, W, 3|4) RGB(A) array (true
+        colors); ``origin=`` is "upper" (default) or "lower"."""
 
     def geom_image(self, **kwargs: Any) -> Plot:
         """Add an image-stamp layer: ``image=`` (a column of file paths)

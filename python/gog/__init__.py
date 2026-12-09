@@ -15,8 +15,10 @@ Typical usage::
         .save("plot.png"))
 
 Data may be any object exposing ``__arrow_c_stream__`` (polars, pandas,
-pyarrow) or a plain dict of lists. In Jupyter, plots render
-automatically via the PNG/SVG repr hooks.
+pyarrow), a plain dict of columns (1-D numpy arrays accepted as column
+values), or an ndarray (1-D → a ``value`` column, 2-D → an image for
+``geom_raster``). In Jupyter, plots render automatically via the
+PNG/SVG repr hooks.
 
 The public API here is plain, documented Python that wraps the compiled
 :gmod:`gog._native` module, so editors and ``help()`` show complete
@@ -87,8 +89,12 @@ def ggplot(data: Any | None = None, mapping: "_native.aes | None" = None) -> "Pl
 
     Args:
         data: A dataframe exposing ``__arrow_c_stream__`` (polars,
-            pandas ≥ 2.2, pyarrow) or a dict of lists (values may be
-            numbers, strings, bools or ``None`` for missing).
+            pandas ≥ 2.2, pyarrow), a dict of columns (values may be
+            lists, tuples, 1-D numpy arrays or other ``tolist()``-able
+            array-likes, with numbers, strings, bools or ``None`` for
+            missing), or an ndarray: 1-D becomes a ``value`` column and
+            2-D is treated as an image (``x`` = column index, ``y`` =
+            row index, ``value`` = intensity) for `geom_raster`.
         mapping: The plot-default aesthetic mapping from :func:`aes`.
             Layers may override any aesthetic per layer (paper §4).
 
@@ -234,10 +240,35 @@ class Plot:
         (paper §3.1.3)."""
         return Plot._from_inner(self._inner.geom_tile(**kwargs))
 
-    def geom_raster(self, **kwargs: Any) -> "Plot":
+    def geom_raster(
+        self,
+        image: "Any | None" = None,
+        origin: "str | None" = None,
+        **kwargs: Any,
+    ) -> "Plot":
         """Add a raster layer: rectangle cells centered at ``(x, y)``
-        filling their extents completely (no gaps)."""
-        return Plot._from_inner(self._inner.geom_raster(**kwargs))
+        filling their extents completely (no gaps).
+
+        Pass a 2-D numeric array (numpy ndarray or nested sequences) as
+        ``image=`` to render it the way matplotlib's ``imshow`` does:
+        ``x`` = column index, ``y`` = row index (row 0 at the top for the
+        default ``origin="upper"``), the value on the fill scale, and the
+        axes pinned to the pixel grid with no padding. A 3-D ``(H, W, 3
+        | 4)`` array renders as a true-color RGB(A) image — float arrays
+        are treated as ``[0, 1]`` intensities, other dtypes as ``[0,
+        255]`` (channels are used as-is; convert BGR→RGB yourself when
+        coming from cv2).
+
+        With no position aesthetics mapped and image-style plot data
+        (columns ``x``, ``y``, ``value`` — e.g. ``ggplot(two_d_array)``),
+        the mapping and image geometry are applied automatically.
+
+        Args:
+            image: A 2-D value array or a 3-D RGB(A) array to render.
+            origin: ``"upper"`` (default, row 0 at the top like imshow)
+                or ``"lower"`` (row 0 at the bottom).
+        """
+        return Plot._from_inner(self._inner.geom_raster(image=image, origin=origin, **kwargs))
 
     def geom_image(
         self,

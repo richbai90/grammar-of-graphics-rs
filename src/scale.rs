@@ -451,13 +451,17 @@ impl Scale {
 
     /// Continuous range in transformed space after training/limits.
     pub fn range(&self) -> (f64, f64) {
-        match (&self.limits, self.trained) {
+        let (lo, hi) = match (&self.limits, self.trained) {
             (Some(ScaleLimits::Continuous(lo, hi)), _) => {
                 (self.transform.apply(*lo), self.transform.apply(*hi))
             }
             (None, Some((lo, hi))) => (lo, hi),
             _ => (0.0, 1.0),
-        }
+        };
+        // A decreasing transform (Reverse) maps (lo, hi) to a descending
+        // pair; keep the returned range ascending so mapping stays a
+        // monotone interpolation over the trained/limited domain.
+        if lo <= hi { (lo, hi) } else { (hi, lo) }
     }
 
     /// Discrete/ordered level table after training/limits.
@@ -1001,6 +1005,24 @@ mod tests {
         s.limits = Some(ScaleLimits::Continuous(10.0, 50.0));
         s.train_continuous(100.0);
         assert_eq!(s.range(), (10.0, 50.0));
+    }
+
+    #[test]
+    fn reverse_with_limits_keeps_low_values_at_top() {
+        // ggplot2 semantics: scale_y_reverse puts LOW data values at the
+        // top of the panel, with or without explicit limits. The transformed
+        // limits pair is descending, so range() must reorder it.
+        let mut s = continuous_scale();
+        s.transform = Transform::Reverse;
+        s.limits = Some(ScaleLimits::Continuous(0.0, 100.0));
+        assert_eq!(s.range(), (-100.0, 0.0));
+        let (t_lo, t_mid, t_hi) = (
+            s.map_continuous(s.transform_value(0.0)),
+            s.map_continuous(s.transform_value(50.0)),
+            s.map_continuous(s.transform_value(100.0)),
+        );
+        assert!(t_lo > t_mid && t_mid > t_hi, "low values map higher up");
+        assert!((t_mid - 0.5).abs() < 1e-12);
     }
 
     #[test]

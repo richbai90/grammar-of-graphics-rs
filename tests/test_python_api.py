@@ -4,6 +4,7 @@ Run with the built extension installed:  maturin develop && python -m unittest t
 """
 import base64
 import os
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -327,6 +328,110 @@ class TestImagesAndHeatmaps(unittest.TestCase):
         # No IPython in the venv: display() falls back to show(), which
         # writes a PNG to the temp dir (webbrowser open is best-effort).
         p.display()
+
+
+try:
+    import numpy as np
+
+    HAS_NUMPY = True
+except ImportError:  # pragma: no cover - numpy is expected in the venv
+    HAS_NUMPY = False
+
+
+@unittest.skipUnless(HAS_NUMPY, "numpy not installed")
+class TestNdarrayInput(unittest.TestCase):
+    """Native ndarray data and imshow-style geom_raster rendering."""
+
+    def test_dict_with_ndarray_columns(self):
+        df = {
+            "x": np.arange(6, dtype=np.float32),
+            "y": np.arange(6) * 2.0,
+            "g": np.array(["a", "b"] * 3),
+        }
+        p = ggplot(df, aes(x="x", y="y", color="g")).geom_point()
+        self.assertTrue(p.svg(300, 200).startswith("<svg"))
+
+    def test_ndarray_layer_data_kwarg(self):
+        p = ggplot(DF, aes(x="x", y="y")).geom_point(
+            data={"x": np.arange(4), "y": np.arange(4)}
+        )
+        self.assertTrue(p.svg(300, 200).startswith("<svg"))
+
+    def test_one_dim_array_data(self):
+        p = ggplot(np.arange(20), aes(x="value")).geom_histogram()
+        self.assertTrue(p.svg(300, 200).startswith("<svg"))
+
+    def test_two_dim_array_data_is_image(self):
+        img = np.arange(12, dtype=np.uint8).reshape(3, 4)
+        p = ggplot(img).geom_raster()
+        svg = p.svg(300, 200)
+        self.assertTrue(svg.startswith("<svg"))
+        self.assertIn("<rect", svg)
+        self.assertEqual(p.png(300, 200)[:4], b"\x89PNG")
+
+    def test_geom_raster_image_kwarg(self):
+        img = np.arange(12, dtype=np.uint8).reshape(3, 4)
+        p = ggplot().geom_raster(image=img)
+        self.assertIn("<rect", p.svg(300, 200))
+
+    def test_geom_raster_nested_list_image(self):
+        p = ggplot().geom_raster(image=[[1, 2], [3, 4]])
+        self.assertIn("<rect", p.svg(300, 200))
+
+    def test_geom_raster_row_order_origin_upper(self):
+        # Row 0 (value 0, dark gradient end) must render ABOVE row 1
+        # (value 255, light end): SVG y grows downward, so row 0's cell
+        # rect must have the smaller y.
+        img = np.array([[0], [255]], dtype=np.uint8)
+        svg = ggplot().geom_raster(image=img).svg(200, 200)
+        cells = []
+        for m in re.finditer(r"<rect ([^>]+)/>", svg):
+            attrs = dict(re.findall(r'(\w+)="([^"]*)"', m.group(1)))
+            fill = attrs.get("fill", "")
+            if (
+                fill.startswith("#")
+                and fill not in ("#FFFFFF", "#EBF0F5")
+                and float(attrs["width"]) > 5
+                and float(attrs["height"]) > 5
+            ):
+                cells.append((float(attrs["y"]), fill))
+        self.assertEqual(len(cells), 2, svg)
+        self.assertLess(cells[0][0], cells[1][0])
+        self.assertNotEqual(cells[0][1], cells[1][1])
+
+    def test_geom_raster_rgb_true_color(self):
+        img = np.zeros((2, 3, 3), dtype=np.uint8)
+        img[:, :, 0] = 255  # red
+        p = ggplot().geom_raster(image=img)
+        svg = p.svg(300, 200)
+        # True-color path embeds a bitmap instead of per-cell rects.
+        self.assertIn("<image", svg)
+        self.assertEqual(p.png(300, 200)[:4], b"\x89PNG")
+
+    def test_geom_raster_origin_lower(self):
+        img = np.array([[0], [255]], dtype=np.uint8)
+        p = ggplot().geom_raster(image=img, origin="lower")
+        self.assertTrue(p.svg(200, 200).startswith("<svg"))
+
+    def test_geom_raster_rejects_bad_origin(self):
+        with self.assertRaises(ValueError):
+            ggplot().geom_raster(image=np.zeros((2, 2)), origin="sideways")
+
+    def test_geom_raster_image_rejects_data_kwarg(self):
+        with self.assertRaises(ValueError):
+            ggplot().geom_raster(image=np.zeros((2, 2)), data={"x": [1]})
+
+    def test_geom_raster_rgb_rejects_kwargs(self):
+        with self.assertRaises(ValueError):
+            ggplot().geom_raster(image=np.zeros((2, 2, 3), dtype=np.uint8), fill="v")
+
+    def test_three_dim_array_as_data_errors(self):
+        with self.assertRaises(TypeError):
+            ggplot(np.zeros((2, 2, 3), dtype=np.uint8))
+
+    def test_nested_column_errors(self):
+        with self.assertRaises(TypeError):
+            ggplot({"x": [[1, 2], [3, 4]]})
 
 
 if __name__ == "__main__":

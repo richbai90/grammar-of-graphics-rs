@@ -12,7 +12,7 @@ use std::sync::Arc;
 use arrow_array::ffi_stream::{ArrowArrayStreamReader, FFI_ArrowArrayStream};
 use pyo3::exceptions::{PyIOError, PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::{PyBool, PyBytes, PyCapsule, PyDict, PyFloat, PyInt, PyString};
+use pyo3::types::{PyBool, PyBytes, PyCapsule, PyDict, PyFloat, PyInt, PyList, PyString, PyTuple};
 
 use crate::build::{ImageSpec, PlotSpec, build, parse_color};
 use crate::coord::{Coord, ThetaAxis};
@@ -235,15 +235,35 @@ impl PyAes {
 // Data conversion
 // ---------------------------------------------------------------------------
 
-/// Convert a dict of lists into a Data (fallback path).
+/// Convert a dict of columns into a Data (fallback path). Column values may
+/// be lists, tuples or array-likes with a ``tolist`` method (numpy arrays,
+/// pandas Series, pyarrow arrays) — converted through ``tolist`` so numeric
+/// dtypes infer correctly instead of stringifying.
 fn dict_to_data(dict: &Bound<'_, PyDict>) -> PyResult<Data> {
     let mut columns: Vec<(String, Column)> = Vec::with_capacity(dict.len());
     for (key, value) in dict.iter() {
         let name: String = key.extract()?;
-        let list: Vec<Bound<'_, PyAny>> = value.extract()?;
+        let value = if value.hasattr("tolist")? {
+            value.call_method0("tolist")?
+        } else {
+            value
+        };
+        let list: Vec<Bound<'_, PyAny>> = value.extract().map_err(|_| {
+            PyTypeError::new_err(format!(
+                "column {name:?} must be a list, tuple or 1-D array"
+            ))
+        })?;
         if list.is_empty() {
             columns.push((name, Column::Float(Vec::new(), Vec::new())));
             continue;
+        }
+        if list
+            .iter()
+            .any(|it| it.is_instance_of::<PyList>() || it.is_instance_of::<PyTuple>())
+        {
+            return Err(PyTypeError::new_err(format!(
+                "column {name:?} is nested; flatten it, or pass a 2-D array to geom_raster(image=...)"
+            )));
         }
         columns.push((name, list_to_column(&list)?));
     }
@@ -350,8 +370,237 @@ fn list_to_column(list: &[Bound<'_, PyAny>]) -> PyResult<Column> {
     ))
 }
 
+/// Shape of a numpy ``ndarray`` (matched by type name so pandas frames and
+/// other ``__array__`` objects keep their own paths), or `None` for
+/// non-ndarray objects.
+fn ndarray_shape(obj: &Bound<'_, PyAny>) -> PyResult<Option<Vec<usize>>> {
+    if obj.get_type().name()?.to_str()? != "ndarray" {
+        return Ok(None);
+    }
+    let shape = obj.getattr("shape")?;
+    Ok(Some(shape.extract().map_err(|_| {
+        PyValueError::new_err("invalid ndarray shape attribute")
+    })?))
+}
+
+/// Interpret a 1-D/2-D ndarray as plot data: 1-D becomes a single ``value``
+/// column; 2-D becomes the image long format (``x`` = column index, ``y``
+/// = row index, ``value`` = intensity) so `geom_raster` renders it the way
+/// matplotlib's imshow does.
+fn ndarray_to_data(obj: &Bound<'_, PyAny>, shape: &[usize]) -> PyResult<Data> {
+    match shape.len() {
+        1 => {
+            let list = obj.call_method0("tolist")?;
+            let items: Vec<Bound<'_, PyAny>> = list.extract()?;
+            let col = list_to_column(&items)?;
+            Data::from_columns(vec![("value".into(), col)]).map_err(PyErr::from)
+        }
+        2 => Ok(image_long_data(obj)?.0),
+        other => Err(PyTypeError::new_err(format!(
+            "unsupported ndarray dimensionality ({other}); a 1-D array becomes a \
+             \"value\" column, a 2-D array is treated as an image (x=column, y=row, \
+             value=intensity), and 3-D RGB arrays belong in geom_raster(image=...)"
+        ))),
+    }
+}
+
+/// Convert a 2-D numeric array (ndarray or nested sequence) into the image
+/// long format: one row per pixel with ``x`` = column index, ``y`` = row
+/// index (row-major order) and ``value`` = intensity. Returns the data plus
+/// `(rows, cols)`.
+fn image_long_data(obj: &Bound<'_, PyAny>) -> PyResult<(Data, usize, usize)> {
+    let flat = if obj.hasattr("tolist")? {
+        obj.call_method0("tolist")?
+    } else {
+        obj.clone()
+    };
+    let rows: Vec<Vec<f64>> = flat.extract().map_err(|_| {
+        PyTypeError::new_err("image data must be a 2-D numeric array (rows × cols) of numbers")
+    })?;
+    let h = rows.len();
+    let w = rows.first().map(Vec::len).unwrap_or(0);
+    if rows.iter().any(|r| r.len() != w) {
+        return Err(PyValueError::new_err(
+            "image data rows must all have the same length",
+        ));
+    }
+    let n = h * w;
+    let mut xs = Vec::with_capacity(n);
+    let mut ys = Vec::with_capacity(n);
+    let mut vs = Vec::with_capacity(n);
+    for (i, row) in rows.iter().enumerate() {
+        for (j, v) in row.iter().enumerate() {
+            xs.push(j as f64);
+            ys.push(i as f64);
+            vs.push(*v);
+        }
+    }
+    let data = Data::from_columns(vec![
+        ("x".into(), Column::float(xs)),
+        ("y".into(), Column::float(ys)),
+        ("value".into(), Column::float(vs)),
+    ])
+    .map_err(PyErr::from)?;
+    Ok((data, h, w))
+}
+
+/// True when the array's numpy dtype is floating point (matplotlib then
+/// treats samples as [0, 1] intensities); `None` when there is no dtype.
+fn dtype_is_float(obj: &Bound<'_, PyAny>) -> Option<bool> {
+    let name = obj
+        .getattr("dtype")
+        .ok()?
+        .getattr("name")
+        .ok()?
+        .extract::<String>()
+        .ok()?;
+    Some(name.starts_with("float") || name.starts_with("complex"))
+}
+
+/// Encode an H×W×3 (RGB) or H×W×4 (RGBA) numeric array as PNG bytes for the
+/// image-annotation path. Float arrays are interpreted as [0, 1] intensities
+/// (clamped, like matplotlib's imshow); other dtypes are clamped to
+/// [0, 255]. `flip` reverses the row order (origin handling).
+fn image_png_bytes(obj: &Bound<'_, PyAny>, flip: bool) -> PyResult<(Vec<u8>, usize, usize)> {
+    let rows: Vec<Vec<Vec<f64>>> = obj
+        .call_method0("tolist")?
+        .extract()
+        .map_err(|_| PyTypeError::new_err("image data must be a numeric array"))?;
+    let h = rows.len();
+    let w = rows.first().map(Vec::len).unwrap_or(0);
+    if h == 0 || w == 0 {
+        return Err(PyValueError::new_err("image array is empty"));
+    }
+    if rows.iter().any(|r| r.len() != w) {
+        return Err(PyValueError::new_err(
+            "image array rows must all have the same length",
+        ));
+    }
+    let channels = rows[0][0].len();
+    if rows
+        .iter()
+        .flat_map(|r| r.iter())
+        .any(|px| px.len() != channels)
+    {
+        return Err(PyValueError::new_err(
+            "image array pixels must all have the same number of channels",
+        ));
+    }
+    if channels != 3 && channels != 4 {
+        return Err(PyValueError::new_err(format!(
+            "geom_raster image= expects 3 (RGB) or 4 (RGBA) channels per pixel, got {channels}; convert channel order yourself (e.g. cv2.cvtColor BGR→RGB)"
+        )));
+    }
+    // matplotlib semantics: float input is [0, 1] (scaled), integers are
+    // [0, 255]. Without a dtype (plain nested lists) fall back to a
+    // max-value heuristic.
+    let float_input = dtype_is_float(obj).unwrap_or_else(|| {
+        let max = rows
+            .iter()
+            .flat_map(|r| r.iter())
+            .flat_map(|px| px.iter())
+            .fold(0.0f64, |m, v| m.max(*v));
+        max <= 1.0
+    });
+    let sample = |v: f64| -> u8 {
+        if float_input {
+            (v.clamp(0.0, 1.0) * 255.0).round() as u8
+        } else {
+            v.round().clamp(0.0, 255.0) as u8
+        }
+    };
+    let mut img = image::RgbaImage::new(w as u32, h as u32);
+    for (i, row) in rows.iter().enumerate() {
+        let y = if flip { h - 1 - i } else { i };
+        for (j, px) in row.iter().enumerate() {
+            let alpha = if channels == 4 { sample(px[3]) } else { 255 };
+            img.put_pixel(
+                j as u32,
+                y as u32,
+                image::Rgba([sample(px[0]), sample(px[1]), sample(px[2]), alpha]),
+            );
+        }
+    }
+    let mut bytes = Vec::new();
+    img.write_to(
+        &mut std::io::Cursor::new(&mut bytes),
+        image::ImageOutputFormat::Png,
+    )
+    .map_err(|e| PyErr::from(GogError::Render(format!("png encode: {e}"))))?;
+    Ok((bytes, h, w))
+}
+
+/// Panel domain of an image-style long-format data (columns x, y, value):
+/// `(rows, cols)` derived from the maxima, or `None` when absent/empty.
+fn data_dims(data: &Data) -> Option<(usize, usize)> {
+    let (x, y) = (data.column("x")?, data.column("y")?);
+    let mut xmax = f64::MIN;
+    let mut ymax = f64::MIN;
+    for i in 0..data.nrows() {
+        if let Some(v) = x.as_f64(i) {
+            xmax = xmax.max(v);
+        }
+        if let Some(v) = y.as_f64(i) {
+            ymax = ymax.max(v);
+        }
+    }
+    if !xmax.is_finite() || !ymax.is_finite() {
+        return None;
+    }
+    Some((ymax as usize + 1, xmax as usize + 1))
+}
+
+/// Pin the position scales to an image's pixel grid: cell centers span
+/// 0..n-1 with half-pixel extents, no expansion, and (for origin="upper")
+/// a reversed y axis so row 0 draws at the top like matplotlib's imshow.
+fn apply_image_scales(spec: &mut PlotSpec, w: usize, h: usize, upper: bool) {
+    with_scale(spec, Aesthetic::X, |s| {
+        s.limits = Some(ScaleLimits::Continuous(-0.5, w as f64 - 0.5));
+        s.expand = (0.0, 0.0);
+    });
+    with_scale(spec, Aesthetic::Y, |s| {
+        s.limits = Some(ScaleLimits::Continuous(-0.5, h as f64 - 0.5));
+        s.expand = (0.0, 0.0);
+        if upper {
+            s.transform = Transform::Reverse;
+        }
+    });
+}
+
+/// An array-like passed to `geom_raster(image=...)`: a 2-D value array
+/// becomes long-format raster data; an H×W×3/4 array becomes PNG bytes
+/// for the true-color annotation path.
+enum ImageInput {
+    Gray { data: Data, h: usize, w: usize },
+    Rgb { png: Vec<u8>, h: usize, w: usize },
+}
+
+/// Classify an image array by shape: ndarray via its `shape` attribute,
+/// other array-likes (nested lists/tuples) by attempting 2-D then 3-D
+/// extraction. `flip` reverses rows for the bitmap path (origin handling).
+fn classify_image_input(obj: &Bound<'_, PyAny>, flip: bool) -> PyResult<ImageInput> {
+    if let Some(shape) = ndarray_shape(obj)? {
+        return match shape.len() {
+            2 => image_long_data(obj).map(|(data, h, w)| ImageInput::Gray { data, h, w }),
+            3 => image_png_bytes(obj, flip).map(|(png, h, w)| ImageInput::Rgb { png, h, w }),
+            other => Err(PyValueError::new_err(format!(
+                "geom_raster image= expects a 2-D (grayscale) or 3-D (RGB/RGBA) array, got {other} dimensions"
+            ))),
+        };
+    }
+    if let Ok((data, h, w)) = image_long_data(obj) {
+        return Ok(ImageInput::Gray { data, h, w });
+    }
+    if let Ok((png, h, w)) = image_png_bytes(obj, flip) {
+        return Ok(ImageInput::Rgb { png, h, w });
+    }
+    Err(PyTypeError::new_err(
+        "geom_raster image= expects a 2-D numeric array or a 3-D (H, W, 3|4) RGB/RGBA array",
+    ))
+}
+
 /// Accept anything exposing the Arrow C stream interface (polars, pandas
-/// ≥ 2.2, pyarrow) or a plain dict of lists.
+/// ≥ 2.2, pyarrow), a plain dict of columns, or a numpy ndarray.
 fn py_to_data(obj: &Bound<'_, PyAny>) -> PyResult<Data> {
     if obj.is_instance_of::<PyDict>() {
         let dict = obj.cast::<PyDict>()?;
@@ -379,8 +628,11 @@ fn py_to_data(obj: &Bound<'_, PyAny>) -> PyResult<Data> {
         }
         return Ok(data);
     }
+    if let Some(shape) = ndarray_shape(obj)? {
+        return ndarray_to_data(obj, &shape);
+    }
     Err(PyTypeError::new_err(format!(
-        "unsupported data type {}; pass a DataFrame with __arrow_c_stream__ (polars, pandas, pyarrow) or a dict of lists",
+        "unsupported data type {}; pass a DataFrame with __arrow_c_stream__ (polars, pandas, pyarrow), a dict of columns, or a 1-D/2-D ndarray",
         obj.get_type().name()?
     )))
 }
@@ -483,7 +735,7 @@ where
 impl PyPlot {
     #[new]
     #[pyo3(signature = (data=None, mapping=None))]
-    #[doc = "Create a plot from a dataset and a default `aes` mapping; data may be any `__arrow_c_stream__` object or a dict of lists."]
+    #[doc = "Create a plot from a dataset and a default `aes` mapping; data may be any `__arrow_c_stream__` object, a dict of columns (1-D arrays accepted), or a 1-D/2-D ndarray."]
     fn new(data: Option<&Bound<'_, PyAny>>, mapping: Option<&Bound<'_, PyAny>>) -> PyResult<Self> {
         let mut spec = PlotSpec::default();
         if let Some(d) = data {
@@ -621,15 +873,81 @@ impl PyPlot {
         self.add_geom(py, GeomKind::Tile, kwargs, None)
     }
 
-    #[pyo3(signature = (**kwargs))]
+    #[pyo3(signature = (image=None, origin=None, **kwargs))]
     /// Add a raster layer: rectangle cells centered at (x, y) filling
     /// their extents completely (no gaps, width forced to 1.0).
+    ///
+    /// Pass a 2-D numeric array as `image=` to render it the way
+    /// matplotlib's imshow does: x = column index, y = row index (row 0 at
+    /// the top for the default `origin="upper"`), value on the fill scale,
+    /// and the position scales pinned to the pixel grid with no expansion.
+    /// A 3-D (H, W, 3|4) array renders as a true RGB(A) image (float
+    /// channels are [0, 1] intensities, like imshow). With no position
+    /// aesthetics mapped and image-style plot data (columns `x`, `y`,
+    /// `value` — e.g. `ggplot(two_d_array)`), the mapping and image
+    /// geometry are applied automatically.
     fn geom_raster(
         &self,
         py: Python<'_>,
+        image: Option<&Bound<'_, PyAny>>,
+        origin: Option<String>,
         kwargs: Option<&Bound<'_, PyDict>>,
     ) -> PyResult<Py<PyPlot>> {
-        self.add_geom(py, GeomKind::Raster, kwargs, None)
+        let upper = match origin.as_deref() {
+            None | Some("upper") => true,
+            Some("lower") => false,
+            Some(other) => {
+                return Err(PyValueError::new_err(format!(
+                    "origin must be \"upper\" or \"lower\", got {other:?}"
+                )));
+            }
+        };
+        if let Some(img) = image {
+            // The bitmap path anchors its first row at the top mapped
+            // corner; without the reversed scale that corner is data-max,
+            // so origin="lower" needs a row flip before encoding.
+            return match classify_image_input(img, !upper)? {
+                ImageInput::Gray { data, h, w } => {
+                    self.add_image_raster(py, data, h, w, upper, kwargs)
+                }
+                ImageInput::Rgb { png, h, w } => {
+                    self.add_image_annotation(py, png, h, w, upper, kwargs)
+                }
+            };
+        }
+        let mut spec = self.spec.clone();
+        let (mut mapping, mut params) = kwargs_to_layer(py, kwargs)?;
+        let mut layer = Layer::new(Geom::new(GeomKind::Raster));
+        // Image-style data (columns x/y/value — e.g. ggplot(two_d_array))
+        // with no position mapping: map and frame it automatically.
+        let mut image_dims = None;
+        if mapping.get(Aesthetic::X).is_none()
+            && mapping.get(Aesthetic::Y).is_none()
+            && params.data.is_none()
+            && self.spec.data.column("x").is_some()
+            && self.spec.data.column("y").is_some()
+            && self.spec.data.column("value").is_some()
+            && let Some((h, w)) = data_dims(&self.spec.data)
+        {
+            mapping.set(Aesthetic::X, "x");
+            mapping.set(Aesthetic::Y, "y");
+            if mapping.get(Aesthetic::Fill).is_none() {
+                mapping.set(Aesthetic::Fill, "value");
+            }
+            image_dims = Some((h, w));
+        }
+        layer.mapping = mapping;
+        layer.position = params.position;
+        layer.data = params.data.take();
+        if let Some(w) = params.width {
+            layer.geom.width = w.clamp(0.0, 1.0);
+        }
+        layer.stat_params = params_to_stat(&params);
+        spec.layers.push(layer);
+        if let Some((h, w)) = image_dims {
+            apply_image_scales(&mut spec, w, h, upper);
+        }
+        Py::new(py, PyPlot { spec })
     }
 
     #[pyo3(signature = (**kwargs))]
@@ -1273,6 +1591,78 @@ impl PyPlot {
         spec.width = width;
         spec.height = height;
         spec
+    }
+
+    /// Layer path for `geom_raster(image=<2-D array>)`: long-format data
+    /// on the layer, auto-mapped x/y/fill unless the user mapped their own
+    /// aesthetics, and image geometry (pinned pixel grid, reversed y for
+    /// origin="upper") on the scales.
+    fn add_image_raster(
+        &self,
+        py: Python<'_>,
+        data: Data,
+        h: usize,
+        w: usize,
+        upper: bool,
+        kwargs: Option<&Bound<'_, PyDict>>,
+    ) -> PyResult<Py<PyPlot>> {
+        let mut spec = self.spec.clone();
+        let (mut mapping, params) = kwargs_to_layer(py, kwargs)?;
+        if params.data.is_some() {
+            return Err(PyValueError::new_err(
+                "pass either image= or data= to geom_raster, not both",
+            ));
+        }
+        if mapping.get(Aesthetic::X).is_none() && mapping.get(Aesthetic::Y).is_none() {
+            mapping.set(Aesthetic::X, "x");
+            mapping.set(Aesthetic::Y, "y");
+            if mapping.get(Aesthetic::Fill).is_none() {
+                mapping.set(Aesthetic::Fill, "value");
+            }
+        }
+        let mut layer = Layer::new(Geom::new(GeomKind::Raster));
+        layer.mapping = mapping;
+        layer.position = params.position;
+        layer.data = Some(Arc::new(data));
+        if let Some(cell) = params.width {
+            layer.geom.width = cell.clamp(0.0, 1.0);
+        }
+        layer.stat_params = params_to_stat(&params);
+        spec.layers.push(layer);
+        apply_image_scales(&mut spec, w, h, upper);
+        Py::new(py, PyPlot { spec })
+    }
+
+    /// Annotation path for `geom_raster(image=<3-D array>)`: encode the
+    /// array as PNG (row order already resolved) and stretch it across the
+    /// pixel grid exactly like imshow — true colors, no fill scale, no
+    /// expansion.
+    fn add_image_annotation(
+        &self,
+        py: Python<'_>,
+        png: Vec<u8>,
+        h: usize,
+        w: usize,
+        upper: bool,
+        kwargs: Option<&Bound<'_, PyDict>>,
+    ) -> PyResult<Py<PyPlot>> {
+        if let Some(kwargs) = kwargs
+            && !kwargs.is_empty()
+        {
+            return Err(PyValueError::new_err(
+                "geom_raster(image=<RGB array>) draws true colors and takes no other arguments; use annotate_image with your own encoding for full control",
+            ));
+        }
+        let mut spec = self.spec.clone();
+        spec.images.push(ImageSpec {
+            data: png.into(),
+            xmin: -0.5,
+            xmax: w as f64 - 0.5,
+            ymin: -0.5,
+            ymax: h as f64 - 0.5,
+        });
+        apply_image_scales(&mut spec, w, h, upper);
+        Py::new(py, PyPlot { spec })
     }
 
     fn add_geom(
