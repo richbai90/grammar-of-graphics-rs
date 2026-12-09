@@ -210,6 +210,17 @@ class Plot:
         """Map discrete levels to colors by name, e.g.
         ``{"a": "red", "b": "#00FF00", "c": "grey50"}``."""
 
+    def colorbar(
+        self,
+        scheme: str | None = None,
+        height: float | None = None,
+        width: float | None = None,
+    ) -> Plot:
+        """Configure the colorbar (continuous legend): `scheme=` "right"
+        (default), "left", or "none" (hide all legends). `height=` and
+        `width=` are dual-unit: ≤ 1.0 is a fraction of the figure height
+        (resp. width), > 1.0 is absolute px (truncated)."""
+
     def scale_colour_manual(self, values: Mapping[str, _Color]) -> Plot:
         """Alias for `scale_color_manual`."""
 

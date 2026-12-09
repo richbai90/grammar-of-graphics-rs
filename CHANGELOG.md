@@ -31,10 +31,21 @@ Native ndarray input and imshow-style raster rendering.
   `x`/`y`/`fill` and applies the same image geometry.
 
 ### Rendering
+- `colorbar(scheme=, height=, width=)`: plot-level colorbar configuration
+  — placement scheme `"right"` (default) / `"left"` / `"none"` (hides all
+  legends and reclaims the column), and dual-unit `height`/`width`:
+  values ≤ 1.0 are fractions of the total figure height (resp. width),
+  values > 1.0 are absolute pixels (truncated). Defaults: height 1.0
+  (full panel height, centered on the panel), width 18 px. Multiple
+  continuous legends split the panel span into slots.
 - Tile/raster layers above 4096 cells rasterize into an offscreen bitmap
   embedded in the SVG output, keeping document size independent of the
   cell count (a 570×570 image previously emitted ~325k `<rect>`
   elements, ~26 MB, which marimo refuses to display).
+- Continuous legends (colorbars) stretch from the top of the legend
+  column down to the panel bottom (matplotlib colorbar semantics)
+  instead of a fixed 40 px bar; multiple continuous legends share the
+  band, and discrete legends stack above them.
 - `build()` accepts annotation-only plots (image annotations with no
   layers), which the true-color path relies on.
 - `Scale::range()` keeps the transformed domain ordered under a

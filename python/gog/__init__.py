@@ -471,6 +471,30 @@ class Plot:
         match by level name with positional fallback."""
         return Plot._from_inner(self._inner.scale_color_manual(values))
 
+    def colorbar(
+        self,
+        scheme: "str | None" = None,
+        height: "float | None" = None,
+        width: "float | None" = None,
+    ) -> "Plot":
+        """Configure the colorbar (continuous legend) placement and
+        geometry.
+
+        Args:
+            scheme: ``"right"`` (default, vertical bar right of the
+                panels), ``"left"``, or ``"none"`` to hide all legends
+                (the panel reclaims the space).
+            height: Bar height as a fraction of the total figure height
+                when ≤ 1.0 (default 1.0 — the full panel height), or
+                absolute px when > 1.0. The bar is centered on the panel
+                and clamped into the panel span.
+            width: Bar width as a fraction of the total figure width when
+                ≤ 1.0, or absolute px when > 1.0 (truncated; default 18).
+        """
+        return Plot._from_inner(
+            self._inner.colorbar(scheme=scheme, height=height, width=width)
+        )
+
     def scale_colour_manual(self, values: "dict[str, str]") -> "Plot":
         """Alias for `scale_color_manual`."""
         return Plot._from_inner(self._inner.scale_colour_manual(values))

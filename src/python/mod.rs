@@ -14,7 +14,7 @@ use pyo3::exceptions::{PyIOError, PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyBytes, PyCapsule, PyDict, PyFloat, PyInt, PyList, PyString, PyTuple};
 
-use crate::build::{ImageSpec, PlotSpec, build, parse_color};
+use crate::build::{ImageSpec, LegendScheme, PlotSpec, build, parse_color};
 use crate::coord::{Coord, ThetaAxis};
 use crate::data::{Column, DType, Data};
 use crate::error::GogError;
@@ -599,8 +599,24 @@ fn classify_image_input(obj: &Bound<'_, PyAny>, flip: bool) -> PyResult<ImageInp
     ))
 }
 
+/// Top-level Python sequence (list/tuple), symmetric with ndarrays:
+/// 1-D becomes a single ``value`` column; a 2-D nested numeric list is
+/// treated as an image.
+fn sequence_to_data(obj: &Bound<'_, PyAny>) -> PyResult<Data> {
+    let items: Vec<Bound<'_, PyAny>> = obj.extract()?;
+    if items
+        .iter()
+        .any(|it| it.is_instance_of::<PyList>() || it.is_instance_of::<PyTuple>())
+    {
+        return Ok(image_long_data(obj)?.0);
+    }
+    let col = list_to_column(&items)?;
+    Data::from_columns(vec![("value".into(), col)]).map_err(PyErr::from)
+}
+
 /// Accept anything exposing the Arrow C stream interface (polars, pandas
-/// ≥ 2.2, pyarrow), a plain dict of columns, or a numpy ndarray.
+/// ≥ 2.2, pyarrow), a plain dict of columns, or an array (ndarray or
+/// nested sequence).
 fn py_to_data(obj: &Bound<'_, PyAny>) -> PyResult<Data> {
     if obj.is_instance_of::<PyDict>() {
         let dict = obj.cast::<PyDict>()?;
@@ -628,11 +644,14 @@ fn py_to_data(obj: &Bound<'_, PyAny>) -> PyResult<Data> {
         }
         return Ok(data);
     }
+    if obj.is_instance_of::<PyList>() || obj.is_instance_of::<PyTuple>() {
+        return sequence_to_data(obj);
+    }
     if let Some(shape) = ndarray_shape(obj)? {
         return ndarray_to_data(obj, &shape);
     }
     Err(PyTypeError::new_err(format!(
-        "unsupported data type {}; pass a DataFrame with __arrow_c_stream__ (polars, pandas, pyarrow), a dict of columns, or a 1-D/2-D ndarray",
+        "unsupported data type {}; pass a DataFrame with __arrow_c_stream__ (polars, pandas, pyarrow), a dict of columns, or a 1-D/2-D array",
         obj.get_type().name()?
     )))
 }
@@ -1259,6 +1278,51 @@ impl PyPlot {
             s.labels = labels.clone();
             s.limits = limits;
         });
+        Py::new(py, PyPlot { spec })
+    }
+
+    #[pyo3(signature = (scheme=None, height=None, width=None))]
+    /// Configure the colorbar (continuous legend) placement and geometry:
+    /// `scheme=` "right" (default), "left", or "none" (hide all legends).
+    /// `height=` and `width=` take dual-unit values: a value ≤ 1.0 is a
+    /// fraction of the total figure height (resp. width), a value > 1.0
+    /// is absolute pixels (truncated). Defaults: height 1.0 (full panel
+    /// height), width 18 px.
+    fn colorbar(
+        &self,
+        py: Python<'_>,
+        scheme: Option<String>,
+        height: Option<f64>,
+        width: Option<f64>,
+    ) -> PyResult<Py<PyPlot>> {
+        let mut spec = self.spec.clone();
+        if let Some(s) = scheme.as_deref() {
+            spec.legend.scheme = match s {
+                "right" => LegendScheme::Right,
+                "left" => LegendScheme::Left,
+                "none" => LegendScheme::Hidden,
+                other => {
+                    return Err(PyValueError::new_err(format!(
+                        "colorbar scheme must be \"right\", \"left\" or \"none\", got {other:?}"
+                    )));
+                }
+            };
+        }
+        let positive = |v: f64, what: &str| {
+            if v.is_finite() && v > 0.0 {
+                Ok(v)
+            } else {
+                Err(PyValueError::new_err(format!(
+                    "colorbar {what} must be positive (a fraction ≤ 1.0 or pixels > 1.0)"
+                )))
+            }
+        };
+        if let Some(h) = height {
+            spec.legend.height = positive(h, "height")?;
+        }
+        if let Some(w) = width {
+            spec.legend.width = positive(w, "width")?;
+        }
         Py::new(py, PyPlot { spec })
     }
 

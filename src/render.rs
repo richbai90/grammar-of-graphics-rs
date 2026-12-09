@@ -176,17 +176,45 @@ struct PanelRect {
     h: u32,
 }
 
+/// Colorbar width in px: a value ≤ 1.0 is a fraction of the figure width,
+/// above 1.0 absolute px (truncated).
+fn colorbar_width_px(built: &BuiltPlot) -> i32 {
+    let w = built.legend.width;
+    if w <= 1.0 {
+        ((w * built.width as f64).round() as i32).max(1)
+    } else {
+        (w.trunc() as i32).max(1)
+    }
+}
+
+/// Colorbar height in px, same dual-unit rule as the width (fraction of
+/// the figure height when ≤ 1.0).
+fn colorbar_height_px(built: &BuiltPlot) -> i32 {
+    let h = built.legend.height;
+    if h <= 1.0 {
+        ((h * built.height as f64).round() as i32).max(20)
+    } else {
+        (h.trunc() as i32).max(20)
+    }
+}
+
+/// Width of the legend column reserved beside the panels: zero when there
+/// are no legends or the scheme hides them, otherwise the minimum column
+/// widened when a custom colorbar width needs more room.
+fn legend_column_w(built: &BuiltPlot) -> u32 {
+    if built.legends.is_empty() || built.legend.scheme == crate::build::LegendScheme::Hidden {
+        return 0;
+    }
+    LEGEND_MIN_W.max(colorbar_width_px(built) as u32 + 60)
+}
+
 /// Compute the overall layout from the built plot.
 fn compute_layout(built: &BuiltPlot) -> Vec<PanelRect> {
     let (ncols, nrows) = built.layout;
     let ncols = ncols.max(1);
     let nrows = nrows.max(1);
 
-    let legend_w = if built.legends.is_empty() {
-        0
-    } else {
-        LEGEND_MIN_W
-    };
+    let legend_w = legend_column_w(built);
 
     let title_h = if built.labels.title.is_some() {
         TITLE_H
@@ -198,9 +226,19 @@ fn compute_layout(built: &BuiltPlot) -> Vec<PanelRect> {
     } else {
         0
     };
-
-    let left = (MARGIN + AXIS_TICK_W + AXIS_TITLE_W) as i32;
-    let right = built.width as i32 - MARGIN as i32 - legend_w as i32;
+    let left = (MARGIN + AXIS_TICK_W + AXIS_TITLE_W) as i32
+        + if built.legend.scheme == crate::build::LegendScheme::Left {
+            legend_w as i32
+        } else {
+            0
+        };
+    let right = built.width as i32
+        - MARGIN as i32
+        - if built.legend.scheme == crate::build::LegendScheme::Left {
+            0
+        } else {
+            legend_w as i32
+        };
     let top = MARGIN as i32 + title_h as i32;
     let bottom = built.height as i32 - MARGIN as i32 - AXIS_LABEL_H as i32 - AXIS_TITLE_H as i32;
 
@@ -1373,83 +1411,140 @@ fn draw_legends<DB: DrawingBackend>(
     root: &DrawingArea<DB, Shift>,
     built: &BuiltPlot,
 ) -> GogResult<()> {
+    if built.legend.scheme == crate::build::LegendScheme::Hidden {
+        return Ok(());
+    }
     let total_w = root.dim_in_pixel().0 as i32;
-    let x0 = total_w - LEGEND_MIN_W as i32 + 12;
+    let x0 = match built.legend.scheme {
+        crate::build::LegendScheme::Left => MARGIN as i32 + 4,
+        _ => total_w - legend_column_w(built) as i32 + 12,
+    };
     let mut y = MARGIN as i32 + TITLE_H as i32;
+    // Discrete legends stack from the top of the legend column.
     for legend in &built.legends {
-        match legend {
-            Legend::Discrete {
-                title,
-                geom,
-                entries,
-                ..
-            } => {
-                let style = ("sans-serif", 12)
+        if let Legend::Discrete {
+            title,
+            geom,
+            entries,
+            ..
+        } = legend
+        {
+            let style = ("sans-serif", 12)
+                .into_text_style(root)
+                .pos(Pos::new(HPos::Left, VPos::Top));
+            root.draw(&Text::new(title.clone(), (x0, y), style))
+                .map_err(backend_err)?;
+            y += 20;
+            for entry in entries {
+                draw_legend_key(root, *geom, x0 + 10, y + 8, entry)?;
+                let style = ("sans-serif", 11)
                     .into_text_style(root)
-                    .pos(Pos::new(HPos::Left, VPos::Top));
-                root.draw(&Text::new(title.clone(), (x0, y), style))
+                    .pos(Pos::new(HPos::Left, VPos::Center));
+                root.draw(&Text::new(entry.label.clone(), (x0 + 28, y + 8), style))
                     .map_err(backend_err)?;
                 y += 20;
-                for entry in entries {
-                    draw_legend_key(root, *geom, x0 + 10, y + 8, entry)?;
-                    let style = ("sans-serif", 11)
-                        .into_text_style(root)
-                        .pos(Pos::new(HPos::Left, VPos::Center));
-                    root.draw(&Text::new(entry.label.clone(), (x0 + 28, y + 8), style))
-                        .map_err(backend_err)?;
-                    y += 20;
-                }
-                y += 14;
             }
-            Legend::Continuous {
-                title,
-                low,
-                high,
-                min_label,
-                max_label,
-                ..
-            } => {
-                let style = ("sans-serif", 12)
-                    .into_text_style(root)
-                    .pos(Pos::new(HPos::Left, VPos::Top));
-                root.draw(&Text::new(title.clone(), (x0, y), style))
-                    .map_err(backend_err)?;
-                y += 20;
-                let bar_x = x0 + 10;
-                let bar_w = 18;
-                for k in 0..20 {
-                    let t = k as f64 / 19.0;
-                    let c = lerp_color(*low, *high, t);
-                    root.draw(&Rectangle::new(
-                        [
-                            (bar_x, y + (19 - k) * 2),
-                            (bar_x + bar_w, y + (19 - k) * 2 + 2),
-                        ],
-                        style_fill(rgb(c)),
-                    ))
-                    .map_err(backend_err)?;
-                }
-                let style_max = ("sans-serif", 10)
-                    .into_text_style(&root.dim_in_pixel())
-                    .pos(Pos::new(HPos::Left, VPos::Center));
-                root.draw(&Text::new(
-                    max_label.clone(),
-                    (bar_x + bar_w + 4, y + 2),
-                    style_max,
-                ))
-                .map_err(backend_err)?;
-                let style_min = ("sans-serif", 10)
-                    .into_text_style(&root.dim_in_pixel())
-                    .pos(Pos::new(HPos::Left, VPos::Center));
-                root.draw(&Text::new(
-                    min_label.clone(),
-                    (bar_x + bar_w + 4, y + 40),
-                    style_min,
-                ))
-                .map_err(backend_err)?;
-                y += 52;
-            }
+            y += 14;
         }
+    }
+    // Continuous legends (colorbars) share the vertical band over the
+    // panel area. With a single colorbar the bar height is the configured
+    // fraction of the total figure height, centered on the panel and
+    // clamped into the panel span; multiple colorbars split the panel
+    // span into slots.
+    let continuous: Vec<&Legend> = built
+        .legends
+        .iter()
+        .filter(|l| matches!(l, Legend::Continuous { .. }))
+        .collect();
+    if continuous.is_empty() {
+        return Ok(());
+    }
+    let panels = compute_layout(built);
+    let (panel_top, panel_bottom) = if panels.is_empty() {
+        (
+            MARGIN as i32 + TITLE_H as i32,
+            built.height as i32 - MARGIN as i32,
+        )
+    } else {
+        (
+            panels.iter().map(|p| p.y).fold(i32::MAX, i32::min),
+            panels
+                .iter()
+                .map(|p| p.y + p.h as i32)
+                .fold(i32::MIN, i32::max),
+        )
+    };
+    let span = (panel_bottom - panel_top).max(60);
+    let slot_h = span / continuous.len() as i32;
+    let bar_w = colorbar_width_px(built);
+    for (ci, legend) in continuous.iter().enumerate() {
+        let Legend::Continuous {
+            title,
+            low,
+            high,
+            min_label,
+            max_label,
+            ..
+        } = legend
+        else {
+            continue;
+        };
+        let slot_top = panel_top + ci as i32 * slot_h;
+        let slot_bot = if ci + 1 == continuous.len() {
+            panel_top + span
+        } else {
+            slot_top + slot_h
+        };
+        let (bar_top, bar_bot, title_y) = if continuous.len() == 1 {
+            let want = colorbar_height_px(built);
+            let center = (panel_top + panel_bottom) / 2;
+            let top = (center - want / 2).max(panel_top);
+            let bot = (top + want).min(panel_bottom);
+            if bot - top >= 20 {
+                (top, bot, (top - 16).max(2))
+            } else {
+                (slot_top + 18, slot_bot - 2, slot_top)
+            }
+        } else {
+            (slot_top + 18, slot_bot - 2, slot_top)
+        };
+        let style = ("sans-serif", 12)
+            .into_text_style(root)
+            .pos(Pos::new(HPos::Left, VPos::Top));
+        root.draw(&Text::new(title.clone(), (x0, title_y), style))
+            .map_err(backend_err)?;
+        let bar_x = x0 + 10;
+        for k in 0..bar_bot - bar_top {
+            let t = k as f64 / (bar_bot - bar_top - 1).max(1) as f64;
+            let c = lerp_color(*low, *high, t);
+            root.draw(&Rectangle::new(
+                [
+                    (bar_x, bar_top + (bar_bot - bar_top) - 1 - k),
+                    (bar_x + bar_w, bar_top + (bar_bot - bar_top) - k),
+                ],
+                style_fill(rgb(c)),
+            ))
+            .map_err(backend_err)?;
+        }
+        let style_max = ("sans-serif", 10)
+            .into_text_style(&root.dim_in_pixel())
+            .pos(Pos::new(HPos::Left, VPos::Center));
+        root.draw(&Text::new(
+            max_label.clone(),
+            (bar_x + bar_w + 4, bar_top + 5),
+            style_max,
+        ))
+        .map_err(backend_err)?;
+        let style_min = ("sans-serif", 10)
+            .into_text_style(&root.dim_in_pixel())
+            .pos(Pos::new(HPos::Left, VPos::Center));
+        root.draw(&Text::new(
+            min_label.clone(),
+            (bar_x + bar_w + 4, bar_bot - 5),
+            style_min,
+        ))
+        .map_err(backend_err)?;
     }
     Ok(())
 }

@@ -434,5 +434,64 @@ class TestNdarrayInput(unittest.TestCase):
             ggplot({"x": [[1, 2], [3, 4]]})
 
 
+class TestColorbar(unittest.TestCase):
+    """colorbar() scheme, height fraction and width options."""
+
+    def _svg(self, **kwargs):
+        return (
+            ggplot([[0, 128], [255, 64]])
+            .geom_raster()
+            .colorbar(**kwargs)
+            .svg(300, 300)
+        )
+
+    def test_scheme_none_hides_legends(self):
+        svg = self._svg(scheme="none")
+        self.assertNotIn("value", svg)  # legend title gone
+        self.assertNotIn('width="18"', svg)  # colorbar bar gone
+
+    def test_width_px(self):
+        self.assertIn('width="40"', self._svg(width=40))
+
+    def test_width_fraction(self):
+        # 0.25 of a 300px-wide figure → 75px bar.
+        self.assertIn('width="75"', self._svg(width=0.25))
+
+    def test_px_fractional_truncates(self):
+        self.assertIn('width="18"', self._svg(width=18.7))
+
+    def test_height_fraction(self):
+        svg = self._svg(height=0.5)
+        ys = [
+            int(m.group(1))
+            for m in re.finditer(r'<rect x="\d+" y="(\d+)" width="18" ', svg)
+        ]
+        span = max(ys) + 1 - min(ys)
+        self.assertGreater(span, 60)
+        self.assertLess(span, 200)
+
+    def test_height_absolute_px(self):
+        svg = self._svg(height=120)
+        ys = [
+            int(m.group(1))
+            for m in re.finditer(r'<rect x="\d+" y="(\d+)" width="18" ', svg)
+        ]
+        span = max(ys) + 1 - min(ys)
+        self.assertEqual(span, 120)
+
+    def test_scheme_left_renders(self):
+        self.assertTrue(self._svg(scheme="left").startswith("<svg"))
+
+    def test_invalid_scheme_rejected(self):
+        with self.assertRaises(ValueError):
+            self._svg(scheme="bottom")
+
+    def test_nonpositive_dimension_rejected(self):
+        with self.assertRaises(ValueError):
+            self._svg(height=0)
+        with self.assertRaises(ValueError):
+            self._svg(width=-5)
+
+
 if __name__ == "__main__":
     unittest.main()

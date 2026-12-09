@@ -31,6 +31,8 @@ pub struct PlotSpec {
     pub coord: Coord,
     pub facet: Facet,
     pub labels: PlotLabels,
+    /// Colorbar/legend placement and geometry.
+    pub legend: LegendSpec,
     /// Image annotations drawn under the layers in every panel: a raster
     /// image stretched across a data-space rectangle.
     pub images: Vec<ImageSpec>,
@@ -48,6 +50,7 @@ impl Default for PlotSpec {
             coord: Coord::Cartesian,
             facet: Facet::None,
             labels: PlotLabels::default(),
+            legend: LegendSpec::default(),
             images: Vec::new(),
             width: 800,
             height: 600,
@@ -171,6 +174,40 @@ pub struct LegendEntry {
     pub linetype: String,
 }
 
+/// Placement scheme of the legend column (colorbar): right of the panels
+/// (default), left of the panels, or hidden entirely (ggplot2's
+/// `theme(legend.position = "none")`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LegendScheme {
+    #[default]
+    Right,
+    Left,
+    Hidden,
+}
+
+/// Plot-level colorbar/legend configuration: placement scheme, colorbar
+/// height and width. Both dimensions take a dual-unit value: ≤ 1.0 is a
+/// fraction of the total figure dimension (height → figure height, width
+/// → figure width); > 1.0 is absolute pixels (truncated).
+#[derive(Debug, Clone, PartialEq)]
+pub struct LegendSpec {
+    pub scheme: LegendScheme,
+    /// Colorbar height: fraction of figure height when ≤ 1.0, else px.
+    pub height: f64,
+    /// Colorbar width: fraction of figure width when ≤ 1.0, else px.
+    pub width: f64,
+}
+
+impl Default for LegendSpec {
+    fn default() -> Self {
+        LegendSpec {
+            scheme: LegendScheme::Right,
+            height: 1.0,
+            width: 18.0,
+        }
+    }
+}
+
 /// One built layer: its geometry kind plus per-panel mapped data.
 #[derive(Debug, Clone)]
 pub struct BuiltLayer {
@@ -200,6 +237,8 @@ pub struct BuiltPlot {
     pub coord: Coord,
     pub facet: Facet,
     pub labels: PlotLabels,
+    /// Colorbar/legend placement and geometry (resolved from the spec).
+    pub legend: LegendSpec,
     /// Image annotations in normalized panel units, drawn under the layers.
     pub images: Vec<BuiltImage>,
     pub width: u32,
@@ -384,6 +423,7 @@ pub fn build(spec: &PlotSpec) -> GogResult<BuiltPlot> {
         coord: spec.coord,
         facet: spec.facet.clone(),
         labels: effective_labels(spec, &works),
+        legend: spec.legend.clone(),
         images,
         width: spec.width,
         height: spec.height,
