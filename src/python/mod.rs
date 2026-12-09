@@ -1281,32 +1281,46 @@ impl PyPlot {
         Py::new(py, PyPlot { spec })
     }
 
-    #[pyo3(signature = (scheme=None, height=None, width=None))]
-    /// Configure the colorbar (continuous legend) placement and geometry:
-    /// `scheme=` "right" (default), "left", or "none" (hide all legends).
-    /// `height=` and `width=` take dual-unit values: a value ≤ 1.0 is a
-    /// fraction of the total figure height (resp. width), a value > 1.0
-    /// is absolute pixels (truncated). Defaults: height 1.0 (full panel
-    /// height), width 18 px.
+    #[pyo3(signature = (position=None, scheme=None, height=None, width=None))]
+    /// Configure the colorbar (continuous legend): `position=` "right"
+    /// (default), "left", or "none" (hide all legends); `scheme=` a named
+    /// color scheme for the fill aesthetic (viridis, magma, plasma,
+    /// inferno, cividis) — equivalent to `scale_fill_cmap`; `height=` and
+    /// `width=` take dual-unit values: a value ≤ 1.0 is a fraction of the
+    /// total figure height (resp. width), a value > 1.0 is absolute
+    /// pixels (truncated). Defaults: height 1.0 (full panel height),
+    /// width 18 px.
     fn colorbar(
         &self,
         py: Python<'_>,
+        position: Option<String>,
         scheme: Option<String>,
         height: Option<f64>,
         width: Option<f64>,
     ) -> PyResult<Py<PyPlot>> {
         let mut spec = self.spec.clone();
-        if let Some(s) = scheme.as_deref() {
-            spec.legend.scheme = match s {
+        if let Some(p) = position.as_deref() {
+            spec.legend.scheme = match p {
                 "right" => LegendScheme::Right,
                 "left" => LegendScheme::Left,
                 "none" => LegendScheme::Hidden,
                 other => {
                     return Err(PyValueError::new_err(format!(
-                        "colorbar scheme must be \"right\", \"left\" or \"none\", got {other:?}"
+                        "colorbar position must be \"right\", \"left\" or \"none\", got {other:?}"
                     )));
                 }
             };
+        }
+        if let Some(name) = scheme.as_deref() {
+            let palette = Palette::named(name).ok_or_else(|| {
+                PyValueError::new_err(format!(
+                    "unknown color scheme {name:?}; available: {}",
+                    Palette::named_schemes().join(", ")
+                ))
+            })?;
+            with_scale(&mut spec, Aesthetic::Fill, |s| {
+                s.palette = palette.clone();
+            });
         }
         let positive = |v: f64, what: &str| {
             if v.is_finite() && v > 0.0 {
@@ -1324,6 +1338,19 @@ impl PyPlot {
             spec.legend.width = positive(w, "width")?;
         }
         Py::new(py, PyPlot { spec })
+    }
+
+    #[pyo3(signature = (name))]
+    /// Map the fill aesthetic through a named multi-stop color scheme
+    /// (viridis, magma, plasma, inferno, cividis).
+    fn scale_fill_cmap(&self, py: Python<'_>, name: String) -> PyResult<Py<PyPlot>> {
+        self.with_cmap(py, Aesthetic::Fill, &name)
+    }
+
+    #[pyo3(signature = (name))]
+    /// Map the color aesthetic through a named multi-stop color scheme.
+    fn scale_color_cmap(&self, py: Python<'_>, name: String) -> PyResult<Py<PyPlot>> {
+        self.with_cmap(py, Aesthetic::Color, &name)
     }
 
     // -- Labels -------------------------------------------------------------
@@ -1655,6 +1682,20 @@ impl PyPlot {
         spec.width = width;
         spec.height = height;
         spec
+    }
+
+    /// Set a named color scheme on an aesthetic's scale
+    /// (`scale_fill_cmap` / `scale_color_cmap` / `colorbar(scheme=)`).
+    fn with_cmap(&self, py: Python<'_>, aes: Aesthetic, name: &str) -> PyResult<Py<PyPlot>> {
+        let palette = Palette::named(name).ok_or_else(|| {
+            PyValueError::new_err(format!(
+                "unknown color scheme {name:?}; available: {}",
+                Palette::named_schemes().join(", ")
+            ))
+        })?;
+        let mut spec = self.spec.clone();
+        with_scale(&mut spec, aes, |s| s.palette = palette.clone());
+        Py::new(py, PyPlot { spec })
     }
 
     /// Layer path for `geom_raster(image=<2-D array>)`: long-format data

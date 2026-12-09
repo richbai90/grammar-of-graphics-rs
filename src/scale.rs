@@ -65,6 +65,9 @@ pub enum Palette {
     /// Smooth path through HCL color space between two endpoint colors
     /// (paper §4: continuous color maps to a smooth HCL path).
     Gradient { low: Rgba, high: Rgba },
+    /// Multi-stop RGB gradient (named schemes like viridis): control
+    /// points at normalized positions in [0, 1], linearly interpolated.
+    Stops(Vec<(f64, Rgba)>),
     /// Evenly spaced hues with equal luminance/chroma (paper §4).
     Hues {
         start: f64,
@@ -96,10 +99,52 @@ impl Default for Palette {
 impl Palette {
     /// Interpolated continuous color at `t` in `[0, 1]`.
     pub fn color_at(&self, t: f64) -> Rgba {
+        let t = t.clamp(0.0, 1.0);
         match self {
-            Palette::Gradient { low, high } => hcl_gradient(*low, *high, t.clamp(0.0, 1.0)),
+            Palette::Gradient { low, high } => hcl_gradient(*low, *high, t),
+            Palette::Stops(stops) => stops_at(stops, t),
             _ => [0.0, 0.0, 0.0, 1.0],
         }
+    }
+
+    /// A named scientific color scheme, sampled from the prismatica
+    /// registry (48 colormaps in the default feature set: matplotlib's
+    /// viridis/magma/plasma/inferno/cividis/twilight/mako/rocket plus 40
+    /// Crameri maps such as batlow) into a multi-stop ramp. Names are
+    /// case-insensitive; underscores normalize to hyphens.
+    pub fn named(name: &str) -> Option<Palette> {
+        // Names are case-insensitive; try the trimmed lowercase form,
+        // then separator variants (snake_case → "bat-l"ow is not
+        // canonical, so also try the stripped form for "batlow").
+        let lower = name.trim().to_lowercase();
+        let cmap = prismatica::find_by_name(&lower)
+            .or_else(|| prismatica::find_by_name(&lower.replace('_', "-")))
+            .or_else(|| prismatica::find_by_name(&lower.replace(['_', '-'], "")))?;
+        // The registry interpolates its own LUT, so 64 samples reproduce
+        // the ramp faithfully through every control point.
+        const SAMPLES: usize = 64;
+        let stops = (0..=SAMPLES)
+            .map(|i| {
+                let t = i as f64 / SAMPLES as f64;
+                let c = cmap.eval(t as f32);
+                (
+                    t,
+                    [
+                        c.r as f64 / 255.0,
+                        c.g as f64 / 255.0,
+                        c.b as f64 / 255.0,
+                        1.0,
+                    ],
+                )
+            })
+            .collect();
+        Some(Palette::Stops(stops))
+    }
+
+    /// A few common scheme names for error messages (the full registry is
+    /// much larger; see https://docs.rs/prismatica).
+    pub fn named_schemes() -> [&'static str; 5] {
+        ["viridis", "magma", "plasma", "inferno", "cividis"]
     }
 
     /// Discrete color for level `i` (named `level`) out of `n` levels.
@@ -130,6 +175,15 @@ impl Palette {
                         vals.len()
                     ))
                 }),
+            // Multi-stop schemes sampled evenly across their ramp.
+            Palette::Stops(_) => {
+                let t = if n <= 1 {
+                    0.5
+                } else {
+                    i as f64 / (n - 1).max(1) as f64
+                };
+                Ok(self.color_at(t))
+            }
             _ => Ok([0.0, 0.0, 0.0, 1.0]),
         }
     }
@@ -171,6 +225,35 @@ impl Palette {
 }
 
 type HclF64 = Lchuv<D65, f64>;
+
+/// Interpolate a multi-stop ramp at `t` in `[0, 1]` (linear RGB between
+/// adjacent control points; outside the stop range clamps to the ends).
+pub fn stops_at(stops: &[(f64, Rgba)], t: f64) -> Rgba {
+    let t = t.clamp(0.0, 1.0);
+    let (first, last) = match (stops.first(), stops.last()) {
+        (Some((a, _)), Some((b, _))) if b > a => (*a, *b),
+        _ => return [0.0, 0.0, 0.0, 1.0],
+    };
+    let span = last - first;
+    let u = if span <= 0.0 { 0.0 } else { (t - first) / span };
+    for pair in stops.windows(2) {
+        let (p0, c0) = pair[0];
+        let (p1, c1) = pair[1];
+        if u >= p0 && u <= p1 {
+            let f = if p1 > p0 { (u - p0) / (p1 - p0) } else { 0.0 };
+            return [
+                c0[0] + (c1[0] - c0[0]) * f,
+                c0[1] + (c1[1] - c0[1]) * f,
+                c0[2] + (c1[2] - c0[2]) * f,
+                1.0,
+            ];
+        }
+    }
+    stops
+        .last()
+        .map(|(_, c)| *c)
+        .unwrap_or([0.0, 0.0, 0.0, 1.0])
+}
 
 /// Manual palette lookup: match by level name first, fall back to position.
 fn manual_lookup<'a, V>(vals: &'a [(String, V)], i: usize, level: &str) -> Option<&'a V> {
@@ -399,6 +482,19 @@ impl Scale {
             Scale::default_for(aesthetic, DType::Continuous).expect("continuous default exists");
         s.transform = Transform::Log10;
         s
+    }
+
+    /// A continuous scale through a named multi-stop color scheme
+    /// (`scale_fill_cmap("viridis")`).
+    pub fn cmap(aesthetic: Aesthetic, name: &str) -> GogResult<Scale> {
+        let mut s = Scale::default_for(aesthetic, DType::Continuous)?;
+        s.palette = Palette::named(name).ok_or_else(|| {
+            GogError::Scale(format!(
+                "unknown color scheme {name:?}; available: {}",
+                Palette::named_schemes().join(", ")
+            ))
+        })?;
+        Ok(s)
     }
 
     pub fn with_transform(mut self, t: Transform) -> Scale {
@@ -1030,6 +1126,36 @@ mod tests {
         let s = continuous_scale();
         assert!(s.untrained());
         assert_eq!(s.range(), (0.0, 1.0));
+    }
+
+    #[test]
+    fn named_scheme_endpoints_and_interp() {
+        let viridis = Palette::named("viridis").expect("viridis exists");
+        let start = viridis.color_at(0.0);
+        let end = viridis.color_at(1.0);
+        // Endpoints match the canonical matplotlib colors within the
+        // registry's LUT rounding (f32, 8-bit samples).
+        let near = |a: f64, hex: u32, ch: usize| {
+            (a - ((hex >> (16 - 8 * ch)) & 0xff) as f64 / 255.0).abs() < 3.0 / 255.0
+        };
+        assert!(near(start[0], 0x440154, 0) && near(start[2], 0x440154, 2));
+        assert!(near(end[0], 0xfde725, 0) && near(end[1], 0xfde725, 1));
+        // The ramp is non-monotonic per channel (viridis red dips
+        // mid-ramp); assert the green channel rises and the midpoint is
+        // distinct from both endpoints.
+        let mid = viridis.color_at(0.5);
+        assert!(start[1] < mid[1] && mid[1] < end[1]);
+        assert_ne!(mid, start);
+        assert_ne!(mid, end);
+        // Unknown schemes are rejected; Crameri maps resolve by name;
+        // discrete sampling works.
+        assert!(Palette::named("jet").is_none());
+        assert!(Palette::named("batlow").is_some());
+        assert!(Scale::cmap(Aesthetic::Fill, "jet").is_err());
+        let c = Scale::cmap(Aesthetic::Fill, "viridis").unwrap();
+        let a = c.palette.color_at_index(0, 3, "a").unwrap();
+        let b = c.palette.color_at_index(2, 3, "c").unwrap();
+        assert!(a[0] < b[0], "viridis gets greener along the ramp");
     }
 
     #[test]

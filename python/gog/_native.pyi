@@ -212,14 +212,26 @@ class Plot:
 
     def colorbar(
         self,
+        position: str | None = None,
         scheme: str | None = None,
         height: float | None = None,
         width: float | None = None,
     ) -> Plot:
-        """Configure the colorbar (continuous legend): `scheme=` "right"
-        (default), "left", or "none" (hide all legends). `height=` and
-        `width=` are dual-unit: ≤ 1.0 is a fraction of the figure height
-        (resp. width), > 1.0 is absolute px (truncated)."""
+        """Configure the colorbar (continuous legend): `position=`
+        "right" (default), "left", or "none" (hide all legends);
+        `scheme=` a named scientific color scheme (viridis, magma,
+        plasma, inferno, cividis, batlow, … — case-insensitive) for the
+        fill aesthetic; `height=`/`width=` are dual-unit: ≤ 1.0 is a
+        fraction of the figure height (resp. width), > 1.0 is absolute
+        px (truncated)."""
+
+    def scale_fill_cmap(self, name: str) -> Plot:
+        """Map the fill aesthetic through a named scientific color scheme
+        (viridis, magma, plasma, inferno, cividis, batlow, …)."""
+
+    def scale_color_cmap(self, name: str) -> Plot:
+        """Map the color aesthetic through a named scientific color
+        scheme (see `scale_fill_cmap`)."""
 
     def scale_colour_manual(self, values: Mapping[str, _Color]) -> Plot:
         """Alias for `scale_color_manual`."""

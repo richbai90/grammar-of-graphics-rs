@@ -435,7 +435,7 @@ class TestNdarrayInput(unittest.TestCase):
 
 
 class TestColorbar(unittest.TestCase):
-    """colorbar() scheme, height fraction and width options."""
+    """colorbar() position, color scheme, height and width options."""
 
     def _svg(self, **kwargs):
         return (
@@ -445,8 +445,8 @@ class TestColorbar(unittest.TestCase):
             .svg(300, 300)
         )
 
-    def test_scheme_none_hides_legends(self):
-        svg = self._svg(scheme="none")
+    def test_position_none_hides_legends(self):
+        svg = self._svg(position="none")
         self.assertNotIn("value", svg)  # legend title gone
         self.assertNotIn('width="18"', svg)  # colorbar bar gone
 
@@ -479,12 +479,39 @@ class TestColorbar(unittest.TestCase):
         span = max(ys) + 1 - min(ys)
         self.assertEqual(span, 120)
 
-    def test_scheme_left_renders(self):
-        self.assertTrue(self._svg(scheme="left").startswith("<svg"))
+    def test_scheme_viridis(self):
+        svg = self._svg(scheme="viridis")
+        # Viridis endpoints as sampled from prismatica's LUT: dark purple
+        # at the bottom, yellow at the top.
+        self.assertIn("#440256", svg)
+        self.assertIn("#FDE725", svg)
+
+    def test_scheme_via_scale_fill_cmap(self):
+        p = ggplot([[0, 128], [255, 64]]).geom_raster().scale_fill_cmap("magma")
+        svg = p.svg(300, 300)
+        # Magma endpoints: near-black bottom, pale top.
+        self.assertIn("#010005", svg)
+        self.assertIn("#FCFDBF", svg)
+
+    def test_scheme_crameri_and_normalization(self):
+        # Crameri maps resolve, and case/underscore variants normalize.
+        self.assertTrue(self._svg(scheme="Batlow").startswith("<svg"))
+        self.assertTrue(
+            ggplot([[0, 128], [255, 64]]).geom_raster().scale_fill_cmap("bat_low")
+            .svg(300, 300)
+            .startswith("<svg")
+        )
+
+    def test_position_left_renders(self):
+        self.assertTrue(self._svg(position="left").startswith("<svg"))
+
+    def test_invalid_position_rejected(self):
+        with self.assertRaises(ValueError):
+            self._svg(position="bottom")
 
     def test_invalid_scheme_rejected(self):
         with self.assertRaises(ValueError):
-            self._svg(scheme="bottom")
+            self._svg(scheme="jet")
 
     def test_nonpositive_dimension_rejected(self):
         with self.assertRaises(ValueError):

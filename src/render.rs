@@ -1483,6 +1483,7 @@ fn draw_legends<DB: DrawingBackend>(
             title,
             low,
             high,
+            stops,
             min_label,
             max_label,
             ..
@@ -1517,7 +1518,13 @@ fn draw_legends<DB: DrawingBackend>(
         let bar_x = x0 + 10;
         for k in 0..bar_bot - bar_top {
             let t = k as f64 / (bar_bot - bar_top - 1).max(1) as f64;
-            let c = lerp_color(*low, *high, t);
+            // Named schemes sample their multi-stop ramp; plain gradients
+            // interpolate the two endpoints linearly in RGB.
+            let c = if stops.is_empty() {
+                lerp_color(*low, *high, t)
+            } else {
+                crate::scale::stops_at(stops, t)
+            };
             root.draw(&Rectangle::new(
                 [
                     (bar_x, bar_top + (bar_bot - bar_top) - 1 - k),

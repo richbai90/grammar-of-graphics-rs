@@ -159,6 +159,9 @@ pub enum Legend {
         geom: crate::geom::GeomKind,
         low: crate::scale::Rgba,
         high: crate::scale::Rgba,
+        /// Multi-stop ramp for named color schemes; empty = linear
+        /// low..high interpolation.
+        stops: Vec<(f64, crate::scale::Rgba)>,
         min_label: String,
         max_label: String,
     },
@@ -1992,15 +1995,23 @@ fn build_legends(
             .unwrap_or_else(|| aes.name().to_string());
         match scale.kind {
             DomainKind::Continuous => {
-                let Palette::Gradient { low, high } = scale.palette else {
+                let (low, high, stops) = match &scale.palette {
+                    Palette::Gradient { low, high } => (*low, *high, Vec::new()),
+                    Palette::Stops(stops) => (
+                        scale.palette.color_at(0.0),
+                        scale.palette.color_at(1.0),
+                        stops.clone(),
+                    ),
                     // Non-gradient continuous scales (size/alpha) get
                     // sampled discrete keys, or the explicit breaks.
-                    if scale.breaks.is_some() {
-                        legends.push(explicit_breaks_legend(scale, &title, geom_kind)?);
-                    } else {
-                        legends.push(continuous_keys_legend(scale, &title, geom_kind)?);
+                    _ => {
+                        if scale.breaks.is_some() {
+                            legends.push(explicit_breaks_legend(scale, &title, geom_kind)?);
+                        } else {
+                            legends.push(continuous_keys_legend(scale, &title, geom_kind)?);
+                        }
+                        continue;
                     }
-                    continue;
                 };
                 let (lo, hi) = scale.range();
                 let min_label = crate::scale::format_number(scale.transform.inverse(lo));
@@ -2011,6 +2022,7 @@ fn build_legends(
                     geom: geom_kind,
                     low,
                     high,
+                    stops,
                     min_label,
                     max_label,
                 });

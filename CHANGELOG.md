@@ -31,13 +31,21 @@ Native ndarray input and imshow-style raster rendering.
   `x`/`y`/`fill` and applies the same image geometry.
 
 ### Rendering
-- `colorbar(scheme=, height=, width=)`: plot-level colorbar configuration
-  — placement scheme `"right"` (default) / `"left"` / `"none"` (hides all
-  legends and reclaims the column), and dual-unit `height`/`width`:
-  values ≤ 1.0 are fractions of the total figure height (resp. width),
-  values > 1.0 are absolute pixels (truncated). Defaults: height 1.0
-  (full panel height, centered on the panel), width 18 px. Multiple
-  continuous legends split the panel span into slots.
+- `colorbar(position=, scheme=, height=, width=)`: plot-level colorbar
+  configuration — placement `position=` `"right"` (default) / `"left"` /
+  `"none"` (hides all legends and reclaims the column); color scheme
+  `scheme=` selecting a named scientific colormap for the fill aesthetic
+  (48 built-in via the prismatica crate: matplotlib's viridis/magma/
+  plasma/inferno/cividis/twilight/mako/rocket plus 40 Crameri maps;
+  case-insensitive); and dual-unit `height`/`width`: values ≤ 1.0 are
+  fractions of the total figure height (resp. width), values > 1.0 are
+  absolute pixels (truncated). Defaults: height 1.0 (full panel height,
+  centered on the panel), width 18 px. Multiple continuous legends split
+  the panel span into slots, and named schemes render their true
+  multi-stop ramp in the bar.
+- `scale_fill_cmap(name)` / `scale_color_cmap(name)`: aesthetic-level
+  named color schemes (the grammar-proper home of the colormap; the
+  colorbar's `scheme=` is a shortcut for the fill scale).
 - Tile/raster layers above 4096 cells rasterize into an offscreen bitmap
   embedded in the SVG output, keeping document size independent of the
   cell count (a 570×570 image previously emitted ~325k `<rect>`

@@ -473,17 +473,24 @@ class Plot:
 
     def colorbar(
         self,
+        position: "str | None" = None,
         scheme: "str | None" = None,
         height: "float | None" = None,
         width: "float | None" = None,
     ) -> "Plot":
-        """Configure the colorbar (continuous legend) placement and
-        geometry.
+        """Configure the colorbar (continuous legend) placement, color
+        scheme and geometry.
 
         Args:
-            scheme: ``"right"`` (default, vertical bar right of the
+            position: ``"right"`` (default, vertical bar right of the
                 panels), ``"left"``, or ``"none"`` to hide all legends
                 (the panel reclaims the space).
+            scheme: A named scientific color scheme for the fill
+                aesthetic — any of the ~48 built-in colormaps
+                (``"viridis"``, ``"magma"``, ``"plasma"``, ``"inferno"``,
+                ``"cividis"``, ``"batlow"``, ``"mako"``, ``"rocket"``,
+                …). Names are case-insensitive. Equivalent to
+                :meth:`scale_fill_cmap`.
             height: Bar height as a fraction of the total figure height
                 when ≤ 1.0 (default 1.0 — the full panel height), or
                 absolute px when > 1.0. The bar is centered on the panel
@@ -492,8 +499,22 @@ class Plot:
                 ≤ 1.0, or absolute px when > 1.0 (truncated; default 18).
         """
         return Plot._from_inner(
-            self._inner.colorbar(scheme=scheme, height=height, width=width)
+            self._inner.colorbar(
+                position=position, scheme=scheme, height=height, width=width
+            )
         )
+
+    def scale_fill_cmap(self, name: str) -> "Plot":
+        """Map the fill aesthetic through a named scientific color
+        scheme: ``"viridis"``, ``"magma"``, ``"plasma"``, ``"inferno"``,
+        ``"cividis"``, ``"batlow"``, ``"mako"``, ``"rocket"`` and more
+        (48 built-in colormaps; case-insensitive)."""
+        return Plot._from_inner(self._inner.scale_fill_cmap(name))
+
+    def scale_color_cmap(self, name: str) -> "Plot":
+        """Map the color aesthetic through a named scientific color
+        scheme (see :meth:`scale_fill_cmap`)."""
+        return Plot._from_inner(self._inner.scale_color_cmap(name))
 
     def scale_colour_manual(self, values: "dict[str, str]") -> "Plot":
         """Alias for `scale_color_manual`."""

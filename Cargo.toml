@@ -22,6 +22,9 @@ ndarray = "0.17.2"
 palette = "0.7.6"
 plotters = "0.3.7"
 pyo3 = { version = "0.30.1", optional = true, features = ["multiple-pymethods"] }
+# Named color schemes (viridis, batlow, mako, …): 48 colormaps in the
+# default feature set (matplotlib + Crameri).
+prismatica = "1.0.0"
 thiserror = "2.0.17"
 image = { version = "0.24.9", default-features = false, features = [
     "png",
