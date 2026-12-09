@@ -96,6 +96,19 @@ class Plot:
     def geom_ribbon(self, **kwargs: Any) -> Plot:
         """Add a ribbon (band) layer spanning ymin to ymax."""
 
+    def geom_tile(self, **kwargs: Any) -> Plot:
+        """Add a tile layer: rectangle cells centered at (x, y) with
+        small gaps (``width=`` sets the cell fraction, default 0.9)."""
+
+    def geom_raster(self, **kwargs: Any) -> Plot:
+        """Add a raster layer: rectangle cells centered at (x, y)
+        filling their extents completely."""
+
+    def geom_image(self, **kwargs: Any) -> Plot:
+        """Add an image-stamp layer: ``image=`` (a column of file paths)
+        or ``image_path=`` (a constant) picks an image per row, drawn
+        centered at (x, y); ``size=`` sets the width in px (default 48)."""
+
     def geom_jitter(self, **kwargs: Any) -> Plot:
         """Add a jittered point layer; ``amount=`` controls the spread."""
 
@@ -127,6 +140,29 @@ class Plot:
     ) -> Plot:
         """Add an explicit bin + bar layer; bin widths resolve on the full
         data range so facetted histograms share edges."""
+
+    def stat_bin2d(
+        self,
+        bins: int | None = None,
+        bin_width: float | None = None,
+        bin_height: float | None = None,
+        **kwargs: Any,
+    ) -> Plot:
+        """Add a 2d-binned raster layer: rectangular binning of (x, y),
+        one cell per non-empty bin with count/density on the fill scale."""
+
+    # -- Annotations ----------------------------------------------------------
+
+    def annotate_image(
+        self,
+        data: bytes,
+        xmin: float,
+        xmax: float,
+        ymin: float,
+        ymax: float,
+    ) -> Plot:
+        """Add an image annotation spanning a data-space rectangle, drawn
+        under every layer in each panel; ``data`` is encoded image bytes."""
 
     # -- Scales -------------------------------------------------------------
 
@@ -267,6 +303,18 @@ class Plot:
 
     def _repr_svg_(self) -> str:
         """Jupyter display hook: SVG markup."""
+
+    def _repr_html_(self) -> str:
+        """Jupyter display hook: inline SVG markup (marimo checks this
+        first)."""
+
+    def _repr_mimebundle_(
+        self,
+        include: Sequence[str] | None = None,
+        exclude: Sequence[str] | None = None,
+    ) -> dict[str, Any]:
+        """Rich-display mime bundle: SVG and PNG renditions filtered by
+        include/exclude; falls back to text/plain when empty."""
 
     def __repr__(self) -> str:
         """One-line summary of the spec."""

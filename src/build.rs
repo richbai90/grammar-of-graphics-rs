@@ -31,6 +31,9 @@ pub struct PlotSpec {
     pub coord: Coord,
     pub facet: Facet,
     pub labels: PlotLabels,
+    /// Image annotations drawn under the layers in every panel: a raster
+    /// image stretched across a data-space rectangle.
+    pub images: Vec<ImageSpec>,
     pub width: u32,
     pub height: u32,
 }
@@ -45,10 +48,33 @@ impl Default for PlotSpec {
             coord: Coord::Cartesian,
             facet: Facet::None,
             labels: PlotLabels::default(),
+            images: Vec::new(),
             width: 800,
             height: 600,
         }
     }
+}
+
+/// One image annotation: encoded image bytes (PNG/JPEG/GIF/BMP,
+/// auto-detected) spanning a rectangle in data coordinates.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ImageSpec {
+    pub data: Arc<[u8]>,
+    pub xmin: f64,
+    pub xmax: f64,
+    pub ymin: f64,
+    pub ymax: f64,
+}
+
+/// An image annotation resolved to normalized panel units (the rectangle is
+/// clamped into [0, 1] by the position scales, like every geom).
+#[derive(Debug, Clone, PartialEq)]
+pub struct BuiltImage {
+    pub data: Arc<[u8]>,
+    pub x0: f64,
+    pub x1: f64,
+    pub y0: f64,
+    pub y1: f64,
 }
 
 /// One trained scale per aesthetic used by the plot.
@@ -98,6 +124,8 @@ pub struct MappedData {
     /// Box bounds (lower..upper quartiles) for boxplot geoms, aligned with
     /// rects (whisker rect = ymin..ymax, box drawn between these).
     pub box_bounds: Vec<(f64, f64)>,
+    /// Image sources (file paths) per point for the image geom.
+    pub image: Vec<String>,
 }
 
 impl MappedData {
@@ -172,6 +200,8 @@ pub struct BuiltPlot {
     pub coord: Coord,
     pub facet: Facet,
     pub labels: PlotLabels,
+    /// Image annotations in normalized panel units, drawn under the layers.
+    pub images: Vec<BuiltImage>,
     pub width: u32,
     pub height: u32,
 }
@@ -216,6 +246,15 @@ pub fn build(spec: &PlotSpec) -> GogResult<BuiltPlot> {
             }
         }
         validate_mapping(source, &mapping, layer.effective_stat())?;
+        // The image geom needs an image source (column or constant path).
+        if layer.geom.kind == crate::geom::GeomKind::Image
+            && mapping.get(Aesthetic::Image).is_none()
+        {
+            return Err(GogError::Spec(
+                "geom image requires the image aesthetic (a column of file paths, or a constant)"
+                    .into(),
+            ));
+        }
         works.push(LayerWork {
             idx,
             layer: layer.clone(),
@@ -275,6 +314,30 @@ pub fn build(spec: &PlotSpec) -> GogResult<BuiltPlot> {
             }
         }
     }
+
+    // Image annotations resolve their data-space rectangle through the
+    // trained position scales (paper §3.2: the inverse map used for guides
+    // works the same for annotations).
+    let images = spec
+        .images
+        .iter()
+        .map(|img| {
+            let xs = scale_set
+                .get(Aesthetic::X)
+                .ok_or_else(|| GogError::Scale("no x scale for image annotation".into()))?;
+            let ys = scale_set
+                .get(Aesthetic::Y)
+                .ok_or_else(|| GogError::Scale("no y scale for image annotation".into()))?;
+            Ok(BuiltImage {
+                data: img.data.clone(),
+                x0: xs.map_continuous(xs.transform_value(img.xmin)),
+                x1: xs.map_continuous(xs.transform_value(img.xmax)),
+                y0: ys.map_continuous(ys.transform_value(img.ymin)),
+                y1: ys.map_continuous(ys.transform_value(img.ymax)),
+            })
+        })
+        .collect::<GogResult<Vec<_>>>()?;
+
     let n_panels = panels_src.len().max(1);
     let (ncols, nrows) = spec.facet.suggested_layout(&spec.data, n_panels);
     let mut panels: Vec<PanelKey> = Vec::with_capacity(n_panels);
@@ -321,6 +384,7 @@ pub fn build(spec: &PlotSpec) -> GogResult<BuiltPlot> {
         coord: spec.coord,
         facet: spec.facet.clone(),
         labels: effective_labels(spec, &works),
+        images,
         width: spec.width,
         height: spec.height,
     })
@@ -424,9 +488,13 @@ fn build_scale_table(spec: &PlotSpec, works: &[LayerWork]) -> GogResult<ScaleSet
     // Aesthetics that need scales: every mapped aesthetic except constants —
     // except constant STRINGS on position aesthetics (aes(x="") for pie
     // charts), which need a discrete scale with the constant as its level.
+    // The image aesthetic is a pass-through (no scale, never trained).
     let mut needed: Vec<Aesthetic> = Vec::new();
     for w in works {
         for (aes, spec) in w.mapping.iter() {
+            if aes == Aesthetic::Image {
+                continue;
+            }
             let needs_scale = !matches!(spec, AesSpec::Const(_))
                 || (matches!(spec, AesSpec::Const(Value::Str(_))) && aes.is_position());
             if needs_scale && !needed.contains(&aes) {
@@ -487,11 +555,16 @@ fn materialize(
             AesSpec::Const(v) => {
                 // Constants do not need stat treatment, but a constant
                 // position (e.g. x="" for a pie chart) needs a padded
-                // column so per-row processing stays aligned.
-                if aes == Aesthetic::X
-                    && let Value::Str(s) = v
-                {
-                    out.insert("x", Column::str(vec![s.clone(); source.nrows()]));
+                // column so per-row processing stays aligned — and a
+                // constant image path pads the image source column.
+                match (aes, v) {
+                    (Aesthetic::X, Value::Str(s)) => {
+                        out.insert("x", Column::str(vec![s.clone(); source.nrows()]));
+                    }
+                    (Aesthetic::Image, Value::Str(s)) => {
+                        out.insert("image", Column::str(vec![s.clone(); source.nrows()]));
+                    }
+                    _ => {}
                 }
             }
             AesSpec::AfterStat(_) => {}
@@ -880,6 +953,7 @@ fn map_data(
         alpha: Vec::new(),
         linetype: Vec::new(),
         label: Vec::new(),
+        image: Vec::new(),
         group: Vec::new(),
         rects: Vec::new(),
         box_bounds: Vec::new(),
@@ -922,6 +996,20 @@ fn map_data(
             .collect();
     }
 
+    // Image sources (file paths) for the image geom: identity pass-through;
+    // missing paths render nothing (the renderer skips empty strings).
+    if work.layer.geom.kind == crate::geom::GeomKind::Image {
+        md.image = match work.mapping.get(Aesthetic::Image) {
+            Some(AesSpec::Const(Value::Str(s))) => vec![s.clone(); n],
+            _ => match resolve_column(out, &work.mapping, Aesthetic::Image) {
+                Some(col) => (0..n)
+                    .map(|i| col.as_str(i).unwrap_or_default().to_string())
+                    .collect(),
+                None => Vec::new(),
+            },
+        };
+    }
+
     // Groups: stat-provided grouping (contour), explicit group aesthetic,
     // else discrete color/fill/shape.
     md.group = assign_groups(
@@ -937,14 +1025,16 @@ fn map_data(
     );
 
     // Interval geometry for interval geoms; a smooth layer with an se
-    // band renders the band under the line (paper Fig. 13).
+    // band renders the band under the line (paper Fig. 13). Tile/raster
+    // geoms get centered cell rectangles instead.
     let wants_band = work.layer.geom.kind == crate::geom::GeomKind::Line
         && work.layer.effective_stat() == StatKind::Smooth
         && work.layer.stat_params.se
         && out.column("ymin").is_some();
-    if work.layer.geom.kind.is_interval() || wants_band {
+    if work.layer.geom.kind.is_tile() {
+        build_cell_rects(work, out, scales, &mut md)?;
+    } else if work.layer.geom.kind.is_interval() || wants_band {
         build_rects(work, out, scales, &mut md)?;
-        let _ = wants_band;
     }
 
     let _ = spec;
@@ -1439,6 +1529,156 @@ fn assign_groups(
 }
 
 /// Interval geometry in normalized units for bar/histogram/boxplot etc.
+/// Inferred cell spacing for one axis of a tile/raster layer: the sorted
+/// unique mapped values plus cell edges at midpoints, extended half a step
+/// at the boundary (paper §3.1.3: rectangles centered on data points).
+struct CellGrid {
+    values: Vec<f64>,
+    edges: Vec<f64>,
+}
+
+impl CellGrid {
+    /// Cell extent around a value; an unknown value collapses to a point.
+    fn span_of(&self, v: f64) -> (f64, f64) {
+        match self
+            .values
+            .binary_search_by(|p| p.partial_cmp(&v).unwrap_or(std::cmp::Ordering::Equal))
+        {
+            Ok(k) => (self.edges[k], self.edges[k + 1]),
+            Err(_) => (v, v),
+        }
+    }
+}
+
+/// Build a cell grid from mapped (normalized) positions: dedup finite
+/// values, edges at midpoints with half-step extension at the boundaries.
+fn cell_edges(values: &[f64]) -> CellGrid {
+    let mut vs: Vec<f64> = values.iter().copied().filter(|v| v.is_finite()).collect();
+    vs.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    vs.dedup();
+    let n = vs.len();
+    if n == 0 {
+        return CellGrid {
+            values: vs,
+            edges: Vec::new(),
+        };
+    }
+    if n == 1 {
+        let v = vs[0];
+        return CellGrid {
+            values: vs,
+            edges: vec![v - 0.5, v + 0.5],
+        };
+    }
+    let mut edges = Vec::with_capacity(n + 1);
+    edges.push(vs[0] - (vs[1] - vs[0]) / 2.0);
+    for i in 1..n {
+        edges.push((vs[i - 1] + vs[i]) / 2.0);
+    }
+    edges.push(vs[n - 1] + (vs[n - 1] - vs[n - 2]) / 2.0);
+    CellGrid { values: vs, edges }
+}
+
+/// Resolve one axis extent of a tile/raster cell, in priority order:
+/// stat-computed `xmin`/`xmax` (mapped through the position scale), a
+/// discrete slot of `width * frac` centered on the slot center, an
+/// inferred grid span shrunk to `frac` around its midpoint, else a point
+/// cell at the mapped center.
+#[allow(clippy::too_many_arguments)]
+fn cell_span(
+    scale: &Scale,
+    lo_col: Option<&Column>,
+    hi_col: Option<&Column>,
+    i: usize,
+    center: f64,
+    slot_width: Option<f64>,
+    grid: Option<&CellGrid>,
+    frac: f64,
+) -> (f64, f64) {
+    if let (Some(a), Some(b)) = (lo_col, hi_col)
+        && let (Some(lo), Some(hi)) = (a.as_f64(i), b.as_f64(i))
+    {
+        let (m0, m1) = (scale.map_continuous(lo), scale.map_continuous(hi));
+        return (m0.min(m1), m0.max(m1));
+    }
+    if let Some(w) = slot_width {
+        let half = w * frac / 2.0;
+        return (center - half, center + half);
+    }
+    if let Some(g) = grid {
+        let (lo, hi) = g.span_of(center);
+        if hi > lo {
+            let mid = (lo + hi) / 2.0;
+            let half = (hi - lo) * frac / 2.0;
+            return (mid - half, mid + half);
+        }
+    }
+    (center, center)
+}
+
+/// Cell rectangles for the tile/raster geoms: rectangles centered at the
+/// mapped (x, y) whose extents come from stat cell bounds, discrete slot
+/// widths, or inferred grid spacing (paper §3.1.3).
+fn build_cell_rects(
+    work: &LayerWork,
+    out: &Data,
+    scales: &ScaleSet,
+    md: &mut MappedData,
+) -> GogResult<()> {
+    let n = md.len();
+    if n == 0 {
+        return Ok(());
+    }
+    let kind = work.layer.geom.kind;
+    let frac = if kind == crate::geom::GeomKind::Raster {
+        1.0
+    } else {
+        work.layer.geom.width
+    };
+    let xs = scales
+        .get(Aesthetic::X)
+        .ok_or_else(|| GogError::Scale("no x scale for tile geom".into()))?;
+    let ys = scales
+        .get(Aesthetic::Y)
+        .ok_or_else(|| GogError::Scale("no y scale for tile geom".into()))?;
+    let xmin = out.column("xmin");
+    let xmax = out.column("xmax");
+    let ymin = out.column("ymin");
+    let ymax = out.column("ymax");
+
+    // Slot widths only make sense on discrete position scales; inferred
+    // grids only when there is neither a stat extent nor a slot (i.e.
+    // continuous positions with no binning).
+    let x_slot = (xs.kind != DomainKind::Continuous).then(|| xs.discrete_slot_width());
+    let y_slot = (ys.kind != DomainKind::Continuous).then(|| ys.discrete_slot_width());
+    let x_grid = if xmin.is_none() && xmax.is_none() && x_slot.is_none() {
+        Some(cell_edges(&md.x))
+    } else {
+        None
+    };
+    let y_grid = if ymin.is_none() && ymax.is_none() && y_slot.is_none() {
+        Some(cell_edges(&md.y))
+    } else {
+        None
+    };
+
+    md.rects.clear();
+    // Indexing multiple aligned per-row arrays; clippy's range-loop lint
+    // doesn't fit here.
+    #[allow(clippy::needless_range_loop)]
+    for i in 0..n {
+        let (x0, x1) = cell_span(xs, xmin, xmax, i, md.x[i], x_slot, x_grid.as_ref(), frac);
+        let (y0, y1) = cell_span(ys, ymin, ymax, i, md.y[i], y_slot, y_grid.as_ref(), frac);
+        md.rects.push(Rect {
+            x0: x0.min(x1),
+            x1: x0.max(x1),
+            y0: y0.min(y1),
+            y1: y0.max(y1),
+        });
+    }
+    Ok(())
+}
+
 fn build_rects(
     work: &LayerWork,
     out: &Data,
@@ -1686,7 +1926,10 @@ fn build_legends(
     for scale in scales.scales() {
         let aes = scale.aesthetic;
         if aes.is_position()
-            || matches!(aes, Aesthetic::Weight | Aesthetic::Group | Aesthetic::Label)
+            || matches!(
+                aes,
+                Aesthetic::Weight | Aesthetic::Group | Aesthetic::Label | Aesthetic::Image
+            )
         {
             continue;
         }
@@ -2197,5 +2440,153 @@ mod tests {
         // the layer label constant wins.
         let troops_md = built.layers[0].panels[0].as_ref().unwrap();
         assert_eq!(troops_md.label.len(), 4);
+    }
+
+    fn matrix_data() -> Data {
+        // A 2x2 categorical grid (tile/raster over discrete axes).
+        Data::from_columns(vec![
+            (
+                "gx".into(),
+                Column::str(vec!["a".into(), "a".into(), "b".into(), "b".into()]),
+            ),
+            (
+                "gy".into(),
+                Column::str(vec!["u".into(), "v".into(), "u".into(), "v".into()]),
+            ),
+            ("v".into(), Column::float(vec![1.0, 2.0, 3.0, 4.0])),
+        ])
+        .unwrap()
+    }
+
+    fn tile_spec(kind: GeomKind, data: Data) -> PlotSpec {
+        let mut mapping = Mapping::new();
+        mapping.set(Aesthetic::X, "gx");
+        mapping.set(Aesthetic::Y, "gy");
+        mapping.set(Aesthetic::Fill, "v");
+        PlotSpec {
+            data: Arc::new(data),
+            mapping,
+            layers: vec![Layer::new(Geom::new(kind))],
+            ..PlotSpec::default()
+        }
+    }
+
+    #[test]
+    fn tile_rects_use_discrete_slots() {
+        // Discrete x and y: cells are slot_width * frac squares centered
+        // on the slot centers (Tile defaults to width 0.9).
+        let built = build(&tile_spec(GeomKind::Tile, matrix_data())).unwrap();
+        let md = built.layers[0].panels[0].as_ref().unwrap();
+        assert_eq!(md.rects.len(), 4);
+        let slot = 1.0 / (2.0 * 2.2); // 2 levels, discrete expansion 0.6 per side
+        for r in &md.rects {
+            assert!((r.x1 - r.x0 - 0.9 * slot).abs() < 1e-12);
+            assert!((r.y1 - r.y0 - 0.9 * slot).abs() < 1e-12);
+        }
+        // Raster fills the slot completely.
+        let built = build(&tile_spec(GeomKind::Raster, matrix_data())).unwrap();
+        let md = built.layers[0].panels[0].as_ref().unwrap();
+        for r in &md.rects {
+            assert!((r.x1 - r.x0 - slot).abs() < 1e-12);
+        }
+    }
+
+    #[test]
+    fn tile_rects_from_bin2d_stat_extents() {
+        // stat_bin2d emits xmin/xmax/ymin/ymax: the rects come straight
+        // from those columns (no slot or grid inference).
+        let data = Data::from_columns(vec![
+            ("x".into(), Column::float(vec![0.5, 1.5, 0.5, 1.5])),
+            ("y".into(), Column::float(vec![0.5, 0.5, 1.5, 1.5])),
+        ])
+        .unwrap();
+        let mut mapping = Mapping::new();
+        mapping.set(Aesthetic::X, "x");
+        mapping.set(Aesthetic::Y, "y");
+        let mut layer =
+            Layer::new(Geom::new(GeomKind::Raster)).with_stat(crate::stat::StatKind::Bin2d);
+        layer.stat_params.bins = 2;
+        let spec = PlotSpec {
+            data: Arc::new(data),
+            mapping,
+            layers: vec![layer],
+            ..PlotSpec::default()
+        };
+        let built = build(&spec).unwrap();
+        let md = built.layers[0].panels[0].as_ref().unwrap();
+        assert_eq!(md.rects.len(), 4);
+        // One point per cell; every cell is half the normalized domain.
+        for r in &md.rects {
+            assert!((r.x1 - r.x0 - 0.5).abs() < 1e-6);
+            assert!((r.y1 - r.y0 - 0.5).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn image_paths_extracted_from_column_and_constant() {
+        let data = Data::from_columns(vec![
+            ("x".into(), Column::float(vec![1.0, 2.0])),
+            ("y".into(), Column::float(vec![1.0, 2.0])),
+            (
+                "img".into(),
+                Column::str(vec!["a.png".into(), "b.png".into()]),
+            ),
+        ])
+        .unwrap();
+        let mut mapping = Mapping::new();
+        mapping.set(Aesthetic::X, "x");
+        mapping.set(Aesthetic::Y, "y");
+        mapping.set(Aesthetic::Image, "img");
+        let spec = PlotSpec {
+            data: Arc::new(data),
+            mapping,
+            layers: vec![Layer::new(Geom::new(GeomKind::Image))],
+            ..PlotSpec::default()
+        };
+        let built = build(&spec).unwrap();
+        let md = built.layers[0].panels[0].as_ref().unwrap();
+        assert_eq!(md.image, vec!["a.png".to_string(), "b.png".to_string()]);
+
+        // A constant image_path pads the source column.
+        let data2 = Data::from_columns(vec![
+            ("x".into(), Column::float(vec![1.0, 2.0])),
+            ("y".into(), Column::float(vec![1.0, 2.0])),
+        ])
+        .unwrap();
+        let mut mapping2 = Mapping::new();
+        mapping2.set(Aesthetic::X, "x");
+        mapping2.set(Aesthetic::Y, "y");
+        mapping2.set(Aesthetic::Image, Value::Str("const.png".into()));
+        let spec2 = PlotSpec {
+            data: Arc::new(data2),
+            mapping: mapping2,
+            layers: vec![Layer::new(Geom::new(GeomKind::Image))],
+            ..PlotSpec::default()
+        };
+        let built2 = build(&spec2).unwrap();
+        let md2 = built2.layers[0].panels[0].as_ref().unwrap();
+        assert_eq!(md2.image, vec!["const.png".to_string(); 2]);
+    }
+
+    #[test]
+    fn built_image_annotation_normalized() {
+        // An annotation spanning the full [0,10]x[0,10] domain maps to
+        // the full [0,1] normalized panel rectangle (expansion applied).
+        let data = table_1_data();
+        let mut spec = scatter_spec(data);
+        spec.images.push(ImageSpec {
+            data: Arc::from(vec![0u8; 4]),
+            xmin: 1.0,
+            xmax: 9.0,
+            ymin: 1.0,
+            ymax: 80.0,
+        });
+        let built = build(&spec).unwrap();
+        assert_eq!(built.images.len(), 1);
+        let im = &built.images[0];
+        assert!((im.x0 - 0.05 / 1.1).abs() < 1e-9);
+        assert!((im.x1 - 1.05 / 1.1).abs() < 1e-9);
+        assert!((im.y0 - 0.05 / 1.1).abs() < 1e-9);
+        assert!((im.y1 - 1.05 / 1.1).abs() < 1e-9);
     }
 }

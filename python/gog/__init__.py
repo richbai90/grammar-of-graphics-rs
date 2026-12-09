@@ -227,6 +227,37 @@ class Plot:
         e.g. a density curve or a confidence band."""
         return Plot._from_inner(self._inner.geom_ribbon(**kwargs))
 
+    def geom_tile(self, **kwargs: Any) -> "Plot":
+        """Add a tile layer: rectangle cells centered at ``(x, y)`` with
+        small gaps (``width=`` sets the cell fraction, default 0.9);
+        fill comes from the fill/color scale. Heatmap geometry
+        (paper §3.1.3)."""
+        return Plot._from_inner(self._inner.geom_tile(**kwargs))
+
+    def geom_raster(self, **kwargs: Any) -> "Plot":
+        """Add a raster layer: rectangle cells centered at ``(x, y)``
+        filling their extents completely (no gaps)."""
+        return Plot._from_inner(self._inner.geom_raster(**kwargs))
+
+    def geom_image(
+        self,
+        image_path: "str | None" = None,
+        **kwargs: Any,
+    ) -> "Plot":
+        """Add an image-stamp layer: one image per row, drawn centered
+        at ``(x, y)``.
+
+        The ``image`` aesthetic names a column of file paths, or pass a
+        constant ``image_path=``. ``size=`` sets the stamp width in px
+        (default 48); height follows the aspect ratio.
+
+        Args:
+            image_path: A constant image file path for every row.
+        """
+        if image_path is not None:
+            kwargs["image_path"] = image_path
+        return Plot._from_inner(self._inner.geom_image(**kwargs))
+
     def geom_jitter(self, **kwargs: Any) -> "Plot":
         """Add a point layer with uniform jitter to reduce
         overplotting; ``amount=`` (a fraction of the panel) controls
@@ -299,6 +330,59 @@ class Plot:
         if breaks is not None:
             kwargs["breaks"] = breaks
         return Plot._from_inner(self._inner.stat_bin(**kwargs))
+
+    def stat_bin2d(
+        self,
+        bins: "int | None" = None,
+        bin_width: "float | None" = None,
+        bin_height: "float | None" = None,
+        **kwargs: Any,
+    ) -> "Plot":
+        """Add a 2d-binned raster layer: rectangular binning of ``(x,
+        y)`` (paper Table 7's bin in two dimensions), one cell per
+        non-empty bin with the count (or density, via a fill mapping)
+        on the fill scale.
+
+        Args:
+            bins: Number of bins per axis (default 30).
+            bin_width: Fixed cell width on x, in data units.
+            bin_height: Fixed cell height on y, in data units.
+        """
+        if bins is not None:
+            kwargs["bins"] = bins
+        if bin_width is not None:
+            kwargs["bin_width"] = bin_width
+        if bin_height is not None:
+            kwargs["bin_height"] = bin_height
+        return Plot._from_inner(self._inner.stat_bin2d(**kwargs))
+
+    def annotate_image(
+        self,
+        source: "bytes | str",
+        xmin: float,
+        xmax: float,
+        ymin: float,
+        ymax: float,
+    ) -> "Plot":
+        """Add an image annotation spanning a data-space rectangle.
+
+        Drawn under every layer in each panel (ggplot2 annotation
+        semantics), stretched to the rectangle corners.
+
+        Args:
+            source: Encoded image bytes (PNG/JPEG/GIF/BMP) or a path to
+                an image file (read on call).
+            xmin/xmax/ymin/ymax: The rectangle corners in data
+                coordinates.
+        """
+        if isinstance(source, str):
+            with open(source, "rb") as f:
+                data = f.read()
+        else:
+            data = source
+        return Plot._from_inner(
+            self._inner.annotate_image(data, xmin, xmax, ymin, ymax)
+        )
 
     # -- Scales -------------------------------------------------------------
 
@@ -491,6 +575,19 @@ class Plot:
         system browser (for non-Jupyter use)."""
         return self._inner.show()
 
+    def display(self) -> None:
+        """Display the plot in the current notebook or console.
+
+        Uses :func:`IPython.display.display` when IPython is importable
+        (Jupyter), falling back to `show` (temp file + browser).
+        """
+        try:
+            from IPython.display import display as ipython_display  # type: ignore[import-not-found]
+        except ImportError:
+            self.show()
+            return
+        ipython_display(self)
+
     def _repr_png_(self) -> bytes:
         """Jupyter display hook: PNG bytes."""
         return self._inner._repr_png_()
@@ -498,3 +595,22 @@ class Plot:
     def _repr_svg_(self) -> str:
         """Jupyter display hook: SVG markup."""
         return self._inner._repr_svg_()
+
+    def _repr_html_(self) -> str:
+        """Jupyter display hook: inline SVG markup (marimo checks this
+        first)."""
+        return self._inner._repr_html_()
+
+    def _repr_mimebundle_(
+        self,
+        include: "Sequence[str] | None" = None,
+        exclude: "Sequence[str] | None" = None,
+        **kwargs: Any,
+    ) -> "dict[str, Any]":
+        """Rich-display mime bundle: SVG and PNG renditions, filtered
+        by ``include``/``exclude``; falls back to ``text/plain`` when
+        nothing survives the filter."""
+        return self._inner._repr_mimebundle_(
+            list(include) if include is not None else None,
+            list(exclude) if exclude is not None else None,
+        )

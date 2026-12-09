@@ -2,6 +2,7 @@
 
 Run with the built extension installed:  maturin develop && python -m unittest tests/test_python_api.py
 """
+import base64
 import os
 import tempfile
 import unittest
@@ -228,6 +229,104 @@ class TestGogPython(unittest.TestCase):
         d = {"i": [1, 2], "f": [1.5, 2.5], "b": [True, False], "s": ["a", None]}
         p = ggplot(d, aes(x="i", y="f", color="s")).geom_point()
         self.assertTrue(p.svg(200, 150).startswith("<svg"))
+
+
+# A 1x1 opaque red PNG, for image rendering tests without touching disk.
+TINY_PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
+)
+
+
+class TestImagesAndHeatmaps(unittest.TestCase):
+    """Image geoms, 2d binning, image annotations and Jupyter hooks."""
+
+    def test_geom_raster(self):
+        df = {"gx": ["a", "a", "b", "b"], "gy": ["u", "v", "u", "v"], "v": [1, 2, 3, 4]}
+        p = ggplot(df, aes(x="gx", y="gy", fill="v")).geom_raster()
+        svg = p.svg(300, 200)
+        self.assertTrue(svg.startswith("<svg"))
+        self.assertIn("<rect", svg)
+        self.assertEqual(p.png(300, 200)[:4], b"\x89PNG")
+
+    def test_geom_tile(self):
+        df = {"gx": ["a", "a", "b", "b"], "gy": ["u", "v", "u", "v"], "v": [1, 2, 3, 4]}
+        p = ggplot(df, aes(x="gx", y="gy", fill="v")).geom_tile()
+        self.assertIn("<rect", p.svg(300, 200))
+
+    def test_stat_bin2d(self):
+        df = {
+            "x": [0.5, 1.5, 0.5, 1.5, 0.6, 1.4],
+            "y": [0.5, 0.5, 1.5, 1.5, 0.6, 1.6],
+        }
+        p = ggplot(df, aes(x="x", y="y", fill=after_stat("count"))).stat_bin2d(bins=2)
+        svg = p.svg(300, 200)
+        self.assertTrue(svg.startswith("<svg"))
+        self.assertIn("<rect", svg)
+
+    def test_annotate_image_svg_embed(self):
+        p = (
+            ggplot(DF, aes(x="x", y="y"))
+            .geom_point()
+            .annotate_image(TINY_PNG, 1.0, 4.0, 1.5, 3.3)
+        )
+        svg = p.svg(300, 200)
+        self.assertTrue(svg.startswith("<svg"))
+        self.assertIn("<image", svg)
+        self.assertEqual(p.png(300, 200)[:4], b"\x89PNG")
+
+    def test_geom_image_with_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "stamp.png")
+            with open(path, "wb") as f:
+                f.write(TINY_PNG)
+            df = {
+                "x": [1.0, 2.0],
+                "y": [1.0, 2.0],
+                "img": [path, path],
+            }
+            p = ggplot(df, aes(x="x", y="y", image="img")).geom_image()
+            svg = p.svg(300, 200)
+            self.assertTrue(svg.startswith("<svg"))
+            self.assertIn("<image", svg)
+            # Constant image_path form.
+            p2 = ggplot(
+                {"x": [1.0, 2.0], "y": [1.0, 2.0]}, aes(x="x", y="y")
+            ).geom_image(image_path=path)
+            self.assertIn("<image", p2.svg(300, 200))
+
+    def test_annotate_image_from_path(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "stamp.png")
+            with open(path, "wb") as f:
+                f.write(TINY_PNG)
+            p = ggplot(DF, aes(x="x", y="y")).geom_point().annotate_image(
+                path, 1.0, 4.0, 1.5, 3.3
+            )
+            self.assertIn("<image", p.svg(300, 200))
+
+    def test_repr_html_and_mimebundle(self):
+        p = ggplot(DF, aes(x="x", y="y")).geom_point()
+        html = p._repr_html_()
+        self.assertIn("<svg", html)
+        bundle = p._repr_mimebundle_()
+        self.assertIn("image/svg+xml", bundle)
+        self.assertIn("image/png", bundle)
+        self.assertIsInstance(bundle["image/png"], bytes)
+        filtered = p._repr_mimebundle_(exclude=["image/png"])
+        self.assertNotIn("image/png", filtered)
+        self.assertIn("image/svg+xml", filtered)
+        empty = p._repr_mimebundle_(
+            include=["text/html"], exclude=["text/html"]
+        )
+        self.assertIn("text/plain", empty)
+
+    def test_display_falls_back_to_show(self):
+        import gog
+
+        p = ggplot(DF, aes(x="x", y="y")).geom_point()
+        # No IPython in the venv: display() falls back to show(), which
+        # writes a PNG to the temp dir (webbrowser open is best-effort).
+        p.display()
 
 
 if __name__ == "__main__":

@@ -1,4 +1,7 @@
+use std::collections::HashMap;
+
 use plotters::coord::Shift;
+use plotters::element::BitMapElement;
 use plotters::prelude::*;
 use plotters::style::text_anchor::{HPos, Pos, VPos};
 
@@ -21,6 +24,7 @@ const PANEL_GAP: u32 = 12;
 const LEGEND_MIN_W: u32 = 150;
 
 const PANEL_BG: RGBColor = RGBColor(235, 240, 245);
+const PANEL_BG_RGB: [u8; 3] = [235, 240, 245];
 const GEOM_DEFAULT_COLOR: Rgba = [0.35, 0.35, 0.35, 1.0];
 
 fn rgb(c: Rgba) -> RGBAColor {
@@ -46,6 +50,86 @@ fn style_stroke(c: RGBAColor, w: u32) -> ShapeStyle {
         filled: false,
         stroke_width: w,
     }
+}
+
+/// Decoded images needed for one `draw_plot` call: per-row geom images
+/// keyed by file path, and the decoded annotation images aligned with
+/// `BuiltPlot.images`.
+struct ImageStore {
+    geom: HashMap<String, image::DynamicImage>,
+    annotations: Vec<image::DynamicImage>,
+}
+
+/// Decode every image the plot will draw once, up front.
+fn build_image_store(built: &BuiltPlot) -> GogResult<ImageStore> {
+    let mut geom = HashMap::new();
+    for layer in &built.layers {
+        if layer.geom.kind != crate::geom::GeomKind::Image {
+            continue;
+        }
+        for md in layer.panels.iter().flatten() {
+            for path in &md.image {
+                if path.is_empty() || geom.contains_key(path) {
+                    continue;
+                }
+                let bytes = std::fs::read(path)
+                    .map_err(|e| GogError::Render(format!("image read {path:?}: {e}")))?;
+                geom.insert(path.clone(), decode_image(&bytes)?);
+            }
+        }
+    }
+    let annotations = built
+        .images
+        .iter()
+        .map(|im| decode_image(&im.data))
+        .collect::<GogResult<Vec<_>>>()?;
+    Ok(ImageStore { geom, annotations })
+}
+
+/// Decode an encoded image (PNG/JPEG/GIF/BMP, auto-detected by content).
+fn decode_image(bytes: &[u8]) -> GogResult<image::DynamicImage> {
+    image::load_from_memory(bytes).map_err(|e| GogError::Render(format!("image decode: {e}")))
+}
+
+/// Resize an image to `w`×`h` and composite it (with layer alpha) over the
+/// panel background, producing an RGB buffer for `BitMapElement`.
+fn image_to_rgb(
+    img: &image::DynamicImage,
+    w: u32,
+    h: u32,
+    alpha: f64,
+    bg: [u8; 3],
+) -> GogResult<Vec<u8>> {
+    let (w, h) = (w.max(1), h.max(1));
+    let resized =
+        image::imageops::resize(&img.to_rgba8(), w, h, image::imageops::FilterType::Triangle);
+    let mut out = Vec::with_capacity((w * h * 3) as usize);
+    let a = alpha.clamp(0.0, 1.0);
+    for px in resized.pixels() {
+        let [r, g, b, pa] = px.0;
+        let pa = (pa as f64 / 255.0) * a;
+        out.push((r as f64 * pa + bg[0] as f64 * (1.0 - pa)).round() as u8);
+        out.push((g as f64 * pa + bg[1] as f64 * (1.0 - pa)).round() as u8);
+        out.push((b as f64 * pa + bg[2] as f64 * (1.0 - pa)).round() as u8);
+    }
+    Ok(out)
+}
+
+/// Blit a decoded image into the drawing area at a top-left pixel position.
+fn blit_image<DB: DrawingBackend>(
+    panel: &DrawingArea<DB, Shift>,
+    img: &image::DynamicImage,
+    left: i32,
+    top: i32,
+    w: u32,
+    h: u32,
+    alpha: f64,
+) -> GogResult<()> {
+    let buf = image_to_rgb(img, w, h, alpha, PANEL_BG_RGB)?;
+    let elem = BitMapElement::with_owned_buffer((left, top), (w, h), buf)
+        .ok_or_else(|| GogError::Render("image buffer size mismatch".into()))?;
+    panel.draw(&elem).map_err(backend_err)?;
+    Ok(())
 }
 
 /// Render a built plot to an SVG string.
@@ -152,6 +236,7 @@ fn draw_plot<DB: DrawingBackend>(
     root.fill(&WHITE).map_err(backend_err)?;
 
     let panels = compute_layout(built);
+    let imgs = build_image_store(built)?;
 
     // Title.
     if let Some(title) = &built.labels.title {
@@ -168,7 +253,7 @@ fn draw_plot<DB: DrawingBackend>(
 
     // Panels: background + grid + geoms, drawn in absolute coordinates.
     for (pi, pr) in panels.iter().enumerate() {
-        draw_panel(root, built, pi, pr, skip_heavy_points)?;
+        draw_panel(root, built, pi, pr, skip_heavy_points, &imgs)?;
     }
 
     // Facet strip labels: grid puts column labels on top and row labels on
@@ -234,6 +319,7 @@ fn draw_panel<DB: DrawingBackend>(
     pi: usize,
     pr: &PanelRect,
     skip_heavy_points: bool,
+    imgs: &ImageStore,
 ) -> GogResult<()> {
     // Panel background.
     panel
@@ -271,12 +357,31 @@ fn draw_panel<DB: DrawingBackend>(
     }
 
     let tf = panel_transform(built, pr);
+    // Image annotations sit under every layer (ggplot2 annotation
+    // semantics: annotation_raster below the data).
+    if !built.images.is_empty() {
+        for (im, img) in built.images.iter().zip(&imgs.annotations) {
+            let (ax0, ay0) = tf.point(im.x0, im.y0, pr);
+            let (ax1, ay1) = tf.point(im.x1, im.y1, pr);
+            let (left, right) = (ax0.min(ax1), ax0.max(ax1));
+            let (top, bot) = (ay0.min(ay1), ay0.max(ay1));
+            blit_image(
+                panel,
+                img,
+                left,
+                top,
+                (right - left).max(1) as u32,
+                (bot - top).max(1) as u32,
+                1.0,
+            )?;
+        }
+    }
     for (li, layer) in built.layers.iter().enumerate() {
         if skip_heavy_points && is_heavy_layer(built, li) {
             continue;
         }
         if let Some(md) = layer.panels.get(pi).and_then(|p| p.as_ref()) {
-            draw_layer(panel, layer, md, &tf, pr)?;
+            draw_layer(panel, layer, md, &tf, pr, imgs)?;
         }
     }
     Ok(())
@@ -534,6 +639,7 @@ fn draw_layer<DB: DrawingBackend>(
     md: &MappedData,
     tf: &PanelTransform,
     pr: &PanelRect,
+    imgs: &ImageStore,
 ) -> GogResult<()> {
     let kind = layer.geom.kind;
     match kind {
@@ -542,6 +648,11 @@ fn draw_layer<DB: DrawingBackend>(
         crate::geom::GeomKind::Path => draw_paths(panel, md, tf, pr, false)?,
         crate::geom::GeomKind::Line => draw_paths(panel, md, tf, pr, true)?,
         crate::geom::GeomKind::Polygon => draw_polygons(panel, md, tf, pr)?,
+        // Rectangle-cell renderings (heatmaps, rasters).
+        crate::geom::GeomKind::Tile | crate::geom::GeomKind::Raster => {
+            draw_tiles(panel, md, tf, pr)?
+        }
+        crate::geom::GeomKind::Image => draw_images(panel, md, tf, pr, imgs)?,
         // Interval renderings (paper Fig. 6) all read the rect geometry.
         crate::geom::GeomKind::Bar
         | crate::geom::GeomKind::Histogram
@@ -925,6 +1036,82 @@ fn draw_intervals<DB: DrawingBackend>(
     Ok(())
 }
 
+/// Tile/raster cells: fill-only rectangles from the cell rect geometry
+/// (heatmaps and rasters have no stroke, only the fill scale).
+fn draw_tiles<DB: DrawingBackend>(
+    panel: &DrawingArea<DB, Shift>,
+    md: &MappedData,
+    tf: &PanelTransform,
+    pr: &PanelRect,
+) -> GogResult<()> {
+    for i in 0..md.len().min(md.rects.len()) {
+        let rect = &md.rects[i];
+        // Clamp into the panel like the interval geoms do.
+        let x0 = rect.x0.clamp(0.0, 1.0);
+        let x1 = rect.x1.clamp(0.0, 1.0);
+        let y0 = rect.y0.clamp(0.0, 1.0);
+        let y1 = rect.y1.clamp(0.0, 1.0);
+        let (ax0, ay0) = tf.point(x0, y0, pr);
+        let (ax1, ay1) = tf.point(x1, y1, pr);
+        let (left, right) = (ax0.min(ax1), ax0.max(ax1));
+        let (top, bot) = (ay0.min(ay1), ay0.max(ay1));
+        let fill = rgb(with_alpha(point_fill(md, i), point_alpha(md, i)));
+        panel
+            .draw(&Rectangle::new(
+                [(left, top), (right, bot)],
+                style_fill(fill),
+            ))
+            .map_err(backend_err)?;
+    }
+    Ok(())
+}
+
+/// Per-row image stamps: each row's `image` aesthetic holds a file path;
+/// the image is drawn centered at (x, y) with the `size` aesthetic as its
+/// width in px, height from the aspect ratio, layer alpha applied.
+fn draw_images<DB: DrawingBackend>(
+    panel: &DrawingArea<DB, Shift>,
+    md: &MappedData,
+    tf: &PanelTransform,
+    pr: &PanelRect,
+    imgs: &ImageStore,
+) -> GogResult<()> {
+    if tf.is_polar() {
+        return Ok(());
+    }
+    for i in 0..md.len() {
+        if md.x[i].is_nan() || md.y[i].is_nan() {
+            continue;
+        }
+        let Some(path) = md.image.get(i).filter(|p| !p.is_empty()) else {
+            continue;
+        };
+        let Some(img) = imgs.geom.get(path) else {
+            continue;
+        };
+        let w = point_size_for_image(md, i);
+        let aspect = img.height().max(1) as f64 / img.width().max(1) as f64;
+        let h = ((w as f64) * aspect) as u32;
+        let (cx, cy) = tf.point(md.x[i], md.y[i], pr);
+        blit_image(
+            panel,
+            img,
+            cx - (w as i32) / 2,
+            cy - (h as i32) / 2,
+            w,
+            h,
+            point_alpha(md, i),
+        )?;
+    }
+    Ok(())
+}
+
+/// Image stamp width in px from the `size` aesthetic (default 48).
+fn point_size_for_image(md: &MappedData, i: usize) -> u32 {
+    let s = md.size.get(i).copied().unwrap_or(48.0).clamp(4.0, 512.0);
+    (s as u32).max(1)
+}
+
 /// Boxplot rendering: whiskers (full rect height), box (middle half), and
 /// a median line at the rect middle (stat refinement comes in M5).
 #[allow(clippy::too_many_arguments)]
@@ -1244,7 +1431,10 @@ fn draw_legend_key<DB: DrawingBackend>(
             ))
             .map_err(backend_err)?;
         }
-        crate::geom::GeomKind::Bar | crate::geom::GeomKind::Histogram => {
+        crate::geom::GeomKind::Bar
+        | crate::geom::GeomKind::Histogram
+        | crate::geom::GeomKind::Tile
+        | crate::geom::GeomKind::Raster => {
             root.draw(&Rectangle::new(
                 [(x - 6, y - 6), (x + 10, y + 6)],
                 style_fill(fill),
@@ -1253,6 +1443,13 @@ fn draw_legend_key<DB: DrawingBackend>(
             root.draw(&Rectangle::new(
                 [(x - 6, y - 6), (x + 10, y + 6)],
                 style_stroke(color, 1),
+            ))
+            .map_err(backend_err)?;
+        }
+        crate::geom::GeomKind::Image => {
+            root.draw(&Rectangle::new(
+                [(x - 6, y - 5), (x + 10, y + 5)],
+                style_fill(fill),
             ))
             .map_err(backend_err)?;
         }
@@ -1508,5 +1705,90 @@ mod tests {
         let built = build(&spec).unwrap();
         let svg = render_svg(&built).unwrap();
         assert!(text_content(&svg, "Kowno"));
+    }
+
+    /// A tiny 2x2 PNG for the image-geom tests.
+    fn tiny_png() -> Vec<u8> {
+        let img = image::RgbImage::from_pixel(2, 2, image::Rgb([200, 30, 30]));
+        let mut bytes = Vec::new();
+        image::DynamicImage::ImageRgb8(img)
+            .write_to(
+                &mut std::io::Cursor::new(&mut bytes),
+                image::ImageOutputFormat::Png,
+            )
+            .unwrap();
+        bytes
+    }
+
+    fn raster_spec() -> PlotSpec {
+        // A 2x2 categorical grid with a continuous fill (heatmap shape).
+        let data = Data::from_columns(vec![
+            (
+                "gx".into(),
+                Column::str(vec!["a".into(), "a".into(), "b".into(), "b".into()]),
+            ),
+            (
+                "gy".into(),
+                Column::str(vec!["u".into(), "v".into(), "u".into(), "v".into()]),
+            ),
+            ("v".into(), Column::float(vec![1.0, 2.0, 3.0, 4.0])),
+        ])
+        .unwrap();
+        let mut mapping = Mapping::new();
+        mapping.set(Aesthetic::X, "gx");
+        mapping.set(Aesthetic::Y, "gy");
+        mapping.set(Aesthetic::Fill, "v");
+        PlotSpec {
+            data: Arc::new(data),
+            mapping,
+            layers: vec![Layer::new(Geom::new(crate::geom::GeomKind::Raster))],
+            ..PlotSpec::default()
+        }
+    }
+
+    #[test]
+    fn svg_raster_renders_rect_cells() {
+        let built = build(&raster_spec()).unwrap();
+        let svg = render_svg(&built).unwrap();
+        assert!(svg.contains("<svg"));
+        assert!(svg.contains("<rect"));
+    }
+
+    #[test]
+    fn png_raster_is_valid_png() {
+        let built = build(&raster_spec()).unwrap();
+        let png = render_png(&built).unwrap();
+        assert_eq!(&png[..8], &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]);
+    }
+
+    #[test]
+    fn svg_annotate_image_embeds_image() {
+        let mut spec = scatter_spec();
+        spec.images.push(crate::build::ImageSpec {
+            data: tiny_png().into(),
+            xmin: 1.0,
+            xmax: 9.0,
+            ymin: 1.0,
+            ymax: 80.0,
+        });
+        let built = build(&spec).unwrap();
+        let svg = render_svg(&built).unwrap();
+        // plotters-svg with its image feature embeds the bitmap directly.
+        assert!(svg.contains("<image"));
+    }
+
+    #[test]
+    fn png_annotate_image_is_valid_png() {
+        let mut spec = scatter_spec();
+        spec.images.push(crate::build::ImageSpec {
+            data: tiny_png().into(),
+            xmin: 1.0,
+            xmax: 9.0,
+            ymin: 1.0,
+            ymax: 80.0,
+        });
+        let built = build(&spec).unwrap();
+        let png = render_png(&built).unwrap();
+        assert_eq!(&png[..8], &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]);
     }
 }

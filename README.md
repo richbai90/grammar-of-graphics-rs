@@ -18,17 +18,22 @@ for the semantics.
   `build.rs` exactly in the paper's pipeline order: materialize → scale
   transform → facet split → stat → global scale training → scale mapping →
   position adjustment → draw-time coord transform.
-- **The paper's stat family** (Table 7): `bin`, `count`, `boxplot`,
-  `contour` (2d KDE + marching squares), `density` (Gaussian KDE,
-  Silverman bandwidth), `identity`, `jitter`, `qq`, `quantile`
+- **The paper's stat family** (Table 7): `bin`, `bin2d`, `count`,
+  `boxplot`, `contour` (2d KDE + marching squares), `density` (Gaussian
+  KDE, Silverman bandwidth), `identity`, `jitter`, `qq`, `quantile`
   (quantile regression), `smooth` (lm + se band), `summary`, `unique`.
 - **Scales**: linear/log10/ln/sqrt/reverse transforms, pretty breaks with
   comma labels, discrete/ordered levels trained across facets and layers,
   HCL color gradients and hue palettes, manual scales, size/alpha ranges,
   limits and expansion.
 - **Geoms**: point, text, path, line, polygon, bar, histogram, boxplot,
-  errorbar, ribbon — location-based interval rendering so bars work in
-  Cartesian and polar coordinates alike.
+  errorbar, ribbon, tile/raster (heatmap cells with stat extents, discrete
+  slot or inferred-grid widths), image (per-row image stamps) —
+  location-based interval rendering so bars work in Cartesian and polar
+  coordinates alike.
+- **Images**: image annotations spanning data-space rectangles
+  (`annotate_image`), drawn under every layer in each panel, embedded
+  directly in SVG output.
 - **Positions**: identity, stack (incl. stack-aware axis training),
   dodge, jitter.
 - **Facets**: `facet_wrap` and `facet_grid` (level-count layout, grid
@@ -103,12 +108,18 @@ ggplot(df, aes(x="", fill="cut")).geom_bar(width=1.0).coord_polar("y")
 
 # Stat-computed variables via after-stat mappings (paper §6.1)
 ggplot(df, aes(x="price", y=after_stat("density"))).geom_histogram(bin_width=500)
+
+# 2d-binned heatmap (Table 7's bin2d) and a matrix raster
+ggplot(df, aes(x="x", y="y", fill=after_stat("count"))).stat_bin2d(bins=16)
+ggplot(grid, aes(x="col", y="row", fill="v")).geom_raster()
 ```
 
 Every chain method returns a new cheap clone, so partial specs stay
 reusable. Data sources: anything exposing `__arrow_c_stream__` (polars,
-pandas ≥ 2.2, pyarrow) or a plain dict of lists. Jupyter renders plots
-automatically via `_repr_png_` / `_repr_svg_`.
+pandas ≥ 2.2, pyarrow) or a plain dict of lists. Jupyter and marimo
+render plots automatically via the `_repr_html_` / `_repr_svg_` /
+`_repr_png_` display hooks and `_repr_mimebundle_`; `display()` shows
+explicitly (falling back to a browser tab outside notebooks).
 
 Run the Python gallery:
 

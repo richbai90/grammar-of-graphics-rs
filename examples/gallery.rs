@@ -2,7 +2,7 @@
 //!
 //! Usage: cargo run --release --example gallery [output-dir]
 //! Writes SVG files: fig03_facets.svg, fig10_histograms.svg,
-//! fig13_smooth.svg, fig12_minard.svg.
+//! fig13_smooth.svg, fig12_minard.svg, plus image/heatmap tour files.
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -11,7 +11,7 @@ use gog_rs::data::{Column, Data};
 use gog_rs::facet::Facet;
 use gog_rs::geom::{Geom, GeomKind};
 use gog_rs::layer::Layer;
-use gog_rs::mapping::{Aesthetic, Mapping, Value};
+use gog_rs::mapping::{AesSpec, Aesthetic, Mapping, Value};
 use gog_rs::render::render_svg;
 use gog_rs::scale::{Palette, Scale, ScaleLimits};
 
@@ -244,6 +244,87 @@ fn fig12_minard(dir: &PathBuf) {
     render_to(dir, "fig12_minard.svg", &spec);
 }
 
+/// Images and heatmaps: a stat_bin2d heatmap (counts on the fill scale).
+fn heatmap_bin2d(dir: &PathBuf) {
+    let n = 3000;
+    let mut xs = Vec::with_capacity(n);
+    let mut ys = Vec::with_capacity(n);
+    let mut s: u64 = 7;
+    let next = |s: &mut u64| {
+        *s = s.wrapping_mul(6364136223846793005).wrapping_add(1);
+        ((*s >> 33) as f64) / ((1u64 << 31) as f64) * 2.0 - 1.0
+    };
+    for _ in 0..n {
+        let x = next(&mut s);
+        xs.push(x);
+        ys.push(0.6 * x + next(&mut s));
+    }
+    let data = Data::from_columns(vec![
+        ("x".into(), Column::float(xs)),
+        ("y".into(), Column::float(ys)),
+    ])
+    .unwrap();
+    let mut mapping = Mapping::new();
+    mapping.set(Aesthetic::X, "x");
+    mapping.set(Aesthetic::Y, "y");
+    mapping.set(Aesthetic::Fill, AesSpec::AfterStat("count".into()));
+    let mut layer =
+        Layer::new(Geom::new(GeomKind::Raster)).with_stat(gog_rs::stat::StatKind::Bin2d);
+    layer.stat_params.bins = 16;
+    let spec = PlotSpec {
+        data: Arc::new(data),
+        mapping,
+        layers: vec![layer],
+        labels: PlotLabels {
+            title: Some("stat_bin2d heatmap".into()),
+            ..Default::default()
+        },
+        ..PlotSpec::default()
+    };
+    render_to(dir, "tour_heatmap_bin2d.svg", &spec);
+}
+
+/// A matrix raster: discrete grid with a continuous fill scale.
+fn raster_matrix(dir: &PathBuf) {
+    let letters = ["a", "b", "c", "d", "e"];
+    let mut cols = Vec::new();
+    let mut rows = Vec::new();
+    let mut vs = Vec::new();
+    let mut s: u64 = 11;
+    let next = |s: &mut u64| {
+        *s = s.wrapping_mul(6364136223846793005).wrapping_add(1);
+        ((*s >> 33) as f64) / ((1u64 << 31) as f64)
+    };
+    for (i, cx) in letters.iter().enumerate() {
+        for (j, cy) in letters.iter().enumerate() {
+            cols.push((*cx).to_string());
+            rows.push((*cy).to_string());
+            vs.push(next(&mut s) * (i + 1) as f64 * (j + 1) as f64);
+        }
+    }
+    let data = Data::from_columns(vec![
+        ("col".into(), Column::str(cols)),
+        ("row".into(), Column::str(rows)),
+        ("v".into(), Column::float(vs)),
+    ])
+    .unwrap();
+    let mut mapping = Mapping::new();
+    mapping.set(Aesthetic::X, "col");
+    mapping.set(Aesthetic::Y, "row");
+    mapping.set(Aesthetic::Fill, "v");
+    let spec = PlotSpec {
+        data: Arc::new(data),
+        mapping,
+        layers: vec![Layer::new(Geom::new(GeomKind::Raster))],
+        labels: PlotLabels {
+            title: Some("geom_raster matrix".into()),
+            ..Default::default()
+        },
+        ..PlotSpec::default()
+    };
+    render_to(dir, "tour_raster_matrix.svg", &spec);
+}
+
 fn main() {
     let dir = std::env::args()
         .nth(1)
@@ -254,4 +335,6 @@ fn main() {
     fig10(&dir);
     fig13(&dir);
     fig12_minard(&dir);
+    heatmap_bin2d(&dir);
+    raster_matrix(&dir);
 }

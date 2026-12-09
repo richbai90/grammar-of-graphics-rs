@@ -7,6 +7,8 @@ use crate::mapping::{AesSpec, Aesthetic, Mapping};
 pub enum StatKind {
     /// Divide continuous range into bins, count points per bin.
     Bin,
+    /// Rectangular binning of (x, y): count points per cell of a 2d grid.
+    Bin2d,
     /// Count observations per discrete x value (bar geom's default stat).
     Count,
     /// Statistics necessary for a boxplot.
@@ -39,6 +41,7 @@ impl StatKind {
         match self {
             StatKind::Identity => crate::geom::GeomKind::Point,
             StatKind::Bin => crate::geom::GeomKind::Histogram,
+            StatKind::Bin2d => crate::geom::GeomKind::Raster,
             StatKind::Count => crate::geom::GeomKind::Bar,
             StatKind::Boxplot => crate::geom::GeomKind::Boxplot,
             StatKind::Contour => crate::geom::GeomKind::Path,
@@ -58,6 +61,7 @@ impl StatKind {
             StatKind::Identity => &[],
             StatKind::Count => &["count"],
             StatKind::Bin => &["count", "density", "xmin", "xmax", "ncount", "ndensity"],
+            StatKind::Bin2d => &["count", "density", "xmin", "xmax", "ymin", "ymax"],
             StatKind::Boxplot => &["ymin", "lower", "middle", "upper", "ymax"],
             StatKind::Contour => &["level"],
             StatKind::Density => &["density"],
@@ -73,6 +77,7 @@ impl StatKind {
     pub fn name(self) -> &'static str {
         match self {
             StatKind::Bin => "bin",
+            StatKind::Bin2d => "bin2d",
             StatKind::Count => "count",
             StatKind::Boxplot => "boxplot",
             StatKind::Contour => "contour",
@@ -94,6 +99,8 @@ pub struct StatParams {
     /// Bin stat: fixed bin width (paper §6.1 histograms are parameterized
     /// by bin width, not bin count).
     pub bin_width: Option<f64>,
+    /// Bin2d stat: fixed cell height (y bin width); `bin_width` covers x.
+    pub bin_height: Option<f64>,
     /// Bin stat: explicit breaks.
     pub breaks: Option<Vec<f64>>,
     /// Bin stat: number of bins when neither width nor breaks given
@@ -128,6 +135,7 @@ impl Default for StatParams {
     fn default() -> Self {
         StatParams {
             bin_width: None,
+            bin_height: None,
             breaks: None,
             bins: 30,
             se: true,
@@ -194,6 +202,7 @@ pub fn compute(
     match stat {
         StatKind::Identity => Ok(data.clone()),
         StatKind::Bin => compute_bin(params, data, mapping),
+        StatKind::Bin2d => compute_bin2d(params, data, mapping),
         StatKind::Count => compute_count(data, mapping),
         StatKind::Unique => compute_unique(data, mapping),
         StatKind::Summary => compute_summary(params, data, mapping),
@@ -356,6 +365,147 @@ fn compute_bin(params: &StatParams, data: &Data, mapping: &Mapping) -> GogResult
     out.insert("density", Column::float(density_col));
     out.insert("ncount", Column::float(ncount_col));
     out.insert("ndensity", Column::float(ndensity_col));
+    for ((aes, _), values) in discrete.iter().zip(group_cols) {
+        out.insert(aes.name(), Column::str(values));
+    }
+    Ok(out)
+}
+
+/// Ascending cell EDGES covering `[lo, hi]` for one axis of the 2d bin:
+/// `bins` equal-width cells, or cells of `width` anchored at a multiple of
+/// the width (mirrors the 1d bin resolution).
+fn axis_edges(lo: f64, hi: f64, width: Option<f64>, bins: usize) -> GogResult<Vec<f64>> {
+    if let Some(w) = width.filter(|w| w.is_finite() && *w > 0.0) {
+        let start = (lo / w).floor() * w;
+        let k = ((hi - start) / w).ceil() as usize + 1;
+        return Ok((0..=k).map(|k| start + k as f64 * w).collect());
+    }
+    if !lo.is_finite() || !hi.is_finite() {
+        return Ok(vec![lo, hi.max(lo + 1.0)]);
+    }
+    let n = bins.max(1);
+    let step = if hi > lo { (hi - lo) / n as f64 } else { 1.0 };
+    Ok((0..=n).map(|k| lo + k as f64 * step).collect())
+}
+
+/// Cell index of `v` given ascending edges `[e0..en]` (half-open, last cell
+/// closed); `None` outside the grid.
+fn edge_bin(v: f64, edges: &[f64]) -> Option<usize> {
+    if edges.len() < 2 || v < edges[0] || v > edges[edges.len() - 1] {
+        return None;
+    }
+    let right = &edges[1..];
+    match right.binary_search_by(|e| e.partial_cmp(&v).unwrap_or(std::cmp::Ordering::Less)) {
+        Ok(k) => Some(k),
+        Err(k) if k < right.len() => Some(k),
+        _ => None,
+    }
+}
+
+/// Rectangular binning of (x, y) (Table 7's bin in two dimensions): count
+/// (and density) per cell of a regular grid, one output row per non-empty
+/// `(cell, group)` — the overplotting remedy the paper suggests (§7:
+/// "color each point by the local density"). Emits x/y cell centers plus
+/// xmin/xmax/ymin/ymax cell extents so the tile/raster geoms draw exact
+/// cells without inferring the grid.
+fn compute_bin2d(params: &StatParams, data: &Data, mapping: &Mapping) -> GogResult<Data> {
+    let x_col = data
+        .column("x")
+        .ok_or_else(|| GogError::Spec("stat bin2d needs an x aesthetic".into()))?;
+    let y_col = data
+        .column("y")
+        .ok_or_else(|| GogError::Spec("stat bin2d needs a y aesthetic".into()))?;
+    let n = data.nrows();
+    if n == 0 {
+        return Ok(Data::new());
+    }
+    let (mut lo_x, mut hi_x) = (f64::INFINITY, f64::NEG_INFINITY);
+    let (mut lo_y, mut hi_y) = (f64::INFINITY, f64::NEG_INFINITY);
+    for i in 0..n {
+        if let (Some(x), Some(y)) = (x_col.as_f64(i), y_col.as_f64(i)) {
+            lo_x = lo_x.min(x);
+            hi_x = hi_x.max(x);
+            lo_y = lo_y.min(y);
+            hi_y = hi_y.max(y);
+        }
+    }
+    if !lo_x.is_finite() || !lo_y.is_finite() {
+        return Ok(Data::new());
+    }
+    let xe = axis_edges(lo_x, hi_x, params.bin_width, params.bins)?;
+    let ye = axis_edges(lo_y, hi_y, params.bin_height, params.bins)?;
+    let discrete = group_columns(data, mapping);
+
+    // (cell ×, cell y, group key) → accumulated weight.
+    let mut acc: std::collections::HashMap<(usize, usize, Vec<String>), f64> =
+        std::collections::HashMap::new();
+    let mut group_total: std::collections::HashMap<Vec<String>, f64> =
+        std::collections::HashMap::new();
+    for i in 0..n {
+        let (Some(x), Some(y)) = (x_col.as_f64(i), y_col.as_f64(i)) else {
+            continue;
+        };
+        let (Some(ix), Some(iy)) = (edge_bin(x, &xe), edge_bin(y, &ye)) else {
+            continue;
+        };
+        let key: Vec<String> = discrete
+            .iter()
+            .map(|(_, c)| c.as_str(i).unwrap_or("").to_string())
+            .collect();
+        let w = row_weight(data, i);
+        *acc.entry((ix, iy, key.clone())).or_insert(0.0) += w;
+        *group_total.entry(key).or_insert(0.0) += w;
+    }
+    let mut rows: Vec<((usize, usize), Vec<String>, f64)> = acc
+        .into_iter()
+        .map(|((x, y, k), w)| ((x, y), k, w))
+        .collect();
+    rows.sort_by(|a, b| {
+        a.0.0
+            .cmp(&b.0.0)
+            .then(a.0.1.cmp(&b.0.1))
+            .then_with(|| a.1.cmp(&b.1))
+    });
+
+    let mut out = Data::new();
+    let mut xs = Vec::with_capacity(rows.len());
+    let mut ys = Vec::with_capacity(rows.len());
+    let mut xmin = Vec::with_capacity(rows.len());
+    let mut xmax = Vec::with_capacity(rows.len());
+    let mut ymin = Vec::with_capacity(rows.len());
+    let mut ymax = Vec::with_capacity(rows.len());
+    let mut count_col = Vec::with_capacity(rows.len());
+    let mut density_col = Vec::with_capacity(rows.len());
+    let mut group_cols: Vec<Vec<String>> = vec![Vec::new(); discrete.len()];
+    for ((ix, iy), key, count) in &rows {
+        let (xlo, xhi) = (xe[*ix], xe[*ix + 1]);
+        let (ylo, yhi) = (ye[*iy], ye[*iy + 1]);
+        let area = (xhi - xlo) * (yhi - ylo);
+        let total = group_total.get(key).copied().unwrap_or(0.0);
+        xs.push((xlo + xhi) / 2.0);
+        ys.push((ylo + yhi) / 2.0);
+        xmin.push(xlo);
+        xmax.push(xhi);
+        ymin.push(ylo);
+        ymax.push(yhi);
+        count_col.push(*count as i64);
+        density_col.push(if area > 0.0 && total > 0.0 {
+            count / (total * area)
+        } else {
+            0.0
+        });
+        for (j, value) in key.iter().enumerate() {
+            group_cols[j].push(value.clone());
+        }
+    }
+    out.insert("x", Column::float(xs));
+    out.insert("y", Column::float(ys));
+    out.insert("xmin", Column::float(xmin));
+    out.insert("xmax", Column::float(xmax));
+    out.insert("ymin", Column::float(ymin));
+    out.insert("ymax", Column::float(ymax));
+    out.insert("count", Column::int(count_col));
+    out.insert("density", Column::float(density_col));
     for ((aes, _), values) in discrete.iter().zip(group_cols) {
         out.insert(aes.name(), Column::str(values));
     }
@@ -1082,6 +1232,90 @@ mod tests {
         // Paper §6.1: bin produces ..count.. and ..density.. etc.
         assert!(StatKind::Bin.computed_variables().contains(&"count"));
         assert!(StatKind::Bin.computed_variables().contains(&"density"));
+        assert!(StatKind::Bin2d.computed_variables().contains(&"count"));
+        assert!(StatKind::Bin2d.computed_variables().contains(&"ymin"));
+        assert_eq!(
+            StatKind::Bin2d.default_geom(),
+            crate::geom::GeomKind::Raster
+        );
+    }
+
+    #[test]
+    fn bin2d_counts_and_extents() {
+        // 4 points into a 2x2 grid over the data range [0.5,1.5]²: one per
+        // cell (bins split the observed range into equal-width cells).
+        let data = Data::from_columns(vec![
+            ("x".into(), Column::float(vec![0.5, 1.5, 0.5, 1.5])),
+            ("y".into(), Column::float(vec![0.5, 0.5, 1.5, 1.5])),
+        ])
+        .unwrap();
+        let mut params = StatParams::default();
+        params.bins = 2;
+        let out = compute(StatKind::Bin2d, &params, &data, &Mapping::new()).unwrap();
+        assert_eq!(out.nrows(), 4);
+        let counts = match out.column("count") {
+            Some(Column::Int(v, _)) => v.clone(),
+            _ => panic!("count column"),
+        };
+        assert!(counts.iter().all(|&c| c == 1));
+        // Cell extents are exact grid cells: the range [0.5, 1.5] split
+        // into 2 bins → cells of width 0.5.
+        let (xmin, xmax) = (
+            match out.column("xmin") {
+                Some(Column::Float(v, _)) => v.clone(),
+                _ => panic!(),
+            },
+            match out.column("xmax") {
+                Some(Column::Float(v, _)) => v.clone(),
+                _ => panic!(),
+            },
+        );
+        assert!(
+            xmin.iter()
+                .zip(xmax.iter())
+                .all(|(&a, &b)| (b - a - 0.5).abs() < 1e-12)
+        );
+        // Density: count/(total * area) = 1/(4 * 0.25).
+        let density = match out.column("density") {
+            Some(Column::Float(v, _)) => v.clone(),
+            _ => panic!(),
+        };
+        assert!(density.iter().all(|d| (d - 1.0).abs() < 1e-12));
+    }
+
+    #[test]
+    fn bin2d_fixed_cell_size_and_grouping() {
+        let data = Data::from_columns(vec![
+            ("x".into(), Column::float(vec![0.9, 1.1, 3.0])),
+            ("y".into(), Column::float(vec![0.9, 1.1, 0.0])),
+            // Materialized form: the fill mapping's column is named "fill".
+            (
+                "fill".into(),
+                Column::str(vec!["a".into(), "a".into(), "b".into()]),
+            ),
+        ])
+        .unwrap();
+        let mut m = Mapping::new();
+        m.set(Aesthetic::X, "x");
+        m.set(Aesthetic::Y, "y");
+        m.set(Aesthetic::Fill, "g");
+        let mut params = StatParams::default();
+        params.bin_width = Some(2.0); // x cells [0,2), [2,4]
+        params.bin_height = Some(2.0); // y cells [-2,0), [0,2)
+        let out = compute(StatKind::Bin2d, &params, &data, &m).unwrap();
+        // Cell (0,1) group a: 2 rows; cell (1,0) group b: 1 row.
+        assert_eq!(out.nrows(), 2);
+        let g = |i: usize| {
+            out.column("fill")
+                .and_then(|c| c.as_str(i))
+                .unwrap()
+                .to_string()
+        };
+        assert_eq!(g(0), "a");
+        assert_eq!(g(1), "b");
+        let count0 = out.column("count").unwrap().as_f64(0);
+        let count1 = out.column("count").unwrap().as_f64(1);
+        assert_eq!((count0.unwrap(), count1.unwrap()), (2.0, 1.0));
     }
 
     #[test]

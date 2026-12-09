@@ -14,7 +14,7 @@ use pyo3::exceptions::{PyIOError, PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyBytes, PyCapsule, PyDict, PyFloat, PyInt, PyString};
 
-use crate::build::{PlotSpec, build, parse_color};
+use crate::build::{ImageSpec, PlotSpec, build, parse_color};
 use crate::coord::{Coord, ThetaAxis};
 use crate::data::{Column, DType, Data};
 use crate::error::GogError;
@@ -111,6 +111,7 @@ struct LayerParams {
     position: PositionKind,
     width: Option<f64>,
     bin_width: Option<f64>,
+    bin_height: Option<f64>,
     bins: Option<usize>,
     bandwidth: Option<f64>,
     n: Option<usize>,
@@ -128,6 +129,7 @@ fn kwargs_to_layer(
         position: PositionKind::Identity,
         width: None,
         bin_width: None,
+        bin_height: None,
         bins: None,
         bandwidth: None,
         n: None,
@@ -155,9 +157,16 @@ fn kwargs_to_layer(
                 }
                 "width" => params.width = Some(value.extract()?),
                 "bin_width" => params.bin_width = Some(value.extract()?),
+                "bin_height" => params.bin_height = Some(value.extract()?),
                 "bins" => params.bins = Some(value.extract()?),
                 "bandwidth" => params.bandwidth = Some(value.extract()?),
                 "n" => params.n = Some(value.extract()?),
+                // Constant image path for geom_image (the `image=` kwarg
+                // naming a column flows through Aesthetic::parse instead).
+                "image_path" => {
+                    let path: String = value.extract()?;
+                    mapping.set(Aesthetic::Image, AesSpec::Const(Value::Str(path)));
+                }
                 "quantiles" => {
                     params.quantiles = Some(
                         value
@@ -601,6 +610,42 @@ impl PyPlot {
     }
 
     #[pyo3(signature = (**kwargs))]
+    /// Add a tile layer: rectangle cells centered at (x, y) with small
+    /// gaps (`width=` sets the cell fraction, default 0.9); fill comes
+    /// from the fill/color scale. Heatmap geometry (paper §3.1.3).
+    fn geom_tile(
+        &self,
+        py: Python<'_>,
+        kwargs: Option<&Bound<'_, PyDict>>,
+    ) -> PyResult<Py<PyPlot>> {
+        self.add_geom(py, GeomKind::Tile, kwargs, None)
+    }
+
+    #[pyo3(signature = (**kwargs))]
+    /// Add a raster layer: rectangle cells centered at (x, y) filling
+    /// their extents completely (no gaps, width forced to 1.0).
+    fn geom_raster(
+        &self,
+        py: Python<'_>,
+        kwargs: Option<&Bound<'_, PyDict>>,
+    ) -> PyResult<Py<PyPlot>> {
+        self.add_geom(py, GeomKind::Raster, kwargs, None)
+    }
+
+    #[pyo3(signature = (**kwargs))]
+    /// Add an image-stamp layer: the `image` aesthetic (a column of file
+    /// paths) or `image_path=` (a constant path) picks an image per row,
+    /// drawn centered at (x, y); `size=` sets the width in px (default
+    /// 48), height follows the aspect ratio.
+    fn geom_image(
+        &self,
+        py: Python<'_>,
+        kwargs: Option<&Bound<'_, PyDict>>,
+    ) -> PyResult<Py<PyPlot>> {
+        self.add_geom(py, GeomKind::Image, kwargs, None)
+    }
+
+    #[pyo3(signature = (**kwargs))]
     /// Add a point layer with uniform jitter to reduce overplotting;
     /// `amount=` (fraction of the panel) controls the spread.
     fn geom_jitter(
@@ -738,6 +783,34 @@ impl PyPlot {
             bin_width: bin_width.or(params.bin_width),
             bins: bins.unwrap_or(params.bins.unwrap_or(30)),
             breaks: breaks.map(extract_breaks).transpose()?,
+            ..params_to_stat(&params)
+        };
+        spec.layers.push(layer);
+        Py::new(py, PyPlot { spec })
+    }
+
+    #[pyo3(signature = (bins=None, bin_width=None, bin_height=None, **kwargs))]
+    /// Add a 2d-binned raster layer: rectangular binning of (x, y)
+    /// (paper Table 7: bin2d), one cell per non-empty bin with the count
+    /// (or density, via a fill mapping) on the fill scale. Parameterize
+    /// with `bins=`, `bin_width=`, `bin_height=`.
+    fn stat_bin2d(
+        &self,
+        py: Python<'_>,
+        bins: Option<usize>,
+        bin_width: Option<f64>,
+        bin_height: Option<f64>,
+        kwargs: Option<&Bound<'_, PyDict>>,
+    ) -> PyResult<Py<PyPlot>> {
+        let mut spec = self.spec.clone();
+        let (mapping, params) = kwargs_to_layer(py, kwargs)?;
+        let mut layer = Layer::new(Geom::new(GeomKind::Raster)).with_stat(StatKind::Bin2d);
+        layer.mapping = mapping;
+        layer.position = params.position;
+        layer.stat_params = StatParams {
+            bin_width: bin_width.or(params.bin_width),
+            bin_height: bin_height.or(params.bin_height),
+            bins: bins.unwrap_or(params.bins.unwrap_or(30)),
             ..params_to_stat(&params)
         };
         spec.layers.push(layer);
@@ -1041,6 +1114,33 @@ impl PyPlot {
         Py::new(py, PyPlot { spec })
     }
 
+    // -- Annotations ----------------------------------------------------------
+
+    #[pyo3(signature = (data, xmin, xmax, ymin, ymax))]
+    /// Add an image annotation spanning a data-space rectangle: `data` is
+    /// encoded image bytes (PNG/JPEG/GIF/BMP), the rectangle corners in
+    /// data coordinates. Drawn under every layer in each panel (ggplot2
+    /// annotation semantics).
+    fn annotate_image(
+        &self,
+        py: Python<'_>,
+        data: Vec<u8>,
+        xmin: f64,
+        xmax: f64,
+        ymin: f64,
+        ymax: f64,
+    ) -> PyResult<Py<PyPlot>> {
+        let mut spec = self.spec.clone();
+        spec.images.push(ImageSpec {
+            data: data.into(),
+            xmin,
+            xmax,
+            ymin,
+            ymax,
+        });
+        Py::new(py, PyPlot { spec })
+    }
+
     // -- Output -------------------------------------------------------------
 
     #[pyo3(signature = (path, width=800, height=600))]
@@ -1115,6 +1215,45 @@ impl PyPlot {
     /// Jupyter display hook: SVG markup.
     fn _repr_svg_(&self, py: Python<'_>) -> PyResult<String> {
         self.svg(py, 640, 480)
+    }
+
+    /// Jupyter display hook: inline SVG markup (marimo checks this first).
+    fn _repr_html_(&self, py: Python<'_>) -> PyResult<String> {
+        self.svg(py, 640, 480)
+    }
+
+    #[pyo3(signature = (include=None, exclude=None))]
+    /// Rich-display mime bundle: SVG and PNG renditions at 640×480,
+    /// filtered by `include`/`exclude` lists of mime strings; falls back
+    /// to `text/plain` when nothing survives the filter.
+    fn _repr_mimebundle_<'py>(
+        &self,
+        py: Python<'py>,
+        include: Option<Vec<String>>,
+        exclude: Option<Vec<String>>,
+    ) -> PyResult<Bound<'py, PyDict>> {
+        let wanted = |mime: &str| {
+            let inc = include
+                .as_ref()
+                .map(|v| v.iter().any(|m| m.starts_with(mime)))
+                .unwrap_or(true);
+            let exc = exclude
+                .as_ref()
+                .map(|v| v.iter().any(|m| m.starts_with(mime)))
+                .unwrap_or(false);
+            inc && !exc
+        };
+        let bundle = PyDict::new(py);
+        if wanted("image/svg+xml") {
+            bundle.set_item("image/svg+xml", self.svg(py, 640, 480)?)?;
+        }
+        if wanted("image/png") {
+            bundle.set_item("image/png", self.png(py, 640, 480)?)?;
+        }
+        if bundle.is_empty() {
+            bundle.set_item("text/plain", self.__repr__())?;
+        }
+        Ok(bundle)
     }
 
     /// Return a one-line summary of the spec.
@@ -1232,6 +1371,7 @@ impl PyPlot {
 fn params_to_stat(params: &LayerParams) -> StatParams {
     StatParams {
         bin_width: params.bin_width,
+        bin_height: params.bin_height,
         bins: params.bins.unwrap_or(30),
         bandwidth: params.bandwidth,
         n: params.n.unwrap_or(100),

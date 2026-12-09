@@ -55,6 +55,9 @@ pub enum Aesthetic {
     Weight,
     Label,
     Group,
+    /// Image source (a file path) drawn by the image geom. Pass-through:
+    /// it carries no scale and is never trained.
+    Image,
 }
 
 impl Aesthetic {
@@ -72,6 +75,7 @@ impl Aesthetic {
             Aesthetic::Weight => "weight",
             Aesthetic::Label => "label",
             Aesthetic::Group => "group",
+            Aesthetic::Image => "image",
         }
     }
 
@@ -88,6 +92,7 @@ impl Aesthetic {
             "weight" => Aesthetic::Weight,
             "label" => Aesthetic::Label,
             "group" => Aesthetic::Group,
+            "image" => Aesthetic::Image,
             _ => return None,
         })
     }
@@ -251,6 +256,7 @@ mod tests {
             Aesthetic::Weight,
             Aesthetic::Label,
             Aesthetic::Group,
+            Aesthetic::Image,
         ] {
             assert_eq!(Aesthetic::parse(aes.name()), Some(aes));
             assert_eq!(

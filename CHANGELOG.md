@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.2.0
+
+Images, heatmaps and Jupyter/marimo integration.
+
+### Grammar core
+- `tile` / `raster` geoms (paper §3.1.3): rectangle cells centered at
+  (x, y) with extents resolved in priority order — stat cell extents
+  (`xmin`/`xmax`/`ymin`/`ymax` columns mapped through the position
+  scales), discrete slot widths × the cell fraction, or an inferred grid
+  (sorted unique values, edges at midpoints, half-step boundary
+  extension). Raster fills its extent completely; tile defaults to 0.9
+  for visible gaps.
+- `image` geom: per-row image stamps from a file-path column (or a
+  constant `image_path=`), drawn centered at (x, y) with the size
+  aesthetic as the stamp width in px (default 48) and the layer alpha
+  applied; missing/empty paths render nothing.
+- `image` aesthetic: a pass-through (no scale, never trained, excluded
+  from legends).
+- `bin2d` stat (paper Table 7's bin in two dimensions): rectangular
+  binning of (x, y) emitting cell centers, `xmin`/`xmax`/`ymin`/`ymax`
+  extents, `count` and `density`, one output row per non-empty
+  (cell, group); parameterized by `bins`, `bin_width` and `bin_height`.
+- Image annotations (`annotate_image`): encoded image bytes spanning a
+  data-space rectangle, normalized through the position scales after
+  training and drawn under every layer in each panel (ggplot2
+  annotation semantics), stretched to the rectangle.
+
+### Rendering
+- Tile/raster cells render as fill-only rectangles clamped to the panel;
+  legend keys respond with rect glyphs.
+- Images are decoded once per render and blitted via
+  `BitMapElement::with_owned_buffer`, composited with alpha over the
+  panel background; SVG output embeds the bitmap directly (plotters-svg's
+  `image` feature) instead of falling back to per-pixel `draw_pixel`.
+
+### Python bindings (PyO3 + maturin)
+- `geom_tile` / `geom_raster` / `geom_image`, `stat_bin2d(bins=,
+  bin_width=, bin_height=)`, `annotate_image(source, xmin, xmax, ymin,
+  ymax)` (bytes or a path — the wrapper reads the file).
+- Jupyter/marimo display: `_repr_html_` (inline SVG) and
+  `_repr_mimebundle_` (SVG + PNG bundle honoring `include`/`exclude`,
+  `text/plain` fallback) on both the native and wrapper `Plot`, plus a
+  wrapper `display()` helper (IPython when importable, else the browser).
+- Gallery additions: a `stat_bin2d` heatmap and a `geom_raster` matrix
+  (Rust and Python galleries).
+
 ## 0.1.0
 
 Initial implementation of the layered grammar of graphics per

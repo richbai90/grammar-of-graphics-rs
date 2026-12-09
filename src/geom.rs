@@ -23,6 +23,16 @@ pub enum GeomKind {
     Errorbar,
     /// Ribbon (band) rendering of an interval geom (frequency polygon Fig. 14).
     Ribbon,
+    /// Rectangle cell centered at (x, y): the heatmap geom (paper Fig. 7
+    /// legend "tiles"). Cell extents come from stat xmin/xmax/ymin/ymax
+    /// columns, discrete slot widths, or the grid spacing of the data.
+    Tile,
+    /// Equal-spaced raster cells — `tile` with the full cell width forced
+    /// (the fast path for dense heatmaps and image grids).
+    Raster,
+    /// Image stamps: draw the image named by the `image` aesthetic (a
+    /// file path) centered at (x, y), sized by `size` in pixels.
+    Image,
 }
 
 impl GeomKind {
@@ -39,6 +49,8 @@ impl GeomKind {
             GeomKind::Boxplot => StatKind::Boxplot,
             GeomKind::Errorbar => StatKind::Identity,
             GeomKind::Ribbon => StatKind::Identity,
+            GeomKind::Tile | GeomKind::Raster => StatKind::Identity,
+            GeomKind::Image => StatKind::Identity,
         }
     }
 
@@ -53,6 +65,12 @@ impl GeomKind {
                 | GeomKind::Errorbar
                 | GeomKind::Ribbon
         )
+    }
+
+    /// True for the rectangle-cell geoms (tile/raster): centered cells from
+    /// stat extents, slot widths or grid spacing, not baseline intervals.
+    pub fn is_tile(self) -> bool {
+        matches!(self, GeomKind::Tile | GeomKind::Raster)
     }
 
     pub fn is_0d(self) -> bool {
@@ -75,6 +93,9 @@ impl GeomKind {
             GeomKind::Boxplot => "boxplot",
             GeomKind::Errorbar => "errorbar",
             GeomKind::Ribbon => "ribbon",
+            GeomKind::Tile => "tile",
+            GeomKind::Raster => "raster",
+            GeomKind::Image => "image",
         }
     }
 
@@ -149,6 +170,22 @@ impl GeomKind {
                 Aesthetic::Alpha,
                 Aesthetic::Group,
             ],
+            GeomKind::Tile | GeomKind::Raster => &[
+                Aesthetic::X,
+                Aesthetic::Y,
+                Aesthetic::Fill,
+                Aesthetic::Color,
+                Aesthetic::Alpha,
+                Aesthetic::Group,
+            ],
+            GeomKind::Image => &[
+                Aesthetic::X,
+                Aesthetic::Y,
+                Aesthetic::Image,
+                Aesthetic::Size,
+                Aesthetic::Alpha,
+                Aesthetic::Color,
+            ],
         }
     }
 }
@@ -168,7 +205,7 @@ impl Geom {
         Geom {
             kind,
             width: match kind {
-                GeomKind::Histogram | GeomKind::Bar => 1.0,
+                GeomKind::Histogram | GeomKind::Bar | GeomKind::Raster => 1.0,
                 _ => 0.9,
             },
         }
@@ -221,5 +258,26 @@ mod tests {
         assert!(!GeomKind::Point.is_interval());
         assert!(GeomKind::Point.is_0d());
         assert!(GeomKind::Line.is_1d());
+    }
+
+    #[test]
+    fn tile_kinds_default_full_or_gapped() {
+        // Raster cells fill their slot (1.0); tiles keep a small gap.
+        assert_eq!(Geom::new(GeomKind::Raster).width, 1.0);
+        assert_eq!(Geom::new(GeomKind::Tile).width, 0.9);
+        assert!(GeomKind::Raster.is_tile());
+        assert!(GeomKind::Tile.is_tile());
+        assert!(!GeomKind::Bar.is_tile());
+        assert_eq!(
+            Geom::new(GeomKind::Tile).kind.default_stat(),
+            StatKind::Identity
+        );
+        assert_eq!(
+            Geom::new(GeomKind::Image)
+                .kind
+                .supported()
+                .contains(&Aesthetic::Image),
+            true
+        );
     }
 }

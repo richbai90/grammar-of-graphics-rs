@@ -521,8 +521,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "gif"
+version = "0.13.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4ae047235e33e2829703574b54fdec96bfbad892062d97fed2f76022287de61b"
+dependencies = [
+ "color_quant",
+ "weezl",
+]
+
+[[package]]
 name = "gog-rs"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "arrow-array",
  "arrow-cast",
@@ -531,6 +541,7 @@ dependencies = [
  "ndarray",
  "palette",
  "plotters",
+ "plotters-svg",
  "pyo3",
  "rand",
  "thiserror",
@@ -593,6 +604,7 @@ dependencies = [
  "bytemuck",
  "byteorder",
  "color_quant",
+ "gif 0.13.3",
  "jpeg-decoder",
  "num-traits",
  "png",
@@ -930,7 +942,7 @@ version = "0.3.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "72ce181e3f6bf82d6c1dc569103ca7b1bd964c60ba03d7e6cdfbb3e3eb7f7405"
 dependencies = [
- "gif",
+ "gif 0.12.0",
  "image",
  "plotters-backend",
 ]
@@ -941,6 +953,7 @@ version = "0.3.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "51bae2ac328883f7acdfea3d66a7c35751187f870bc81f94563733a154d7a670"
 dependencies = [
+ "image",
  "plotters-backend",
 ]
 

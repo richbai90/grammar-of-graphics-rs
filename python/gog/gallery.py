@@ -145,6 +145,41 @@ def stat_tour(dirpath: Path) -> None:
     _ = after_stat  # documented in the README
 
 
+def heatmap_tour(dirpath: Path) -> None:
+    """Images and heatmaps: 2d binning, a matrix raster, an annotation."""
+    random.seed(7)
+    # stat_bin2d heatmap: counts over a correlated pair of variables.
+    binned = {
+        "x": [random.gauss(0, 1) for _ in range(3000)],
+        "y": [
+            random.gauss(0.6 * xv, 1.0) for xv in [
+                random.gauss(0, 1) for _ in range(3000)
+            ]
+        ],
+    }
+    heat = (
+        ggplot(binned, aes(x="x", y="y", fill=after_stat("count")))
+        .stat_bin2d(bins=16)
+        .ggtitle("stat_bin2d heatmap")
+    )
+    dirpath.joinpath("tour_heatmap_bin2d.svg").write_text(heat.svg(500, 400))
+
+    # Matrix raster: discrete x/y grid with a continuous fill.
+    letters = ["a", "b", "c", "d", "e"]
+    raster: Data = {"col": [], "row": [], "v": []}
+    for i, cx in enumerate(letters):
+        for j, cy in enumerate(letters):
+            raster["col"].append(cx)
+            raster["row"].append(cy)
+            raster["v"].append(random.random() * (i + 1) * (j + 1))
+    mat = (
+        ggplot(raster, aes(x="col", y="row", fill="v"))
+        .geom_raster()
+        .ggtitle("geom_raster matrix")
+    )
+    dirpath.joinpath("tour_raster_matrix.svg").write_text(mat.svg(450, 400))
+
+
 def main() -> None:
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("gallery")
     out.mkdir(parents=True, exist_ok=True)
@@ -153,6 +188,7 @@ def main() -> None:
     fig13(out)
     fig12(out)
     stat_tour(out)
+    heatmap_tour(out)
     print(f"gallery written to {out}/")
 
 
