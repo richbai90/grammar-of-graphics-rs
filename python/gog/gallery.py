@@ -1,0 +1,160 @@
+"""Gallery: the paper's running examples through the Python API.
+
+Run:  maturin develop && python python/gog/gallery.py [output-dir]
+Writes SVG files: fig03_facets.svg, fig10_histograms.svg, fig13_smooth.svg,
+fig12_minard.svg, plus a quick tour of the stat family.
+"""
+import random
+import sys
+from typing import Any
+from pathlib import Path
+
+# Note: the gallery is exercised in scripts; strict typing lives in the
+# library. Type aliases keep mypy --strict green for the example code.
+Data = dict[str, "list[Any]"]
+
+from gog import aes, after_stat, ggplot
+
+
+def fig03(dirpath: Path) -> None:
+    """Fig. 3: scatter colored + facetted by D (Table 1 data)."""
+    df = {
+        "A": [2.0, 1.0, 4.0, 9.0],
+        "B": [3.0, 2.0, 5.0, 10.0],
+        "C": [4.0, 1.0, 15.0, 80.0],
+        "D": ["a", "a", "b", "b"],
+    }
+    p = (
+        ggplot(df, aes(x="A", y="C", color="D"))
+        .geom_point()
+        .facet_wrap("D", ncol=2)
+        .ggtitle("Fig. 3 - facets + color")
+    )
+    dirpath.joinpath("fig03_facets.svg").write_text(p.svg(600, 450))
+
+
+def fig10(dirpath: Path) -> None:
+    """Fig. 10: facetted histograms with a shared x range."""
+    random.seed(99)
+    x = []
+    g = []
+    for i in range(400):
+        x.append((0.0 if i % 2 == 0 else 10.0) + (random.random() - 0.5) * 6)
+        g.append("left" if i % 2 == 0 else "right")
+    p = (
+        ggplot({"x": x, "g": g}, aes(x="x"))
+        .geom_histogram(bins=15)
+        .facet_wrap("g", ncol=2)
+        .ggtitle("Fig. 10 - facetted histograms, shared x range")
+    )
+    dirpath.joinpath("fig10_histograms.svg").write_text(p.svg(600, 450))
+
+
+def fig13(dirpath: Path) -> None:
+    """Fig. 13: smoother with the standard-error band."""
+    random.seed(55)
+    df = {
+        "x": [random.random() * 10 for _ in range(80)],
+        "y": [],
+    }
+    df["y"] = [1.0 + 0.8 * xv + (random.random() - 0.5) * 4 for xv in df["x"]]
+    p = (
+        ggplot(df, aes(x="x", y="y"))
+        .geom_point()
+        .stat_smooth()
+        .ggtitle("Fig. 13 - smoother with se band")
+    )
+    dirpath.joinpath("fig13_smooth.svg").write_text(p.svg(600, 450))
+
+
+def fig12(dirpath: Path) -> None:
+    """Fig. 12 / §5: Minard's march - per-layer data + manual scales."""
+    troops = {
+        "long": [24.0, 24.5, 25.0, 26.0, 27.0, 28.0, 29.0, 30.0, 31.0, 33.0, 34.0, 35.0, 37.0],
+        "lat": [55.3, 54.9, 54.4, 54.3, 54.8, 54.9, 55.0, 55.2, 54.7, 54.6, 55.1, 55.2, 55.6],
+        "survivors": [340.0, 300.0, 280.0, 210.0, 175.0, 145.0, 140.0, 127.0, 100.0, 90.0, 55.0, 37.0, 24.0],
+        "direction": ["retreat"] * 13,
+        "group": [1] * 13,
+    }
+    cities = {
+        "long": [24.03, 27.5, 30.3, 33.5, 37.3],
+        "lat": [55.37, 54.85, 55.33, 55.42, 55.75],
+        "city": ["Kowno", "Witebsk", "Smolensk", "Wixma", "Moscow"],
+    }
+    p = (
+        ggplot(troops, aes(x="long", y="lat"))
+        .geom_path(size="survivors", color="direction", group="group")
+        .geom_text(data=cities, label="city", size=4)
+        .scale_size(range=(1, 10), breaks=[50, 200, 340], labels=["50k", "200k", "340k"],
+                    limits=(24, 340))
+        .scale_color_manual({"retreat": "#73332E"})
+        .xlab("Longitude")
+        .ylab("Latitude")
+        .ggtitle("Fig. 12 - Minard's march (illustrative)")
+    )
+    dirpath.joinpath("fig12_minard.svg").write_text(p.svg(900, 500))
+
+
+def stat_tour(dirpath: Path) -> None:
+    """A quick tour of the stat family."""
+    random.seed(4)
+    groups = ["a", "b", "c", "d"]
+    xs = []
+    ys = []
+    gs = []
+    for g in random.choices(groups, k=600):
+        xs.append(g)
+        ys.append(random.gauss({"a": 20, "b": 35, "c": 30, "d": 50}[g], 8))
+        gs.append(g)
+    box = (
+        ggplot({"x": xs, "y": ys}, aes(x="x", y="y"))
+        .geom_boxplot()
+        .ggtitle("geom_boxplot")
+    )
+    dirpath.joinpath("tour_boxplot.svg").write_text(box.svg(500, 350))
+
+    norm = {"x": [random.gauss(0, 1) for _ in range(2000)]}
+    dens = ggplot(norm, aes(x="x")).geom_density().ggtitle("geom_density")
+    dirpath.joinpath("tour_density.svg").write_text(dens.svg(500, 350))
+
+    qq = ggplot(norm, aes(x="x")).stat_qq().ggtitle("stat_qq")
+    dirpath.joinpath("tour_qq.svg").write_text(qq.svg(450, 450))
+
+    contour = {
+        "x": [random.gauss(0, 1) for _ in range(800)],
+        "y": [random.gauss(0, 1.5) for _ in range(800)],
+    }
+    cnt = (
+        ggplot(contour, aes(x="x", y="y"))
+        .geom_contour(n=30)
+        .ggtitle("geom_contour")
+    )
+    dirpath.joinpath("tour_contour.svg").write_text(cnt.svg(450, 450))
+
+    pie = {
+        "g": [random.choice(["a", "b", "c"]) for _ in range(3000)],
+    }
+    polar = (
+        ggplot(pie, aes(x="", fill="g"))
+        .geom_bar(width=1.0)
+        .coord_polar("y")
+        .ggtitle("coord_polar pie")
+    )
+    dirpath.joinpath("tour_pie.svg").write_text(polar.svg(400, 400))
+
+    _ = after_stat  # documented in the README
+
+
+def main() -> None:
+    out = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("gallery")
+    out.mkdir(parents=True, exist_ok=True)
+    fig03(out)
+    fig10(out)
+    fig13(out)
+    fig12(out)
+    stat_tour(out)
+    print(f"gallery written to {out}/")
+
+
+if __name__ == "__main__":
+    main()

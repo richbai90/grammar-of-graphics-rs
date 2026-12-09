@@ -1,0 +1,500 @@
+"""gog: a layered grammar of graphics plotting engine (Rust core).
+
+Declarative, ggplot2-style plotting implemented after Wilkinson's
+*Grammar of Graphics* (the design source of truth is kept in
+``resources/A Layered Grammar of Graphics.txt``).
+
+Typical usage::
+
+    from gog import ggplot, aes, after_stat
+
+    (ggplot(df, aes(x="carat", y="price", color="clarity"))
+        .geom_point()
+        .scale_x_log10()
+        .facet_wrap("clarity", ncol=3)
+        .save("plot.png"))
+
+Data may be any object exposing ``__arrow_c_stream__`` (polars, pandas,
+pyarrow) or a plain dict of lists. In Jupyter, plots render
+automatically via the PNG/SVG repr hooks.
+
+The public API here is plain, documented Python that wraps the compiled
+:gmod:`gog._native` module, so editors and ``help()`` show complete
+documentation without needing the binary inspected. The native classes
+keep full type stubs in ``python/gog/_native.pyi``.
+"""
+
+from typing import Any, Sequence
+
+from gog import _native
+from gog._native import AfterStat, __version__
+
+__all__ = [
+    "AfterStat",
+    "Plot",
+    "__version__",
+    "aes",
+    "after_stat",
+    "ggplot",
+]
+
+__version__ = __version__
+
+
+def aes(
+    *args: "str | int | float | bool | AfterStat",
+    **kwargs: "str | int | float | bool | AfterStat",
+) -> "_native.aes":
+    """Create an aesthetic mapping (the ``aes`` of the grammar).
+
+    Positional arguments fill ``x`` then ``y``; keyword arguments name
+    aesthetics directly: ``x``, ``y``, ``color``, ``fill``, ``shape``,
+    ``size``, ``alpha``, ``linetype``, ``weight``, ``label`` and
+    ``group``.
+
+    Values may be column names (``color="clarity"``), constants
+    (``x="", size=4``), or statistic-computed variables via
+    :func:`after_stat` (``y=after_stat("count")``, paper §6.1).
+
+    Examples:
+        >>> aes(x="carat", y="price", color="clarity")
+    """
+    return _native.aes(*args, **kwargs)
+
+
+def after_stat(name: str) -> AfterStat:
+    """Reference a statistic-computed variable in an aesthetic mapping.
+
+    Statistics add variables to the layer data that can be mapped with
+    an ``..name..`` after-stat reference (paper §6.1). The names each
+    stat computes are documented on the corresponding ``stat_*`` /
+    ``geom_*`` method.
+
+    Args:
+        name: The computed variable, e.g. ``"count"``, ``"density"``,
+            ``"ymin"`` or ``"sample"``.
+
+    Returns:
+        A marker accepted anywhere an aesthetic value is accepted, e.g.
+        ``aes(y=after_stat("count"))`` maps y to the bin count that
+        ``geom_histogram`` computes.
+    """
+    return _native.after_stat(name)
+
+
+def ggplot(data: Any | None = None, mapping: "_native.aes | None" = None) -> "Plot":
+    """Create a new plot specification.
+
+    Args:
+        data: A dataframe exposing ``__arrow_c_stream__`` (polars,
+            pandas ≥ 2.2, pyarrow) or a dict of lists (values may be
+            numbers, strings, bools or ``None`` for missing).
+        mapping: The plot-default aesthetic mapping from :func:`aes`.
+            Layers may override any aesthetic per layer (paper §4).
+
+    Returns:
+        A composable :class:`Plot`; chain ``geom_*``, ``stat_*``,
+        ``scale_*``, ``facet_*`` and ``coord_*`` methods, then render
+        with ``save``/``png``/``svg``/``show``.
+    """
+    return Plot._from_inner(_native.Plot(data, mapping))
+
+
+class Plot:
+    """A composable plot specification.
+
+    A plot combines a default dataset and mapping with layers of
+    (geom, stat, position), one scale per aesthetic, a facet spec and a
+    coordinate system (paper §3). Every chain method returns a new
+    independent :class:`Plot`, so partial specs stay reusable.
+
+    Layer kwargs shared by all geoms:
+
+    - aesthetic names mapped to column names, constants or
+      :func:`after_stat` values (``color="clarity"``,
+      ``y=after_stat("count")``);
+    - ``data=``: per-layer dataset override (Minard-style, paper §5);
+    - ``position=``: ``"identity"`` (default), ``"stack"``, ``"dodge"``
+      or ``"jitter"`` — ``"stack"`` is the default for `geom_bar` and
+      `geom_histogram`.
+
+    Render with `save`, `png`, `svg`, or let Jupyter call the repr
+    hooks automatically.
+    """
+
+    __slots__ = ("_inner",)
+
+    _inner: "_native.Plot"
+
+    @classmethod
+    def _from_inner(cls, inner: "_native.Plot") -> "Plot":
+        """Re-wrap a native spec so chains keep the documented type."""
+        plot = cls.__new__(cls)
+        plot._inner = inner
+        return plot
+
+    def __init__(
+        self,
+        data: Any | None = None,
+        mapping: "_native.aes | None" = None,
+    ) -> None:
+        """Create a plot from a dataset and a default `aes` mapping."""
+        self._inner = _native.Plot(data, mapping)
+
+    def __repr__(self) -> str:
+        """One-line summary of the spec."""
+        return repr(self._inner)
+
+    # -- Layers -------------------------------------------------------------
+
+    def geom_point(self, **kwargs: Any) -> "Plot":
+        """Add a point layer.
+
+        Kwargs name aesthetics (``x=``, ``color=``, ``shape=``, ...);
+        ``data=`` overrides the layer dataset; ``position=`` may be
+        ``"identity"``, ``"stack"``, ``"dodge"`` or ``"jitter"``.
+        """
+        return Plot._from_inner(self._inner.geom_point(**kwargs))
+
+    def geom_text(self, **kwargs: Any) -> "Plot":
+        """Add a text layer drawing the ``label`` aesthetic at each
+        position; ``size=`` (a constant number) sets the font size."""
+        return Plot._from_inner(self._inner.geom_text(**kwargs))
+
+    def geom_path(self, **kwargs: Any) -> "Plot":
+        """Add a path layer connecting rows in data order; paths are
+        split by the ``group`` aesthetic (Minard's march, paper §5)."""
+        return Plot._from_inner(self._inner.geom_path(**kwargs))
+
+    def geom_line(self, **kwargs: Any) -> "Plot":
+        """Add a line layer: a path whose points are sorted by x within
+        each group."""
+        return Plot._from_inner(self._inner.geom_line(**kwargs))
+
+    def geom_polygon(self, **kwargs: Any) -> "Plot":
+        """Add a filled polygon layer; polygons close per ``group``."""
+        return Plot._from_inner(self._inner.geom_polygon(**kwargs))
+
+    def geom_bar(
+        self,
+        width: float | None = None,
+        **kwargs: Any,
+    ) -> "Plot":
+        """Add a bar layer: counts per discrete x level by default
+        (stacked when a fill/color aesthetic is present), or identity
+        bars when y is mapped with an identity stat.
+
+        Args:
+            width: Bar width as a fraction of the discrete slot; 1.0
+                fills the slot (required for full-circle pies, §6.2).
+        """
+        if width is not None:
+            kwargs["width"] = width
+        return Plot._from_inner(self._inner.geom_bar(**kwargs))
+
+    def geom_histogram(
+        self,
+        bin_width: float | None = None,
+        bins: int | None = None,
+        **kwargs: Any,
+    ) -> "Plot":
+        """Add a histogram layer: bin stat + bar.
+
+        Binning is parameterized by width (paper §6.1): give
+        ``bin_width=`` (data units), or ``bins=`` (default 30), or
+        ``breaks=[...]``. Bin widths resolve on the full data range so
+        facetted histograms share edges. Stacks when a fill aesthetic
+        is present.
+        """
+        if bin_width is not None:
+            kwargs["bin_width"] = bin_width
+        if bins is not None:
+            kwargs["bins"] = bins
+        return Plot._from_inner(self._inner.geom_histogram(**kwargs))
+
+    def geom_boxplot(self, **kwargs: Any) -> "Plot":
+        """Add a boxplot layer: per-group five-number summaries with
+        whiskers, box and median."""
+        return Plot._from_inner(self._inner.geom_boxplot(**kwargs))
+
+    def geom_errorbar(self, **kwargs: Any) -> "Plot":
+        """Add an error-bar layer; requires ``ymin``/``ymax`` interval
+        columns (from a stat or after-stat mappings)."""
+        return Plot._from_inner(self._inner.geom_errorbar(**kwargs))
+
+    def geom_ribbon(self, **kwargs: Any) -> "Plot":
+        """Add a ribbon (band) layer spanning ``ymin`` to ``ymax`` —
+        e.g. a density curve or a confidence band."""
+        return Plot._from_inner(self._inner.geom_ribbon(**kwargs))
+
+    def geom_jitter(self, **kwargs: Any) -> "Plot":
+        """Add a point layer with uniform jitter to reduce
+        overplotting; ``amount=`` (a fraction of the panel) controls
+        the spread."""
+        return Plot._from_inner(self._inner.geom_jitter(**kwargs))
+
+    def geom_density(self, **kwargs: Any) -> "Plot":
+        """Add a density layer: a Gaussian kernel density estimate
+        drawn as a filled ribbon.
+
+        ``bandwidth=`` overrides Silverman's rule of thumb; ``n=``
+        sets the evaluation grid resolution (default 100).
+        """
+        return Plot._from_inner(self._inner.geom_density(**kwargs))
+
+    def geom_contour(self, **kwargs: Any) -> "Plot":
+        """Add a contour layer: isolines of a 2d Gaussian kernel
+        density estimate via marching squares.
+
+        Needs x and y aesthetics; ``n=`` sets the evaluation grid
+        resolution (default 30).
+        """
+        return Plot._from_inner(self._inner.geom_contour(**kwargs))
+
+    def stat_qq(self, **kwargs: Any) -> "Plot":
+        """Add a quantile-quantile layer: the sorted sample (the y
+        aesthetic, or x when y is absent) against theoretical normal
+        quantiles."""
+        return Plot._from_inner(self._inner.stat_qq(**kwargs))
+
+    def stat_quantile(self, **kwargs: Any) -> "Plot":
+        """Add quantile-regression lines fitted by iteratively
+        reweighted least squares; ``quantiles=[0.25, 0.75]`` picks the
+        levels (default 0.25/0.5/0.75)."""
+        return Plot._from_inner(self._inner.stat_quantile(**kwargs))
+
+    def stat_smooth(
+        self,
+        se: bool | None = None,
+        **kwargs: Any,
+    ) -> "Plot":
+        """Add a smooth layer: a least-squares line of y on x with a
+        standard-error band, evaluated on an ``n=``-point grid.
+
+        Args:
+            se: Draw the standard-error band (default true).
+        """
+        if se is not None:
+            kwargs["se"] = se
+        return Plot._from_inner(self._inner.stat_smooth(**kwargs))
+
+    def stat_bin(
+        self,
+        bin_width: float | None = None,
+        bins: int | None = None,
+        breaks: Sequence[float] | None = None,
+        **kwargs: Any,
+    ) -> "Plot":
+        """Add an explicit bin + bar layer.
+
+        Args:
+            bin_width: Fixed bin width in data units.
+            bins: Number of bins (default 30).
+            breaks: Explicit bin edges.
+        """
+        if bin_width is not None:
+            kwargs["bin_width"] = bin_width
+        if bins is not None:
+            kwargs["bins"] = bins
+        if breaks is not None:
+            kwargs["breaks"] = breaks
+        return Plot._from_inner(self._inner.stat_bin(**kwargs))
+
+    # -- Scales -------------------------------------------------------------
+
+    def scale_x_log10(self) -> "Plot":
+        """Log10-transform the x domain **before** statistics (paper
+        §2.2: scale transformations precede statistical ones)."""
+        return Plot._from_inner(self._inner.scale_x_log10())
+
+    def scale_y_log10(self) -> "Plot":
+        """Log10-transform the y domain before statistics."""
+        return Plot._from_inner(self._inner.scale_y_log10())
+
+    def scale_x_reverse(self) -> "Plot":
+        """Reverse the x axis direction."""
+        return Plot._from_inner(self._inner.scale_x_reverse())
+
+    def scale_y_reverse(self) -> "Plot":
+        """Reverse the y axis direction."""
+        return Plot._from_inner(self._inner.scale_y_reverse())
+
+    def scale_x_continuous(
+        self,
+        limits: "tuple[float, float] | None" = None,
+        breaks: Sequence[float] | None = None,
+        labels: Sequence[str] | None = None,
+        name: str | None = None,
+    ) -> "Plot":
+        """Configure the x scale.
+
+        Args:
+            limits: Data-space domain ``(lo, hi)``.
+            breaks: Explicit tick positions.
+            labels: Labels aligned with the breaks.
+            name: Axis title override.
+        """
+        return Plot._from_inner(
+            self._inner.scale_x_continuous(limits, breaks, labels, name)
+        )
+
+    def scale_y_continuous(
+        self,
+        limits: "tuple[float, float] | None" = None,
+        breaks: Sequence[float] | None = None,
+        labels: Sequence[str] | None = None,
+        name: str | None = None,
+    ) -> "Plot":
+        """Configure the y scale (see `scale_x_continuous`)."""
+        return Plot._from_inner(
+            self._inner.scale_y_continuous(limits, breaks, labels, name)
+        )
+
+    def scale_color_manual(self, values: "dict[str, str]") -> "Plot":
+        """Map discrete color levels by name, e.g.
+        ``{"a": "red", "b": "#00FF00", "c": "grey50"}`` — keyed entries
+        match by level name with positional fallback."""
+        return Plot._from_inner(self._inner.scale_color_manual(values))
+
+    def scale_colour_manual(self, values: "dict[str, str]") -> "Plot":
+        """Alias for `scale_color_manual`."""
+        return Plot._from_inner(self._inner.scale_colour_manual(values))
+
+    def scale_fill_manual(self, values: "dict[str, str]") -> "Plot":
+        """Map discrete fill levels to colors by name."""
+        return Plot._from_inner(self._inner.scale_fill_manual(values))
+
+    def scale_size(
+        self,
+        range: "tuple[float, float]",
+        breaks: Sequence[float] | None = None,
+        labels: Sequence[str] | None = None,
+        limits: "tuple[float, float] | None" = None,
+    ) -> "Plot":
+        """Map a continuous variable to size in px (Minard:
+        ``scale_size(range=(1, 10), breaks=[...], labels=[...])``).
+
+        Args:
+            range: Output size range ``(min, max)`` in pixels.
+            breaks: Legend breaks in data units.
+            labels: Legend labels aligned with the breaks.
+            limits: Domain clamp ``(lo, hi)``.
+        """
+        return Plot._from_inner(
+            self._inner.scale_size(range, breaks, labels, limits)
+        )
+
+    # -- Labels -------------------------------------------------------------
+
+    def xlab(self, label: str) -> "Plot":
+        """Set the x axis title."""
+        return Plot._from_inner(self._inner.xlab(label))
+
+    def ylab(self, label: str) -> "Plot":
+        """Set the y axis title."""
+        return Plot._from_inner(self._inner.ylab(label))
+
+    def ggtitle(self, title: str) -> "Plot":
+        """Set the plot title."""
+        return Plot._from_inner(self._inner.ggtitle(title))
+
+    def labs(
+        self,
+        title: str | None = None,
+        x: str | None = None,
+        y: str | None = None,
+    ) -> "Plot":
+        """Set title and axis labels in one call."""
+        return Plot._from_inner(self._inner.labs(title, x, y))
+
+    # -- Facets & coordinates ----------------------------------------------
+
+    def facet_wrap(
+        self,
+        *vars: str,
+        ncol: "int | None" = None,
+        nrow: "int | None" = None,
+    ) -> "Plot":
+        """Facet by one or more variables into panels laid out
+        left-to-right, top-to-bottom; ``ncol=``/``nrow=`` shape the
+        grid (default: roughly square)."""
+        return Plot._from_inner(self._inner.facet_wrap(*vars, ncol=ncol, nrow=nrow))
+
+    def facet_grid(
+        self,
+        rows: "str | Sequence[str] | None" = None,
+        cols: "str | Sequence[str] | None" = None,
+    ) -> "Plot":
+        """Facet into a row × col panel matrix (empty panels are kept);
+        column strips go on top, row strips on the right."""
+        return Plot._from_inner(self._inner.facet_grid(rows=rows, cols=cols))
+
+    def coord_cartesian(self) -> "Plot":
+        """Use standard Cartesian coordinates (the default)."""
+        return Plot._from_inner(self._inner.coord_cartesian())
+
+    def coord_log(
+        self,
+        log_x: bool = True,
+        log_y: bool = False,
+        base: float = 10.0,
+    ) -> "Plot":
+        """Apply a log transform at draw time (paper §6.3: the coord
+        transform is the last step, so straight geoms become curves).
+
+        For log axis ticks prefer `scale_x_log10` /
+        `scale_y_log10`, which transform before statistics.
+        """
+        return Plot._from_inner(self._inner.coord_log(log_x, log_y, base))
+
+    def coord_polar(
+        self,
+        theta: str = "y",
+        start: float = 0.0,
+        direction: float = 1.0,
+    ) -> "Plot":
+        """Use polar coordinates (paper §6.2).
+
+        Args:
+            theta: ``"y"`` maps bar height to angle (pie charts);
+                ``"x"`` maps it to the radius (bullseyes). Combine with
+                ``geom_bar(width=1.0)`` for full-circle pies.
+            start: Opening angle in degrees.
+            direction: +1 counterclockwise, -1 clockwise.
+        """
+        return Plot._from_inner(self._inner.coord_polar(theta, start, direction))
+
+    # -- Output -------------------------------------------------------------
+
+    def save(
+        self,
+        path: str,
+        width: int = 800,
+        height: int = 600,
+    ) -> None:
+        """Render and write to ``path``: a ``.svg`` suffix writes SVG,
+        anything else writes PNG. ``width=``/``height=`` set the canvas
+        size in pixels."""
+        return self._inner.save(path, width, height)
+
+    def png(self, width: int = 800, height: int = 600) -> bytes:
+        """Render to PNG bytes (the GIL is released during
+        rendering)."""
+        return self._inner.png(width, height)
+
+    def svg(self, width: int = 800, height: int = 600) -> str:
+        """Render to an SVG string."""
+        return self._inner.svg(width, height)
+
+    def show(self) -> None:
+        """Render the plot, write it to a temp file and open it in the
+        system browser (for non-Jupyter use)."""
+        return self._inner.show()
+
+    def _repr_png_(self) -> bytes:
+        """Jupyter display hook: PNG bytes."""
+        return self._inner._repr_png_()
+
+    def _repr_svg_(self) -> str:
+        """Jupyter display hook: SVG markup."""
+        return self._inner._repr_svg_()

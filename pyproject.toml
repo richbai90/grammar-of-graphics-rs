@@ -1,0 +1,29 @@
+[build-system]
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "gog"
+version = "0.1.0"
+description = "A layered grammar of graphics: ggplot2-style plotting for Python"
+requires-python = ">=3.9"
+classifiers = [
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: Implementation :: CPython",
+]
+dependencies = []
+
+[tool.maturin]
+features = ["python"]
+module-name = "gog._native"
+python-source = "python"
+
+# Editor/LSP configuration (read by pyright & basedpyright from the
+# project root, including nvim-lspconfig setups). Pyright does not
+# execute .pth files, so the editable install's source path must be
+# declared here for hover documentation to resolve.
+[tool.pyright]
+venvPath = "."
+venv = ".venv"
+extraPaths = ["python"]
+typeCheckingMode = "standard"

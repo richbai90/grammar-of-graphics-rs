@@ -1,0 +1,234 @@
+"""Python API tests for the gog bindings (stdlib unittest; pytest-compatible).
+
+Run with the built extension installed:  maturin develop && python -m unittest tests/test_python_api.py
+"""
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+from gog import _native
+
+from gog import after_stat, aes, ggplot
+
+DF = {"x": [1, 2, 3, 4], "y": [2.0, 1.5, 3.3, 3.0], "g": ["a", "a", "b", "b"]}
+
+
+class TestStubsAndDocs(unittest.TestCase):
+    """Type stubs ship with the package and every binding is documented."""
+
+    def test_py_typed_marker_present(self):
+        pkg = Path(__file__).resolve().parent.parent / "python" / "gog"
+        self.assertTrue((pkg / "py.typed").is_file(), "PEP 561 py.typed missing")
+
+    def test_stub_file_parses(self):
+        import ast
+
+        stub = Path(__file__).resolve().parent.parent / "python" / "gog" / "_native.pyi"
+        self.assertTrue(stub.is_file())
+        tree = ast.parse(stub.read_text())
+        names = {
+            n.name
+            for n in ast.walk(tree)
+            if isinstance(n, (ast.ClassDef, ast.FunctionDef))
+        }
+        self.assertIn("Plot", names)
+        self.assertIn("aes", names)
+        self.assertIn("AfterStat", names)
+        self.assertIn("after_stat", names)
+
+    def test_stub_covers_every_plot_method(self):
+        import ast
+        from pathlib import Path
+
+        from gog import _native
+
+        stub = Path(_native.__file__).parent / "_native.pyi"
+        tree = ast.parse(stub.read_text())
+        stub_methods = {
+            n.name
+            for c in ast.walk(tree)
+            if isinstance(c, ast.ClassDef) and c.name == "Plot"
+            for n in c.body
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        # Every runtime method of the pyo3 class (dir() includes generic
+        # object dunders) must be stubbed.
+        runtime = set(dir(_native.Plot))
+        def is_native(name: str) -> bool:
+            attr = getattr(_native.Plot, name, None)
+            qual = getattr(attr, "__qualname__", "") or ""
+            return ".Plot." in qual
+
+        missing = sorted(n for n in runtime - stub_methods if is_native(n))
+        self.assertEqual(missing, [])
+
+    def test_every_binding_documented(self):
+        from gog import _native
+
+        self.assertTrue((_native.__doc__ or "").strip(), "module docstring missing")
+        for cls in (_native.Plot, _native.aes, _native.AfterStat):
+            self.assertTrue((cls.__doc__ or "").strip(), f"{cls.__name__} doc missing")
+        undocumented = [
+            name
+            for name in dir(_native.Plot)
+            if not name.startswith("__")
+            and not (getattr(_native.Plot, name).__doc__ or "").strip()
+        ]
+        self.assertEqual(undocumented, [])
+
+    def test_public_api_is_documented_python(self):
+        """The public wrapper layer is plain Python with docstrings, so
+        every editor and help() shows documentation without reading the
+        compiled module."""
+        import inspect
+
+        import gog
+
+        for obj in (
+            gog.ggplot,
+            gog.aes,
+            gog.after_stat,
+            gog.Plot,
+            gog.Plot.geom_point,
+            gog.Plot.geom_histogram,
+            gog.Plot.stat_smooth,
+            gog.Plot.scale_color_manual,
+            gog.Plot.scale_size,
+            gog.Plot.facet_wrap,
+            gog.Plot.facet_grid,
+            gog.Plot.coord_polar,
+            gog.Plot.coord_log,
+            gog.Plot.save,
+        ):
+            self.assertTrue((obj.__doc__ or "").strip(), f"{obj} doc missing")
+
+        # Plain Python source means inspect.getsource works everywhere.
+        source = inspect.getsource(gog.Plot.geom_point)
+        self.assertIn("Add a point layer", source)
+
+    def test_wrapper_delegates_and_immutability(self):
+        import gog
+
+        df = {"x": [1, 2], "y": [1.0, 2.0]}
+        base = gog.ggplot(df, gog.aes(x="x", y="y")).geom_point()
+        extra = base.geom_line()
+        self.assertIn("1 layer", repr(base))
+        self.assertIn("2 layer", repr(extra))
+        # The wrapper keeps the native spec it wraps.
+        self.assertIsInstance(base._inner, _native.Plot)
+
+
+class TestEditorHover(unittest.TestCase):
+    """Static analysis resolves the public API with documentation.
+
+    These checks mirror what IDE hover does: resolve `gog` imports and
+    confirm docstrings are attached to the resolved symbols.
+    """
+
+    def test_jedi_resolves_docs(self):
+        """jedi (pylsp's hover engine) resolves the API with docs when it
+        runs against the project venv."""
+        try:
+            import jedi
+        except ImportError:
+            self.skipTest("jedi not installed")
+
+        source = (
+            "from gog import ggplot, aes\n"
+            "p = ggplot({'x': [1]}, aes(x='x'))\n"
+            "p.geom_point()\n"
+        )
+        script = jedi.Script(code=source, path="probe.py")
+        names = script.infer(1, len("from gog import g"))
+        self.assertTrue(names, "ggplot did not resolve")
+        self.assertTrue(
+            (names[0].docstring() or "").strip(), "ggplot doc missing via jedi"
+        )
+        names = script.infer(3, 3)
+        self.assertTrue(names, "Plot.geom_point did not resolve")
+        self.assertIn("Add a point layer", names[0].docstring())
+
+
+class TestGogPython(unittest.TestCase):
+    def test_scatter_png(self):
+        p = ggplot(DF, aes(x="x", y="y", color="g")).geom_point()
+        self.assertEqual(p.png(400, 300)[:8], b"\x89PNG\r\n\x1a\n")
+
+    def test_chain_immutability(self):
+        base = ggplot(DF, aes(x="x", y="y")).geom_point()
+        extra = base.geom_line()
+        self.assertIn("1 layer", repr(base))
+        self.assertIn("2 layer", repr(extra))
+
+    def test_save_png_and_svg(self):
+        p = ggplot(DF, aes(x="x", y="y")).geom_point()
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "out.png")
+            p.save(path, 300, 200)
+            self.assertGreater(os.path.getsize(path), 500)
+            path2 = os.path.join(d, "out.svg")
+            p.save(path2, 300, 200)
+            with open(path2) as f:
+                self.assertTrue(f.read().startswith("<svg"))
+
+    def test_unknown_variable_is_value_error(self):
+        with self.assertRaises(ValueError):
+            ggplot(DF, aes(x="bogus")).geom_point().png(100, 100)
+
+    def test_na_rows_dropped(self):
+        d = {"x": [1.0, None, 3.0], "y": [None, 2.0, 3.0]}
+        p = ggplot(d, aes(x="x", y="y")).geom_point()
+        self.assertTrue(p.svg(200, 150).startswith("<svg"))
+
+    def test_errorbar_requires_interval_stat(self):
+        p = ggplot(DF, aes(x="x", y="y")).geom_errorbar()
+        with self.assertRaises(ValueError):
+            p.png(200, 200)
+
+    def test_position_jitter(self):
+        p = ggplot(DF, aes(x="x", y="y")).geom_jitter()
+        self.assertTrue(p.svg(200, 150).startswith("<svg"))
+
+    def test_manual_scale(self):
+        p = (
+            ggplot(DF, aes(x="x", y="y", color="g"))
+            .geom_point()
+            .scale_color_manual({"a": "red", "b": "#00FF00"})
+        )
+        self.assertTrue(p.svg(300, 200).startswith("<svg"))
+
+    def test_repr_hooks(self):
+        p = ggplot(DF, aes(x="x", y="y")).geom_point()
+        self.assertEqual(p._repr_png_()[:4], b"\x89PNG")
+        self.assertTrue(p._repr_svg_().startswith("<svg"))
+
+    def test_facets_and_scales_chain(self):
+        p = (
+            ggplot(DF, aes(x="x", y="y"))
+            .geom_point()
+            .facet_wrap("g", ncol=2)
+            .scale_y_log10()
+        )
+        self.assertTrue(p.svg(500, 300).startswith("<svg"))
+
+    def test_after_stat_guard(self):
+        with self.assertRaises(ValueError):
+            ggplot(DF, aes(x="x", y=after_stat("count"))).geom_point().png(100, 100)
+
+    def test_scale_limits_breaks_labels(self):
+        p = (
+            ggplot(DF, aes(x="x", y="y"))
+            .geom_point()
+            .scale_y_continuous(limits=(0, 10), breaks=[1, 5, 10], labels=["1", "5", "10"])
+        )
+        self.assertTrue(p.svg(300, 200).startswith("<svg"))
+
+    def test_dict_with_mixed_promotion(self):
+        d = {"i": [1, 2], "f": [1.5, 2.5], "b": [True, False], "s": ["a", None]}
+        p = ggplot(d, aes(x="i", y="f", color="s")).geom_point()
+        self.assertTrue(p.svg(200, 150).startswith("<svg"))
+
+
+if __name__ == "__main__":
+    unittest.main()

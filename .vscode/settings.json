@@ -1,0 +1,12 @@
+{
+    // Use the project virtualenv, which has the built gog extension
+    // installed (maturin develop).
+    "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
+    "python.terminal.activateEnvironment": true,
+    "python.analysis.extraPaths": ["${workspaceFolder}/python"],
+    // Keep the analysis strict so type stubs are exercised.
+    "python.analysis.typeCheckingMode": "strict",
+    "[python]": {
+        "editor.formatOnSave": false
+    }
+}

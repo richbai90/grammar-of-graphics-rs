@@ -1,0 +1,1512 @@
+use plotters::coord::Shift;
+use plotters::prelude::*;
+use plotters::style::text_anchor::{HPos, Pos, VPos};
+
+use crate::build::{BuiltLayer, BuiltPlot, Legend, LegendEntry, MappedData};
+use crate::coord::{Coord, ThetaAxis};
+use crate::error::{GogError, GogResult};
+use crate::facet::Facet;
+use crate::mapping::Aesthetic;
+use crate::scale::{Rgba, SHAPES, dash_pattern, guide_breaks};
+
+/// Layout metrics (px).
+const MARGIN: u32 = 18;
+const AXIS_LABEL_H: u32 = 26;
+const AXIS_TITLE_H: u32 = 30;
+const AXIS_TICK_W: u32 = 46;
+const AXIS_TITLE_W: u32 = 36;
+const TITLE_H: u32 = 34;
+const STRIP_H: u32 = 20;
+const PANEL_GAP: u32 = 12;
+const LEGEND_MIN_W: u32 = 150;
+
+const PANEL_BG: RGBColor = RGBColor(235, 240, 245);
+const GEOM_DEFAULT_COLOR: Rgba = [0.35, 0.35, 0.35, 1.0];
+
+fn rgb(c: Rgba) -> RGBAColor {
+    RGBAColor(
+        (c[0] * 255.0) as u8,
+        (c[1] * 255.0) as u8,
+        (c[2] * 255.0) as u8,
+        c[3],
+    )
+}
+
+fn style_fill(c: RGBAColor) -> ShapeStyle {
+    ShapeStyle {
+        color: c,
+        filled: true,
+        stroke_width: 1,
+    }
+}
+
+fn style_stroke(c: RGBAColor, w: u32) -> ShapeStyle {
+    ShapeStyle {
+        color: c,
+        filled: false,
+        stroke_width: w,
+    }
+}
+
+/// Render a built plot to an SVG string.
+pub fn render_svg(built: &BuiltPlot) -> GogResult<String> {
+    let mut out = String::with_capacity(64 * 1024);
+    {
+        let root =
+            SVGBackend::with_string(&mut out, (built.width, built.height)).into_drawing_area();
+        draw_plot(&root, built, false)?;
+    }
+    Ok(out)
+}
+
+/// Render a built plot to PNG bytes.
+pub fn render_png(built: &BuiltPlot) -> GogResult<Vec<u8>> {
+    let mut buf = vec![0u8; (built.width as usize) * (built.height as usize) * 3];
+    let heavy = has_heavy_points(built);
+    {
+        let root =
+            BitMapBackend::with_buffer(&mut buf, (built.width, built.height)).into_drawing_area();
+        draw_plot(&root, built, heavy)?;
+    }
+    if heavy {
+        stamp_heavy_points(&mut buf, built)?;
+    }
+    // The buffer backend stores raw RGB; encode to PNG ourselves.
+    let img = image::RgbImage::from_raw(built.width, built.height, buf)
+        .ok_or_else(|| GogError::Render("render buffer size mismatch".into()))?;
+    let mut bytes = Vec::new();
+    img.write_to(
+        &mut std::io::Cursor::new(&mut bytes),
+        image::ImageOutputFormat::Png,
+    )
+    .map_err(|e| GogError::Render(format!("png encode: {e}")))?;
+    Ok(bytes)
+}
+
+/// Panel pixel rect.
+#[derive(Debug, Clone, Copy)]
+struct PanelRect {
+    x: i32,
+    y: i32,
+    w: u32,
+    h: u32,
+}
+
+/// Compute the overall layout from the built plot.
+fn compute_layout(built: &BuiltPlot) -> Vec<PanelRect> {
+    let (ncols, nrows) = built.layout;
+    let ncols = ncols.max(1);
+    let nrows = nrows.max(1);
+
+    let legend_w = if built.legends.is_empty() {
+        0
+    } else {
+        LEGEND_MIN_W
+    };
+
+    let title_h = if built.labels.title.is_some() {
+        TITLE_H
+    } else {
+        MARGIN / 2
+    };
+    let strip_h = if built.panels.len() > 1 && !built.panels.iter().all(|p| p.labels.is_empty()) {
+        STRIP_H
+    } else {
+        0
+    };
+
+    let left = (MARGIN + AXIS_TICK_W + AXIS_TITLE_W) as i32;
+    let right = built.width as i32 - MARGIN as i32 - legend_w as i32;
+    let top = MARGIN as i32 + title_h as i32;
+    let bottom = built.height as i32 - MARGIN as i32 - AXIS_LABEL_H as i32 - AXIS_TITLE_H as i32;
+
+    let grid_w = (right - left).max(50) as u32;
+    // Strip labels take room above the panel rows.
+    let grid_h = ((bottom - top) - strip_h as i32).max(50) as u32;
+    let pw = ((grid_w - PANEL_GAP * (ncols as u32 - 1)) / ncols as u32).max(10);
+    let ph = ((grid_h - PANEL_GAP * (nrows as u32 - 1)) / nrows as u32).max(10);
+
+    (0..built.panels.len())
+        .map(|i| {
+            let r = built.panels[i].row as u32;
+            let c = built.panels[i].col as u32;
+            PanelRect {
+                x: left + ((pw + PANEL_GAP) * c) as i32,
+                y: top + strip_h as i32 + ((ph + PANEL_GAP) * r) as i32,
+                w: pw,
+                h: ph,
+            }
+        })
+        .collect()
+}
+
+/// Points beyond this threshold use the manual pixel fast path on the
+/// bitmap backend (plotters' per-element cost dominates for huge scatters).
+const HEAVY_POINTS: usize = 100_000;
+
+fn draw_plot<DB: DrawingBackend>(
+    root: &DrawingArea<DB, Shift>,
+    built: &BuiltPlot,
+    skip_heavy_points: bool,
+) -> GogResult<()> {
+    root.fill(&WHITE).map_err(backend_err)?;
+
+    let panels = compute_layout(built);
+
+    // Title.
+    if let Some(title) = &built.labels.title {
+        let style = ("sans-serif", 18)
+            .into_text_style(&root.dim_in_pixel())
+            .pos(Pos::new(HPos::Center, VPos::Top));
+        root.draw(&Text::new(
+            title.clone(),
+            ((root.dim_in_pixel().0 as i32) / 2, MARGIN as i32),
+            style,
+        ))
+        .map_err(backend_err)?;
+    }
+
+    // Panels: background + grid + geoms, drawn in absolute coordinates.
+    for (pi, pr) in panels.iter().enumerate() {
+        draw_panel(root, built, pi, pr, skip_heavy_points)?;
+    }
+
+    // Facet strip labels: grid puts column labels on top and row labels on
+    // the right (ggplot2 style); wrap joins all labels above the panel.
+    if built.panels.len() > 1 {
+        let (row_vars, col_vars) = match &built.facet {
+            Facet::Grid { rows, cols } => (rows.len(), cols.len()),
+            _ => (0, 0),
+        };
+        let is_grid = row_vars > 0 || col_vars > 0;
+        for (pi, pr) in panels.iter().enumerate() {
+            let labels = &built.panels[pi].labels;
+            if labels.is_empty() {
+                continue;
+            }
+            if is_grid && row_vars > 0 && col_vars > 0 && labels.len() >= 2 {
+                // Labels are ordered [row..., col...].
+                let (row_labels, col_labels) = labels.split_at(row_vars.min(labels.len()));
+                let col_style = ("sans-serif", 11)
+                    .into_text_style(&root.dim_in_pixel())
+                    .pos(Pos::new(HPos::Center, VPos::Bottom));
+                root.draw(&Text::new(
+                    col_labels.join(" "),
+                    (pr.x + (pr.w as i32) / 2, pr.y - 2),
+                    col_style,
+                ))
+                .map_err(backend_err)?;
+                let row_style = ("sans-serif", 11)
+                    .into_text_style(&root.dim_in_pixel())
+                    .pos(Pos::new(HPos::Left, VPos::Center));
+                root.draw(&Text::new(
+                    row_labels.join(" "),
+                    (pr.x + pr.w as i32 + 4, pr.y + (pr.h as i32) / 2),
+                    row_style,
+                ))
+                .map_err(backend_err)?;
+            } else {
+                let style = ("sans-serif", 11)
+                    .into_text_style(&root.dim_in_pixel())
+                    .pos(Pos::new(HPos::Center, VPos::Bottom));
+                root.draw(&Text::new(
+                    labels.join(" "),
+                    (pr.x + (pr.w as i32) / 2, pr.y - 2),
+                    style,
+                ))
+                .map_err(backend_err)?;
+            }
+        }
+    }
+
+    draw_axes(root, built, &panels)?;
+
+    if !built.legends.is_empty() {
+        draw_legends(root, built)?;
+    }
+
+    Ok(())
+}
+
+fn draw_panel<DB: DrawingBackend>(
+    panel: &DrawingArea<DB, Shift>,
+    built: &BuiltPlot,
+    pi: usize,
+    pr: &PanelRect,
+    skip_heavy_points: bool,
+) -> GogResult<()> {
+    // Panel background.
+    panel
+        .draw(&Rectangle::new(
+            [(pr.x, pr.y), (pr.x + pr.w as i32, pr.y + pr.h as i32)],
+            style_fill(PANEL_BG.to_rgba()),
+        ))
+        .map_err(backend_err)?;
+
+    // Grid lines from scale breaks (white on the grey panel).
+    let grid = style_stroke(WHITE.to_rgba(), 1);
+    for (aes, vertical) in [(Aesthetic::X, true), (Aesthetic::Y, false)] {
+        if let Some(scale) = built.scales.get(aes) {
+            for brk in guide_breaks(scale) {
+                let off = (brk.pos * if vertical { pr.w } else { pr.h } as f64) as i32;
+                if vertical {
+                    let x = pr.x + off;
+                    panel
+                        .draw(&Rectangle::new(
+                            [(x, pr.y), (x + 1, pr.y + pr.h as i32)],
+                            grid,
+                        ))
+                        .map_err(backend_err)?;
+                } else {
+                    let y = pr.y + pr.h as i32 - off;
+                    panel
+                        .draw(&Rectangle::new(
+                            [(pr.x, y), (pr.x + pr.w as i32, y + 1)],
+                            grid,
+                        ))
+                        .map_err(backend_err)?;
+                }
+            }
+        }
+    }
+
+    let tf = panel_transform(built, pr);
+    for (li, layer) in built.layers.iter().enumerate() {
+        if skip_heavy_points && is_heavy_layer(built, li) {
+            continue;
+        }
+        if let Some(md) = layer.panels.get(pi).and_then(|p| p.as_ref()) {
+            draw_layer(panel, layer, md, &tf, pr)?;
+        }
+    }
+    Ok(())
+}
+
+/// Total points in one point-geom layer across panels.
+fn layer_point_count(built: &BuiltPlot, li: usize) -> usize {
+    built.layers[li]
+        .panels
+        .iter()
+        .flatten()
+        .map(|md| md.len())
+        .sum()
+}
+
+/// A heavy point layer: big enough for the manual fast path, cartesian
+/// coords, and fully opaque (no blending needed).
+fn is_heavy_layer(built: &BuiltPlot, li: usize) -> bool {
+    if !matches!(built.coord, Coord::Cartesian | Coord::SemiLog { .. })
+        || built.layers[li].geom.kind != crate::geom::GeomKind::Point
+    {
+        return false;
+    }
+    if layer_point_count(built, li) < HEAVY_POINTS {
+        return false;
+    }
+    built.layers[li]
+        .panels
+        .iter()
+        .flatten()
+        .all(|md| md.alpha.iter().all(|&a| a >= 0.999))
+}
+
+/// True when at least one layer qualifies for the manual fast path.
+fn has_heavy_points(built: &BuiltPlot) -> bool {
+    (0..built.layers.len()).any(|li| is_heavy_layer(built, li))
+}
+
+/// Rasterize heavy point layers directly into the RGB buffer.
+fn stamp_heavy_points(buf: &mut [u8], built: &BuiltPlot) -> GogResult<()> {
+    let (w, _h) = (built.width as usize, built.height as usize);
+    let panels = compute_layout(built);
+    for li in 0..built.layers.len() {
+        if !is_heavy_layer(built, li) {
+            continue;
+        }
+        for (pi, md) in built.layers[li].panels.iter().enumerate() {
+            let Some(md) = md else { continue };
+            let Some(pr) = panels.get(pi) else { continue };
+            let tf = panel_transform(built, pr);
+            let px0 = pr.x;
+            let py0 = pr.y;
+            let px1 = pr.x + pr.w as i32;
+            let py1 = pr.y + pr.h as i32;
+            for i in 0..md.len() {
+                if md.x[i].is_nan() || md.y[i].is_nan() {
+                    continue;
+                }
+                let (x, y) = tf.point(md.x[i], md.y[i], pr);
+                if x < px0 || x >= px1 || y < py0 || y >= py1 {
+                    continue;
+                }
+                let c = point_color(md, i);
+                let fill = point_fill(md, i);
+                let (r, g, b) = if fill[3] >= 0.999 {
+                    (
+                        (fill[0] * 255.0) as u8,
+                        (fill[1] * 255.0) as u8,
+                        (fill[2] * 255.0) as u8,
+                    )
+                } else {
+                    (
+                        (c[0] * 255.0) as u8,
+                        (c[1] * 255.0) as u8,
+                        (c[2] * 255.0) as u8,
+                    )
+                };
+                let rad = point_size(md, i).max(0.7) as i32;
+                if rad <= 1 {
+                    let idx = (y as usize * w + x as usize) * 3;
+                    buf[idx] = r;
+                    buf[idx + 1] = g;
+                    buf[idx + 2] = b;
+                    continue;
+                }
+                let r2 = rad * rad;
+                for dy in -rad..=rad {
+                    let yy = y + dy;
+                    if yy < py0 || yy >= py1 {
+                        continue;
+                    }
+                    let row = yy as usize * w * 3;
+                    for dx in -rad..=rad {
+                        if dx * dx + dy * dy > r2 {
+                            continue;
+                        }
+                        let xx = x + dx;
+                        if xx < px0 || xx >= px1 {
+                            continue;
+                        }
+                        let idx = row + xx as usize * 3;
+                        buf[idx] = r;
+                        buf[idx + 1] = g;
+                        buf[idx + 2] = b;
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Coordinate mapping for a panel: normalized units → pixel offsets inside
+/// the panel rect. Polar coords reshape positions AND geoms (paper §3.3);
+/// the semi-log coord applies a log transform at DRAW time (paper §6.3:
+/// "transformations with the coord system occur as the very last step, and
+/// they affect the geoms: a straight line becomes a curve").
+#[derive(Debug, Clone, Copy)]
+enum PanelTransform {
+    Cartesian,
+    Polar {
+        theta_is_x: bool,
+        start: f64,
+        direction: f64,
+    },
+    /// Draw-time log on one or both axes: normalized position p recovers
+    /// the data value v = lo + p·span, then re-normalizes through log(v).
+    LogCartesian {
+        log_x: bool,
+        log_y: bool,
+        lo_lin_x: f64,
+        span_lin_x: f64,
+        lo_log_x: f64,
+        span_log_x: f64,
+        lo_lin_y: f64,
+        span_lin_y: f64,
+        lo_log_y: f64,
+        span_log_y: f64,
+    },
+}
+
+fn panel_transform(built: &BuiltPlot, _pr: &PanelRect) -> PanelTransform {
+    match built.coord {
+        Coord::Cartesian => PanelTransform::Cartesian,
+        Coord::Polar {
+            theta,
+            start,
+            direction,
+            ..
+        } => PanelTransform::Polar {
+            theta_is_x: theta == ThetaAxis::X,
+            start: start.to_radians(),
+            direction,
+        },
+        Coord::SemiLog { log_x, log_y, base } => {
+            let lb = base.ln();
+            let (lo_x, hi_x) = built
+                .scales
+                .get(Aesthetic::X)
+                .map(|s| s.range())
+                .unwrap_or((0.0, 1.0));
+            let (lo_y, hi_y) = built
+                .scales
+                .get(Aesthetic::Y)
+                .map(|s| s.range())
+                .unwrap_or((0.0, 1.0));
+            let loggable_x = log_x && lo_x > 0.0 && hi_x > lo_x;
+            let loggable_y = log_y && lo_y > 0.0 && hi_y > lo_y;
+            PanelTransform::LogCartesian {
+                log_x,
+                log_y,
+                lo_lin_x: lo_x,
+                span_lin_x: hi_x - lo_x,
+                lo_log_x: if loggable_x { lb } else { 0.0 },
+                span_log_x: if loggable_x { hi_x.ln() - lb } else { 1.0 },
+                lo_lin_y: lo_y,
+                span_lin_y: hi_y - lo_y,
+                lo_log_y: if loggable_y { lb } else { 0.0 },
+                span_log_y: if loggable_y { hi_y.ln() - lb } else { 1.0 },
+            }
+        }
+    }
+}
+
+impl PanelTransform {
+    /// Normalized panel units → absolute pixel coordinates (screen space,
+    /// y down), inside `pr`.
+    fn point(&self, nx: f64, ny: f64, pr: &PanelRect) -> (i32, i32) {
+        let (w, h) = (pr.w, pr.h);
+        match self {
+            PanelTransform::Cartesian => (
+                pr.x + (nx * w as f64) as i32,
+                pr.y + h as i32 - (ny * h as f64) as i32,
+            ),
+            PanelTransform::Polar {
+                theta_is_x,
+                start,
+                direction,
+            } => {
+                let (tp, rp) = if *theta_is_x { (nx, ny) } else { (ny, nx) };
+                let theta = *start + *direction * tp * std::f64::consts::TAU;
+                let r = rp * (w.min(h) as f64) / 2.0;
+                let cx = pr.x as f64 + w as f64 / 2.0;
+                let cy = pr.y as f64 + h as f64 / 2.0;
+                ((cx + r * theta.cos()) as i32, (cy - r * theta.sin()) as i32)
+            }
+            PanelTransform::LogCartesian {
+                log_x,
+                log_y,
+                lo_lin_x,
+                span_lin_x,
+                lo_log_x,
+                span_log_x,
+                lo_lin_y,
+                span_lin_y,
+                lo_log_y,
+                span_log_y,
+            } => {
+                let mx = if *log_x && *span_lin_x > 0.0 {
+                    let v = lo_lin_x + nx * span_lin_x;
+                    if v > 0.0 {
+                        ((v.ln() - lo_log_x) / span_log_x).clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    }
+                } else {
+                    nx
+                };
+                let my = if *log_y && *span_lin_y > 0.0 {
+                    let v = lo_lin_y + ny * span_lin_y;
+                    if v > 0.0 {
+                        ((v.ln() - lo_log_y) / span_log_y).clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    }
+                } else {
+                    ny
+                };
+                (
+                    pr.x + (mx * w as f64) as i32,
+                    pr.y + h as i32 - (my * h as f64) as i32,
+                )
+            }
+        }
+    }
+
+    fn is_polar(&self) -> bool {
+        matches!(self, PanelTransform::Polar { .. })
+    }
+}
+
+fn draw_layer<DB: DrawingBackend>(
+    panel: &DrawingArea<DB, Shift>,
+    layer: &BuiltLayer,
+    md: &MappedData,
+    tf: &PanelTransform,
+    pr: &PanelRect,
+) -> GogResult<()> {
+    let kind = layer.geom.kind;
+    match kind {
+        crate::geom::GeomKind::Point => draw_points(panel, md, tf, pr)?,
+        crate::geom::GeomKind::Text => draw_texts(panel, md, tf, pr)?,
+        crate::geom::GeomKind::Path => draw_paths(panel, md, tf, pr, false)?,
+        crate::geom::GeomKind::Line => draw_paths(panel, md, tf, pr, true)?,
+        crate::geom::GeomKind::Polygon => draw_polygons(panel, md, tf, pr)?,
+        // Interval renderings (paper Fig. 6) all read the rect geometry.
+        crate::geom::GeomKind::Bar
+        | crate::geom::GeomKind::Histogram
+        | crate::geom::GeomKind::Boxplot
+        | crate::geom::GeomKind::Errorbar
+        | crate::geom::GeomKind::Ribbon => draw_intervals(panel, md, tf, pr, kind)?,
+    }
+    Ok(())
+}
+
+fn point_color(md: &MappedData, i: usize) -> Rgba {
+    md.color.get(i).copied().unwrap_or(GEOM_DEFAULT_COLOR)
+}
+
+fn point_fill(md: &MappedData, i: usize) -> Rgba {
+    if !md.fill.is_empty() {
+        md.fill[i]
+    } else {
+        point_color(md, i)
+    }
+}
+
+fn point_alpha(md: &MappedData, i: usize) -> f64 {
+    md.alpha.get(i).copied().unwrap_or(1.0).clamp(0.0, 1.0)
+}
+
+fn point_size(md: &MappedData, i: usize) -> f64 {
+    md.size.get(i).copied().unwrap_or(3.5)
+}
+
+fn with_alpha(c: Rgba, a: f64) -> Rgba {
+    [c[0], c[1], c[2], c[3] * a]
+}
+
+fn draw_points<DB: DrawingBackend>(
+    panel: &DrawingArea<DB, Shift>,
+    md: &MappedData,
+    tf: &PanelTransform,
+    pr: &PanelRect,
+) -> GogResult<()> {
+    for i in 0..md.len() {
+        if md.x[i].is_nan() || md.y[i].is_nan() {
+            continue;
+        }
+        let (x, y) = tf.point(md.x[i], md.y[i], pr);
+        let size = point_size(md, i).max(0.5);
+        let color = rgb(with_alpha(point_color(md, i), point_alpha(md, i)));
+        let fill = rgb(with_alpha(point_fill(md, i), point_alpha(md, i)));
+        let shape = md.shape.get(i).map(String::as_str).unwrap_or("circle");
+        draw_glyph(panel, x, y, size, shape, color, fill)?;
+    }
+    Ok(())
+}
+
+/// Draw one point glyph by shape key.
+fn draw_glyph<DB: DrawingBackend>(
+    panel: &DrawingArea<DB, Shift>,
+    x: i32,
+    y: i32,
+    r: f64,
+    shape: &str,
+    color: RGBAColor,
+    fill: RGBAColor,
+) -> GogResult<()> {
+    let r = r.max(1.0) as i32;
+    // Filled glyph when fill alpha > 0, outline otherwise.
+    let style = if fill.3 > 0.0 {
+        style_fill(fill)
+    } else {
+        style_stroke(color, 1)
+    };
+    match shape {
+        "square" => panel
+            .draw(&Rectangle::new([(x - r, y - r), (x + r, y + r)], style))
+            .map_err(backend_err)?,
+        "triangle" => panel
+            .draw(&Polygon::new(
+                vec![(x, y - 2 * r), (x - r, y + r), (x + r, y + r)],
+                style,
+            ))
+            .map_err(backend_err)?,
+        "diamond" => panel
+            .draw(&Polygon::new(
+                vec![(x, y - 2 * r), (x + r, y), (x, y + 2 * r), (x - r, y)],
+                style,
+            ))
+            .map_err(backend_err)?,
+        "cross" => panel
+            .draw(&PathElement::new(
+                vec![
+                    (x - r, y - r),
+                    (x + r, y + r),
+                    (x + r, y - r),
+                    (x - r, y + r),
+                ],
+                style_stroke(color, 2),
+            ))
+            .map_err(backend_err)?,
+        "star" => {
+            let pts: Vec<(i32, i32)> = (0..10)
+                .map(|k| {
+                    let ang = -std::f64::consts::FRAC_PI_2 + k as f64 * std::f64::consts::PI / 5.0;
+                    let rad = if k % 2 == 0 { r as f64 * 2.0 } else { r as f64 };
+                    (x as f64 + rad * ang.cos(), y as f64 - rad * ang.sin())
+                })
+                .map(|(fx, fy)| (fx as i32, fy as i32))
+                .collect();
+            panel.draw(&Polygon::new(pts, style)).map_err(backend_err)?;
+        }
+        // Default glyph: circle.
+        _ => panel
+            .draw(&Circle::new((x, y), r.max(1), style))
+            .map_err(backend_err)?,
+    }
+    Ok(())
+}
+
+fn draw_texts<DB: DrawingBackend>(
+    panel: &DrawingArea<DB, Shift>,
+    md: &MappedData,
+    tf: &PanelTransform,
+    pr: &PanelRect,
+) -> GogResult<()> {
+    for i in 0..md.len() {
+        if md.x[i].is_nan() || md.y[i].is_nan() {
+            continue;
+        }
+        let label = md.label.get(i).cloned().unwrap_or_default();
+        if label.is_empty() {
+            continue;
+        }
+        let (x, y) = tf.point(md.x[i], md.y[i], pr);
+        let size = (point_size(md, i).max(4.0) * 3.0) as u32;
+        let tc = rgb(point_color(md, i));
+        let style = ("sans-serif", size)
+            .into_text_style(&panel.dim_in_pixel())
+            .pos(Pos::new(HPos::Center, VPos::Center))
+            .color(&tc);
+        panel
+            .draw(&Text::new(label, (x, y), style))
+            .map_err(backend_err)?;
+    }
+    Ok(())
+}
+
+/// Path segments: points split by group; `sort_x` turns path into line.
+fn draw_paths<DB: DrawingBackend>(
+    panel: &DrawingArea<DB, Shift>,
+    md: &MappedData,
+    tf: &PanelTransform,
+    pr: &PanelRect,
+    sort_x: bool,
+) -> GogResult<()> {
+    // Smooth layers carry an se band as rects: draw it under the line
+    // (paper Fig. 13).
+    if !md.rects.is_empty() {
+        for rect in &md.rects {
+            let (x0, y0) = tf.point(rect.x0, rect.y0, pr);
+            let (x1, y1) = tf.point(rect.x1, rect.y1, pr);
+            let c = if md.fill.is_empty() {
+                point_color(md, 0)
+            } else {
+                md.fill[0]
+            };
+            let band = with_alpha(c, 0.25);
+            panel
+                .draw(&Rectangle::new(
+                    [(x0.min(x1), y0.min(y1)), (x0.max(x1), y0.max(y1))],
+                    style_fill(rgb(band)),
+                ))
+                .map_err(backend_err)?;
+        }
+    }
+    let mut groups: std::collections::HashMap<u32, Vec<usize>> = std::collections::HashMap::new();
+    for (i, g) in md.group.iter().enumerate() {
+        groups.entry(*g).or_default().push(i);
+    }
+    let mut groups: Vec<(u32, Vec<usize>)> = groups.into_iter().collect();
+    groups.sort_by_key(|(g, _)| *g);
+    for (_, idxs) in groups {
+        let mut idxs = idxs;
+        if sort_x {
+            idxs.sort_by(|&a, &b| {
+                md.x[a]
+                    .partial_cmp(&md.x[b])
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+        }
+        if idxs.len() < 2 {
+            continue;
+        }
+        let pts: Vec<(i32, i32)> = idxs
+            .iter()
+            .filter_map(|&i| {
+                if md.x[i].is_nan() || md.y[i].is_nan() {
+                    return None;
+                }
+                Some(tf.point(md.x[i], md.y[i], pr))
+            })
+            .collect();
+        if pts.len() < 2 {
+            continue;
+        }
+        let color_varies =
+            !md.color.is_empty() && (1..idxs.len()).any(|k| md.color[idxs[k]] != md.color[idxs[0]]);
+        if color_varies {
+            for k in 1..idxs.len() {
+                let c = rgb(with_alpha(
+                    point_color(md, idxs[k]),
+                    point_alpha(md, idxs[k]),
+                ));
+                panel
+                    .draw(&PathElement::new(
+                        vec![pts[k - 1], pts[k]],
+                        style_stroke(c, 2),
+                    ))
+                    .map_err(backend_err)?;
+            }
+        } else {
+            let c = rgb(with_alpha(
+                point_color(md, idxs[0]),
+                point_alpha(md, idxs[0]),
+            ));
+            let lt = md.linetype.first().map(String::as_str).unwrap_or("solid");
+            panel
+                .draw(&PathElement::new(pts, style_stroke(dash_color(lt, c), 2)))
+                .map_err(backend_err)?;
+        }
+    }
+    Ok(())
+}
+
+/// plotters has no native dash patterns on Path; emulate dotted lines by
+/// lowering alpha and everything else as solid strokes.
+fn dash_color(key: &str, c: RGBAColor) -> RGBAColor {
+    match key {
+        "dotted" | "dashdot" | "twodash" | "dashed" | "longdash" if dash_pattern(key)[1] > 0.0 => {
+            RGBAColor(c.0, c.1, c.2, c.3 * 0.8)
+        }
+        _ => c,
+    }
+}
+
+fn draw_polygons<DB: DrawingBackend>(
+    panel: &DrawingArea<DB, Shift>,
+    md: &MappedData,
+    tf: &PanelTransform,
+    pr: &PanelRect,
+) -> GogResult<()> {
+    let mut groups: std::collections::HashMap<u32, Vec<usize>> = std::collections::HashMap::new();
+    for (i, g) in md.group.iter().enumerate() {
+        groups.entry(*g).or_default().push(i);
+    }
+    let mut groups: Vec<(u32, Vec<usize>)> = groups.into_iter().collect();
+    groups.sort_by_key(|(g, _)| *g);
+    for (_, idxs) in groups {
+        let pts: Vec<(i32, i32)> = idxs
+            .iter()
+            .filter_map(|&i| {
+                if md.x[i].is_nan() || md.y[i].is_nan() {
+                    return None;
+                }
+                Some(tf.point(md.x[i], md.y[i], pr))
+            })
+            .collect();
+        if pts.len() < 3 {
+            continue;
+        }
+        let fill = rgb(with_alpha(
+            point_fill(md, idxs[0]),
+            point_alpha(md, idxs[0]),
+        ));
+        let stroke = rgb(with_alpha(
+            point_color(md, idxs[0]),
+            point_alpha(md, idxs[0]),
+        ));
+        panel
+            .draw(&Polygon::new(
+                pts,
+                ShapeStyle {
+                    color: fill,
+                    filled: true,
+                    stroke_width: 1,
+                },
+            ))
+            .map_err(backend_err)?;
+        let _ = stroke;
+    }
+    Ok(())
+}
+
+/// Interval geoms (paper Fig. 6): bar, boxplot, error bar, ribbon — all
+/// read the rect geometry produced by build.
+fn draw_intervals<DB: DrawingBackend>(
+    panel: &DrawingArea<DB, Shift>,
+    md: &MappedData,
+    tf: &PanelTransform,
+    pr: &PanelRect,
+    kind: crate::geom::GeomKind,
+) -> GogResult<()> {
+    for i in 0..md.len().min(md.rects.len()) {
+        let rect = &md.rects[i];
+        // Clamp into the panel (stack totals could exceed trained range).
+        let clamped = crate::build::Rect {
+            x0: rect.x0.clamp(0.0, 1.0),
+            x1: rect.x1.clamp(0.0, 1.0),
+            y0: rect.y0.clamp(0.0, 1.0),
+            y1: rect.y1.clamp(0.0, 1.0),
+        };
+        let rect = &clamped;
+        let fill = rgb(with_alpha(point_fill(md, i), point_alpha(md, i)));
+        let color = rgb(with_alpha(point_color(md, i), point_alpha(md, i)));
+        if kind == crate::geom::GeomKind::Errorbar {
+            // Thin vertical line with caps.
+            let (x0, y0) = tf.point((rect.x0 + rect.x1) / 2.0, rect.y0, pr);
+            let (x1, y1) = tf.point((rect.x0 + rect.x1) / 2.0, rect.y1, pr);
+            let (top, bot) = (y0.min(y1), y0.max(y1));
+            panel
+                .draw(&PathElement::new(
+                    vec![(x0, top), (x1, bot)],
+                    style_stroke(color, 1),
+                ))
+                .map_err(backend_err)?;
+            for cy in [top, bot] {
+                panel
+                    .draw(&Rectangle::new(
+                        [(x0 - 5, cy), (x0 + 5, cy + 1)],
+                        style_fill(color),
+                    ))
+                    .map_err(backend_err)?;
+            }
+            continue;
+        }
+        if tf.is_polar() {
+            draw_polar_rect(panel, md, tf, i, pr, fill, color)?;
+            continue;
+        }
+        let (x0, y0) = tf.point(rect.x0, rect.y0, pr);
+        let (x1, y1) = tf.point(rect.x1, rect.y1, pr);
+        let (left, right) = (x0.min(x1), x0.max(x1));
+        let (top, bot) = (y0.min(y1), y0.max(y1));
+        if kind == crate::geom::GeomKind::Boxplot {
+            let (by0, by1) = md.box_bounds.get(i).copied().unwrap_or((rect.y0, rect.y1));
+            let (bt, bb) = tf.point((rect.x0 + rect.x1) / 2.0, by0, pr);
+            let (_, bb2) = tf.point((rect.x0 + rect.x1) / 2.0, by1, pr);
+            draw_boxplot(
+                panel,
+                left,
+                top,
+                right,
+                bot,
+                bt.min(bb2).max(top),
+                bb.max(bb2).min(bot),
+                fill,
+                color,
+            )?;
+        } else if kind == crate::geom::GeomKind::Ribbon {
+            // Ribbon: fill only, no stroke.
+            panel
+                .draw(&Rectangle::new(
+                    [(left, top), (right, bot)],
+                    style_fill(fill),
+                ))
+                .map_err(backend_err)?;
+        } else {
+            // Bar: filled rect with outline.
+            panel
+                .draw(&Rectangle::new(
+                    [(left, top), (right, bot)],
+                    style_fill(fill),
+                ))
+                .map_err(backend_err)?;
+            panel
+                .draw(&Rectangle::new(
+                    [(left, top), (right, bot)],
+                    style_stroke(color, 1),
+                ))
+                .map_err(backend_err)?;
+        }
+    }
+    Ok(())
+}
+
+/// Boxplot rendering: whiskers (full rect height), box (middle half), and
+/// a median line at the rect middle (stat refinement comes in M5).
+#[allow(clippy::too_many_arguments)]
+fn draw_boxplot<DB: DrawingBackend>(
+    panel: &DrawingArea<DB, Shift>,
+    left: i32,
+    top: i32,
+    right: i32,
+    bot: i32,
+    box_top: i32,
+    box_bot: i32,
+    fill: RGBAColor,
+    color: RGBAColor,
+) -> GogResult<()> {
+    let mid = left + (right - left) / 2;
+    // Whiskers.
+    panel
+        .draw(&PathElement::new(
+            vec![(mid, top), (mid, bot)],
+            style_stroke(color, 1),
+        ))
+        .map_err(backend_err)?;
+    // Box.
+    panel
+        .draw(&Rectangle::new(
+            [(left, box_top), (right, box_bot)],
+            style_fill(fill),
+        ))
+        .map_err(backend_err)?;
+    panel
+        .draw(&Rectangle::new(
+            [(left, box_top), (right, box_bot)],
+            style_stroke(color, 1),
+        ))
+        .map_err(backend_err)?;
+    // Median line.
+    panel
+        .draw(&PathElement::new(
+            vec![
+                (left, (box_top + box_bot) / 2),
+                (right, (box_top + box_bot) / 2),
+            ],
+            style_stroke(color, 2),
+        ))
+        .map_err(backend_err)?;
+    Ok(())
+}
+
+/// Polar rectangle (bar → circle segment, paper §6.2).
+#[allow(clippy::too_many_arguments)]
+fn draw_polar_rect<DB: DrawingBackend>(
+    panel: &DrawingArea<DB, Shift>,
+    md: &MappedData,
+    tf: &PanelTransform,
+    i: usize,
+    pr: &PanelRect,
+    fill: RGBAColor,
+    color: RGBAColor,
+) -> GogResult<()> {
+    let rect = &md.rects[i];
+    let PanelTransform::Polar {
+        theta_is_x,
+        start,
+        direction,
+    } = tf
+    else {
+        return Ok(());
+    };
+    let (t0, t1, r0, r1) = if *theta_is_x {
+        (rect.x0, rect.x1, rect.y0, rect.y1)
+    } else {
+        (rect.y0, rect.y1, rect.x0, rect.x1)
+    };
+    let a0 = *start + *direction * t0 * std::f64::consts::TAU;
+    let a1 = *start + *direction * t1 * std::f64::consts::TAU;
+    let pts = arc_segment(pr, a0, a1, r0, r1);
+    panel
+        .draw(&Polygon::new(pts.clone(), style_fill(fill)))
+        .map_err(backend_err)?;
+    // Polygon always fills its style color (plotters behavior), so
+    // outlines go through a path element instead.
+    let mut outline = pts;
+    outline.push(outline[0]);
+    panel
+        .draw(&PathElement::new(outline, style_stroke(color, 1)))
+        .map_err(backend_err)
+}
+
+/// Polygon points of an arc segment (pie slice with inner radius).
+fn arc_segment(pr: &PanelRect, a0: f64, a1: f64, r0: f64, r1: f64) -> Vec<(i32, i32)> {
+    let cx = pr.x as f64 + pr.w as f64 / 2.0;
+    let cy = pr.y as f64 + pr.h as f64 / 2.0;
+    let r_max = pr.w.min(pr.h) as f64 / 2.0;
+    let steps = 24.max(((a1 - a0).abs() / std::f64::consts::TAU * 128.0) as usize);
+    let rr0 = r0 * r_max;
+    let rr1 = r1 * r_max;
+    let mut pts = Vec::with_capacity(2 * steps + 2);
+    for k in 0..=steps {
+        let a = a0 + (a1 - a0) * k as f64 / steps as f64;
+        pts.push(((cx + rr1 * a.cos()) as i32, (cy - rr1 * a.sin()) as i32));
+    }
+    for k in (0..=steps).rev() {
+        let a = a0 + (a1 - a0) * k as f64 / steps as f64;
+        pts.push(((cx + rr0 * a.cos()) as i32, (cy - rr0 * a.sin()) as i32));
+    }
+    pts
+}
+
+/// Axes: tick marks + labels on the outer edges (shared across panels,
+/// ggplot2 style), axis titles.
+fn draw_axes<DB: DrawingBackend>(
+    root: &DrawingArea<DB, Shift>,
+    built: &BuiltPlot,
+    panels: &[PanelRect],
+) -> GogResult<()> {
+    if panels.is_empty() {
+        return Ok(());
+    }
+    let max_y = panels
+        .iter()
+        .map(|p| p.y + p.h as i32)
+        .fold(i32::MIN, i32::max);
+    let min_y = panels.iter().map(|p| p.y).fold(i32::MAX, i32::min);
+    let max_x = panels
+        .iter()
+        .map(|p| p.x + p.w as i32)
+        .fold(i32::MIN, i32::max);
+    let min_x = panels.iter().map(|p| p.x).fold(i32::MAX, i32::min);
+
+    let (ncols, _) = built.layout;
+    let ncols = ncols.max(1);
+    let pw = panels.first().map(|p| p.w).unwrap_or(0) + PANEL_GAP;
+    let mut columns: Vec<PanelRect> = Vec::new();
+    for c in 0..ncols {
+        let cx = panels.first().map(|p| p.x).unwrap_or(0) + ((pw * c as u32) as i32);
+        if let Some(p) = panels
+            .iter()
+            .find(|p| p.x == cx && p.y + p.h as i32 == max_y)
+        {
+            columns.push(*p);
+        }
+    }
+    if let Some(xscale) = built.scales.get(Aesthetic::X) {
+        for col in &columns {
+            for brk in guide_breaks(xscale) {
+                let x = col.x + (brk.pos * col.w as f64) as i32;
+                let style = ("sans-serif", 11)
+                    .into_text_style(root)
+                    .pos(Pos::new(HPos::Center, VPos::Top));
+                root.draw(&Text::new(brk.label, (x, max_y + 6), style))
+                    .map_err(backend_err)?;
+                root.draw(&Rectangle::new(
+                    [(x, max_y), (x, max_y + 4)],
+                    style_stroke(BLACK.to_rgba(), 2),
+                ))
+                .map_err(backend_err)?;
+            }
+        }
+        if let Some(title) = &built.labels.x {
+            let style = ("sans-serif", 13)
+                .into_text_style(root)
+                .pos(Pos::new(HPos::Center, VPos::Top));
+            root.draw(&Text::new(
+                title.clone(),
+                ((min_x + max_x) / 2, max_y + AXIS_LABEL_H as i32),
+                style,
+            ))
+            .map_err(backend_err)?;
+        }
+    }
+
+    if let Some(yscale) = built.scales.get(Aesthetic::Y) {
+        if let Some(row) = panels.iter().find(|p| p.x == min_x) {
+            for brk in guide_breaks(yscale) {
+                let y = row.y + row.h as i32 - (brk.pos * row.h as f64) as i32;
+                let style = ("sans-serif", 11)
+                    .into_text_style(root)
+                    .pos(Pos::new(HPos::Right, VPos::Center));
+                root.draw(&Text::new(brk.label, (min_x - 6, y), style))
+                    .map_err(backend_err)?;
+            }
+        }
+        if let Some(title) = &built.labels.y {
+            let style = ("sans-serif", 13)
+                .into_text_style(root)
+                .transform(FontTransform::Rotate270)
+                .pos(Pos::new(HPos::Center, VPos::Center));
+            root.draw(&Text::new(
+                title.clone(),
+                (min_x - AXIS_TICK_W as i32 - 10, (min_y + max_y) / 2),
+                style,
+            ))
+            .map_err(backend_err)?;
+        }
+    }
+    Ok(())
+}
+
+/// Legends on the right (paper Fig. 7: keys respond to geoms).
+fn draw_legends<DB: DrawingBackend>(
+    root: &DrawingArea<DB, Shift>,
+    built: &BuiltPlot,
+) -> GogResult<()> {
+    let total_w = root.dim_in_pixel().0 as i32;
+    let x0 = total_w - LEGEND_MIN_W as i32 + 12;
+    let mut y = MARGIN as i32 + TITLE_H as i32;
+    for legend in &built.legends {
+        match legend {
+            Legend::Discrete {
+                title,
+                geom,
+                entries,
+                ..
+            } => {
+                let style = ("sans-serif", 12)
+                    .into_text_style(root)
+                    .pos(Pos::new(HPos::Left, VPos::Top));
+                root.draw(&Text::new(title.clone(), (x0, y), style))
+                    .map_err(backend_err)?;
+                y += 20;
+                for entry in entries {
+                    draw_legend_key(root, *geom, x0 + 10, y + 8, entry)?;
+                    let style = ("sans-serif", 11)
+                        .into_text_style(root)
+                        .pos(Pos::new(HPos::Left, VPos::Center));
+                    root.draw(&Text::new(entry.label.clone(), (x0 + 28, y + 8), style))
+                        .map_err(backend_err)?;
+                    y += 20;
+                }
+                y += 14;
+            }
+            Legend::Continuous {
+                title,
+                low,
+                high,
+                min_label,
+                max_label,
+                ..
+            } => {
+                let style = ("sans-serif", 12)
+                    .into_text_style(root)
+                    .pos(Pos::new(HPos::Left, VPos::Top));
+                root.draw(&Text::new(title.clone(), (x0, y), style))
+                    .map_err(backend_err)?;
+                y += 20;
+                let bar_x = x0 + 10;
+                let bar_w = 18;
+                for k in 0..20 {
+                    let t = k as f64 / 19.0;
+                    let c = lerp_color(*low, *high, t);
+                    root.draw(&Rectangle::new(
+                        [
+                            (bar_x, y + (19 - k) * 2),
+                            (bar_x + bar_w, y + (19 - k) * 2 + 2),
+                        ],
+                        style_fill(rgb(c)),
+                    ))
+                    .map_err(backend_err)?;
+                }
+                let style_max = ("sans-serif", 10)
+                    .into_text_style(&root.dim_in_pixel())
+                    .pos(Pos::new(HPos::Left, VPos::Center));
+                root.draw(&Text::new(
+                    max_label.clone(),
+                    (bar_x + bar_w + 4, y + 2),
+                    style_max,
+                ))
+                .map_err(backend_err)?;
+                let style_min = ("sans-serif", 10)
+                    .into_text_style(&root.dim_in_pixel())
+                    .pos(Pos::new(HPos::Left, VPos::Center));
+                root.draw(&Text::new(
+                    min_label.clone(),
+                    (bar_x + bar_w + 4, y + 40),
+                    style_min,
+                ))
+                .map_err(backend_err)?;
+                y += 52;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn lerp_color(low: Rgba, high: Rgba, t: f64) -> Rgba {
+    [
+        low[0] + (high[0] - low[0]) * t,
+        low[1] + (high[1] - low[1]) * t,
+        low[2] + (high[2] - low[2]) * t,
+        1.0,
+    ]
+}
+
+/// Legend key glyph responding to the geom kind (paper Fig. 7).
+fn draw_legend_key<DB: DrawingBackend>(
+    root: &DrawingArea<DB, Shift>,
+    geom: crate::geom::GeomKind,
+    x: i32,
+    y: i32,
+    entry: &LegendEntry,
+) -> GogResult<()> {
+    let color = rgb(entry.color);
+    let fill = rgb(entry.fill);
+    match geom {
+        crate::geom::GeomKind::Text => {
+            let style = ("sans-serif", 11)
+                .into_text_style(root)
+                .pos(Pos::new(HPos::Center, VPos::Center))
+                .color(&color);
+            root.draw(&Text::new("a".to_string(), (x + 4, y), style))
+                .map_err(backend_err)?;
+        }
+        crate::geom::GeomKind::Path | crate::geom::GeomKind::Line => {
+            root.draw(&PathElement::new(
+                vec![(x - 6, y), (x + 10, y)],
+                style_stroke(color, 2),
+            ))
+            .map_err(backend_err)?;
+        }
+        crate::geom::GeomKind::Bar | crate::geom::GeomKind::Histogram => {
+            root.draw(&Rectangle::new(
+                [(x - 6, y - 6), (x + 10, y + 6)],
+                style_fill(fill),
+            ))
+            .map_err(backend_err)?;
+            root.draw(&Rectangle::new(
+                [(x - 6, y - 6), (x + 10, y + 6)],
+                style_stroke(color, 1),
+            ))
+            .map_err(backend_err)?;
+        }
+        crate::geom::GeomKind::Polygon | crate::geom::GeomKind::Ribbon => {
+            root.draw(&Rectangle::new(
+                [(x - 6, y - 5), (x + 10, y + 5)],
+                style_fill(fill),
+            ))
+            .map_err(backend_err)?;
+        }
+        crate::geom::GeomKind::Errorbar | crate::geom::GeomKind::Boxplot => {
+            root.draw(&PathElement::new(
+                vec![(x + 2, y - 6), (x + 2, y + 6)],
+                style_stroke(color, 1),
+            ))
+            .map_err(backend_err)?;
+        }
+        _ => {
+            // Fixed-size key glyph regardless of mapped size.
+            let idx = SHAPES.iter().position(|s| *s == entry.shape).unwrap_or(0);
+            draw_glyph_named(root, x + 4, y, 5, SHAPES[idx], color, fill)?;
+        }
+    }
+    Ok(())
+}
+
+fn draw_glyph_named<DB: DrawingBackend>(
+    root: &DrawingArea<DB, Shift>,
+    x: i32,
+    y: i32,
+    r: i32,
+    shape: &str,
+    color: RGBAColor,
+    fill: RGBAColor,
+) -> GogResult<()> {
+    let style = style_fill(fill);
+    let outline = style_stroke(color, 1);
+    match shape {
+        "square" => {
+            root.draw(&Rectangle::new([(x - r, y - r), (x + r, y + r)], style))
+                .map_err(backend_err)?;
+            root.draw(&Rectangle::new([(x - r, y - r), (x + r, y + r)], outline))
+                .map_err(backend_err)?;
+        }
+        "triangle" => {
+            let pts = vec![(x, y - 2 * r), (x - r, y + r), (x + r, y + r)];
+            root.draw(&Polygon::new(pts.clone(), style))
+                .map_err(backend_err)?;
+            let mut o = pts;
+            o.push(o[0]);
+            root.draw(&PathElement::new(o, outline))
+                .map_err(backend_err)?;
+        }
+        "diamond" => {
+            let pts = vec![(x, y - 2 * r), (x + r, y), (x, y + 2 * r), (x - r, y)];
+            root.draw(&Polygon::new(pts.clone(), style))
+                .map_err(backend_err)?;
+            let mut o = pts;
+            o.push(o[0]);
+            root.draw(&PathElement::new(o, outline))
+                .map_err(backend_err)?;
+        }
+        "cross" => root
+            .draw(&PathElement::new(
+                vec![
+                    (x - r, y - r),
+                    (x + r, y + r),
+                    (x + r, y - r),
+                    (x - r, y + r),
+                ],
+                style_stroke(color, 2),
+            ))
+            .map_err(backend_err)?,
+        _ => root
+            .draw(&Circle::new((x, y), r, style))
+            .map_err(backend_err)?,
+    }
+    Ok(())
+}
+
+fn backend_err(e: impl std::fmt::Display) -> GogError {
+    GogError::Render(format!("{e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::build::{PlotLabels, PlotSpec, build};
+    use crate::data::{Column, Data};
+    use crate::geom::Geom;
+    use crate::layer::Layer;
+    use crate::mapping::{Aesthetic, Mapping, Value};
+    use std::sync::Arc;
+
+    fn scatter_spec() -> PlotSpec {
+        let data = Data::from_columns(vec![
+            ("x".into(), Column::float(vec![1.0, 2.0, 3.0, 4.0, 5.0])),
+            ("y".into(), Column::float(vec![2.0, 1.5, 3.3, 3.0, 4.8])),
+            (
+                "g".into(),
+                Column::str(vec![
+                    "a".into(),
+                    "a".into(),
+                    "b".into(),
+                    "b".into(),
+                    "a".into(),
+                ]),
+            ),
+        ])
+        .unwrap();
+        let mut mapping = Mapping::new();
+        mapping.set(Aesthetic::X, "x");
+        mapping.set(Aesthetic::Y, "y");
+        PlotSpec {
+            data: Arc::new(data),
+            mapping,
+            layers: vec![Layer::new(Geom::new(crate::geom::GeomKind::Point))],
+            ..PlotSpec::default()
+        }
+    }
+
+    #[test]
+    fn svg_scatter_renders_elements() {
+        let built = build(&scatter_spec()).unwrap();
+        let svg = render_svg(&built).unwrap();
+        assert!(svg.contains("<svg"));
+        assert!(svg.contains("circle"));
+        // Axis tick labels present (1..5 nice breaks).
+        assert!(svg.contains("text"));
+    }
+
+    fn text_content(svg: &str, needle: &str) -> bool {
+        // plotters writes text content on its own line: ">\ng\n</text>".
+        svg.contains(&format!(">\n{needle}\n</text>"))
+    }
+
+    #[test]
+    fn png_scatter_is_valid_png() {
+        let built = build(&scatter_spec()).unwrap();
+        let png = render_png(&built).unwrap();
+        // PNG magic + IHDR.
+        assert_eq!(&png[..8], &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]);
+        assert!(png.len() > 1000);
+    }
+
+    #[test]
+    fn svg_colored_points_and_legend() {
+        let mut spec = scatter_spec();
+        spec.mapping.set(Aesthetic::Color, "g");
+        let built = build(&spec).unwrap();
+        let svg = render_svg(&built).unwrap();
+        assert!(svg.contains("<svg"));
+        // Legend title from the variable name.
+        assert!(text_content(&svg, "g"));
+    }
+
+    #[test]
+    fn svg_bar_identity() {
+        let data = Data::from_columns(vec![
+            ("cat".into(), Column::str(vec!["a".into(), "b".into()])),
+            ("v".into(), Column::float(vec![3.0, 5.0])),
+        ])
+        .unwrap();
+        let mut mapping = Mapping::new();
+        mapping.set(Aesthetic::X, "cat");
+        mapping.set(Aesthetic::Y, "v");
+        let spec = PlotSpec {
+            data: Arc::new(data),
+            mapping,
+            layers: vec![
+                Layer::new(Geom::new(crate::geom::GeomKind::Bar))
+                    .with_stat(crate::stat::StatKind::Identity),
+            ],
+            ..PlotSpec::default()
+        };
+        let built = build(&spec).unwrap();
+        let svg = render_svg(&built).unwrap();
+        assert!(svg.contains("rect"));
+    }
+
+    #[test]
+    fn svg_faceted_two_panels() {
+        let mut spec = scatter_spec();
+        spec.mapping.set(Aesthetic::Color, "g");
+        spec.facet = crate::facet::Facet::Wrap {
+            vars: vec!["g".into()],
+            ncol: Some(2),
+            nrow: None,
+        };
+        let built = build(&spec).unwrap();
+        let svg = render_svg(&built).unwrap();
+        // Strip labels for the two levels.
+        assert!(text_content(&svg, "a"));
+        assert!(text_content(&svg, "b"));
+    }
+
+    #[test]
+    fn svg_polar_pie_shape() {
+        // Stacked pie comes in M4; here verify polar point transform works.
+        let data = Data::from_columns(vec![
+            ("x".into(), Column::float(vec![0.0, 0.25, 0.5])),
+            ("y".into(), Column::float(vec![0.5, 0.8, 1.0])),
+        ])
+        .unwrap();
+        let mut mapping = Mapping::new();
+        mapping.set(Aesthetic::X, "x");
+        mapping.set(Aesthetic::Y, "y");
+        let spec = PlotSpec {
+            data: Arc::new(data),
+            mapping,
+            layers: vec![Layer::new(Geom::new(crate::geom::GeomKind::Point))],
+            coord: crate::coord::Coord::polar_y(),
+            ..PlotSpec::default()
+        };
+        let built = build(&spec).unwrap();
+        let svg = render_svg(&built).unwrap();
+        assert!(svg.contains("circle"));
+        assert!(svg.contains("<svg"));
+    }
+
+    #[test]
+    fn title_and_labels_appear() {
+        let mut spec = scatter_spec();
+        spec.labels = PlotLabels {
+            title: Some("Test Title".into()),
+            x: Some("Custom X".into()),
+            y: Some("Custom Y".into()),
+        };
+        let built = build(&spec).unwrap();
+        let svg = render_svg(&built).unwrap();
+        assert!(text_content(&svg, "Test Title"));
+        assert!(text_content(&svg, "Custom X"));
+        assert!(text_content(&svg, "Custom Y"));
+    }
+
+    #[test]
+    fn text_geom_renders_labels() {
+        let data = Data::from_columns(vec![
+            ("x".into(), Column::float(vec![1.0, 2.0])),
+            ("y".into(), Column::float(vec![2.0, 3.0])),
+        ])
+        .unwrap();
+        let mut mapping = Mapping::new();
+        mapping.set(Aesthetic::X, "x");
+        mapping.set(Aesthetic::Y, "y");
+        mapping.set(Aesthetic::Label, Value::Str("Kowno".into()));
+        let spec = PlotSpec {
+            data: Arc::new(data),
+            mapping,
+            layers: vec![Layer::new(Geom::new(crate::geom::GeomKind::Text))],
+            ..PlotSpec::default()
+        };
+        let built = build(&spec).unwrap();
+        let svg = render_svg(&built).unwrap();
+        assert!(text_content(&svg, "Kowno"));
+    }
+}

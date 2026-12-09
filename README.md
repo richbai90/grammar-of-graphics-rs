@@ -1,0 +1,185 @@
+# gog-rs
+
+A layered grammar of graphics plotting engine (Rust) with Python bindings —
+a direct implementation of Leland Wilkinson's [*The Grammar of
+Graphics*](https://www.springer.com/gp/book/9780387245447), second edition,
+in the spirit of ggplot2's declarative specification language.
+
+The full text of the paper underpinning the design (§2.2 pipeline order, §3
+component algebra, §3.1.2's eleven statistics, §4's hierarchy of defaults,
+§6's after-stat variables and polar coordinates) is kept in
+`resources/A Layered Grammar of Graphics.txt` and is the source of truth
+for the semantics.
+
+## Features
+
+- **Declarative specs**: data + mappings + layers of (geom, stat, position),
+  one scale per aesthetic, a coordinate system, a facet spec — compiled by
+  `build.rs` exactly in the paper's pipeline order: materialize → scale
+  transform → facet split → stat → global scale training → scale mapping →
+  position adjustment → draw-time coord transform.
+- **The paper's stat family** (Table 7): `bin`, `count`, `boxplot`,
+  `contour` (2d KDE + marching squares), `density` (Gaussian KDE,
+  Silverman bandwidth), `identity`, `jitter`, `qq`, `quantile`
+  (quantile regression), `smooth` (lm + se band), `summary`, `unique`.
+- **Scales**: linear/log10/ln/sqrt/reverse transforms, pretty breaks with
+  comma labels, discrete/ordered levels trained across facets and layers,
+  HCL color gradients and hue palettes, manual scales, size/alpha ranges,
+  limits and expansion.
+- **Geoms**: point, text, path, line, polygon, bar, histogram, boxplot,
+  errorbar, ribbon — location-based interval rendering so bars work in
+  Cartesian and polar coordinates alike.
+- **Positions**: identity, stack (incl. stack-aware axis training),
+  dodge, jitter.
+- **Facets**: `facet_wrap` and `facet_grid` (level-count layout, grid
+  strips, global scale training across panels).
+- **Coordinates**: Cartesian, polar (`theta="y"` pies, `theta="x"`
+  bullseyes — expansion is dropped so pies span the full radius), and
+  draw-time log coords that curve straight geoms (§6.3).
+- **Renderers**: SVG (plotters) and PNG (manual pixel fast path for very
+  large scatters), legends whose keys respond to the geoms used (Fig. 7).
+- **Performance gate**: `tests/perf_1m_rows.rs` converts a 1M-row Arrow
+  table and renders it end-to-end in well under a second in release
+  builds (hard budget: 1 s).
+
+## Rust usage
+
+```rust
+use std::sync::Arc;
+use gog_rs::build::{build, PlotSpec};
+use gog_rs::data::{Column, Data};
+use gog_rs::geom::{Geom, GeomKind};
+use gog_rs::layer::Layer;
+use gog_rs::mapping::{Aesthetic, Mapping};
+use gog_rs::render::render_png;
+
+let data = Data::from_columns(vec![
+    ("carat".into(), Column::float(vec![0.2, 0.5, 1.0])),
+    ("price".into(), Column::float(vec![300.0, 900.0, 5000.0])),
+]).unwrap();
+
+let mut mapping = Mapping::new();
+mapping.set(Aesthetic::X, "carat");
+mapping.set(Aesthetic::Y, "price");
+
+let spec = PlotSpec {
+    data: Arc::new(data),
+    mapping,
+    layers: vec![Layer::new(Geom::new(GeomKind::Point))],
+    ..PlotSpec::default()
+};
+let png = render_png(&build(&spec).unwrap()).unwrap();
+```
+
+Run the full gallery (the paper's Fig. 3, 10, 13 and the §5 Minard
+specification):
+
+```sh
+cargo run --release --example gallery gallery/
+```
+
+## Python usage
+
+```sh
+maturin develop            # in a virtualenv; pyproject.toml included
+```
+
+```python
+from gog import ggplot, aes, after_stat
+
+df = {"carat": [...], "price": [...], "clarity": [...]}
+
+(ggplot(df, aes(x="carat", y="price", color="clarity"))
+    .geom_point()
+    .scale_x_log10()
+    .facet_wrap("clarity", ncol=3)
+    .save("plot.png", width=800, height=600))
+
+# Histograms parameterized by bin width (paper §6.1)
+ggplot(df, aes(x="price")).geom_histogram(bin_width=500)
+
+# Stacked bar → pie via polar coordinates (paper §6.2)
+ggplot(df, aes(x="", fill="cut")).geom_bar(width=1.0).coord_polar("y")
+
+# Stat-computed variables via after-stat mappings (paper §6.1)
+ggplot(df, aes(x="price", y=after_stat("density"))).geom_histogram(bin_width=500)
+```
+
+Every chain method returns a new cheap clone, so partial specs stay
+reusable. Data sources: anything exposing `__arrow_c_stream__` (polars,
+pandas ≥ 2.2, pyarrow) or a plain dict of lists. Jupyter renders plots
+automatically via `_repr_png_` / `_repr_svg_`.
+
+Run the Python gallery:
+
+```sh
+python python/gog/gallery.py gallery_py/
+```
+
+## Editor support
+
+The public API (`Plot`, `aes`, `after_stat`, `ggplot`) is plain,
+documented Python wrapping the compiled module — every editor shows the
+docstrings by reading the source, no binary inspection needed. Type
+stubs for the compiled `gog._native` classes live in
+`python/gog/_native.pyi` with a PEP 561 `py.typed` marker.
+
+For import resolution, configure your LSP to the project's
+environment:
+
+- **VS Code / Pylance**: `.vscode/settings.json` in this repo pins the
+  interpreter to `.venv/bin/python` and adds `python/` to the analysis
+  path — nothing to do.
+- **nvim + pyright / basedpyright**: `[tool.pyright]` in
+  `pyproject.toml` points pyright at `.venv` and the `python/` source
+  dir. Pyright does not execute `.pth` files, so the editable install's
+  source path must be declared there — that is what makes hover
+  documentation resolve.
+- **nvim + python-lsp (pylsp/jedi)**: pylsp serves docs from the Python
+  it runs under, which is usually the system python where `gog` is not
+  installed. Point jedi's environment at the project venv in your
+  lspconfig setup:
+
+  ```lua
+  require('lspconfig').pylsp.setup({
+    settings = {
+      pylsp = {
+        plugins = {
+          jedi = { environment = vim.fn.getcwd() .. '/.venv/bin/python' },
+        },
+      },
+    },
+  })
+  ```
+
+- In every case, run `maturin develop` (in the venv) so the compiled
+  `gog._native` module exists for execution.
+
+## Development
+
+```sh
+cargo test                 # unit + integration tests (79+)
+cargo test --release --test perf_1m_rows   # the performance gate
+cargo clippy --all-features && cargo fmt --check
+maturin develop            # build + install the Python module
+python -m unittest tests.test_python_api   # Python API tests
+```
+
+## Layout
+
+- `src/data.rs` — columnar data (Float/Int/Str/Bool/Ordered) with missing
+  masks, Arrow import (incl. dictionary/datetime casting)
+- `src/mapping.rs` — aesthetics, `aes` specs, after-stat references
+- `src/scale.rs` — transform/train/map scales, palettes, breaks, guides
+- `src/stat.rs` — Table 7 statistics
+- `src/geom.rs`, `src/position.rs`, `src/coord.rs`, `src/facet.rs`,
+  `src/layer.rs` — the remaining grammar components
+- `src/build.rs` — the plot compiler (the paper's pipeline)
+- `src/render.rs` — SVG/PNG renderers over plotters
+- `src/python/mod.rs` — PyO3 bindings
+- `examples/gallery.rs`, `python/gog/gallery.py` — the gallery
+
+## Status
+
+Milestones M0–M6 from `.kilo/plans/1796248507732-rust-ggplot-python.md`
+are complete; see `CHANGELOG.md`.

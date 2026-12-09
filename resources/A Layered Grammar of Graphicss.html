@@ -1,0 +1,1033 @@
+<!DOCTYPE html><html>
+<head>
+<title></title>
+<style type="text/css">
+<!--
+.xflip {
+    -moz-transform: scaleX(-1);
+    -webkit-transform: scaleX(-1);
+    -o-transform: scaleX(-1);
+    transform: scaleX(-1);
+    filter: fliph;
+}
+.yflip {
+    -moz-transform: scaleY(-1);
+    -webkit-transform: scaleY(-1);
+    -o-transform: scaleY(-1);
+    transform: scaleY(-1);
+    filter: flipv;
+}
+.xyflip {
+    -moz-transform: scaleX(-1) scaleY(-1);
+    -webkit-transform: scaleX(-1) scaleY(-1);
+    -o-transform: scaleX(-1) scaleY(-1);
+    transform: scaleX(-1) scaleY(-1);
+    filter: fliph + flipv;
+}
+-->
+</style>
+</head>
+<body>
+<a name=1></a><img src="A Layered Grammar of Graphics-1_1.jpg"/><br/>
+<img src="A Layered Grammar of Graphics-1_2.png"/><br/>
+<img src="A Layered Grammar of Graphics-1_3.png"/><br/>
+<img src="A Layered Grammar of Graphics-1_4.png"/><br/>
+<img src="A Layered Grammar of Graphics-1_5.png"/><br/>
+<img src="A Layered Grammar of Graphics-1_6.png"/><br/>
+<img src="A Layered Grammar of Graphics-1_7.png"/><br/>
+<img src="A Layered Grammar of Graphics-1_8.png"/><br/>
+<img src="A Layered Grammar of Graphics-1_9.png"/><br/>
+<img src="A Layered Grammar of Graphics-1_10.png"/><br/>
+<img src="A Layered Grammar of Graphics-1_11.png"/><br/>
+<img src="A Layered Grammar of Graphics-1_12.png"/><br/>
+<b>Journal&#160;of&#160;Computational&#160;and&#160;Graphical&#160;Statistics</b><br/>
+<a href="https://www.tandfonline.com/journals/ucgs20?src=pdf"><b>ISSN: 1061-8600 (Print) 1537-2715 (Online) Journal homepage:&#160;www.tandfonline.com/journals/ucgs20</b></a><br/>
+<b>A&#160;Layered&#160;Grammar&#160;of&#160;Graphics</b><br/>
+<b>Hadley&#160;Wickham</b><br/>
+<b>To&#160;cite&#160;this&#160;article:</b>&#160;Hadley&#160;Wickham&#160;(2010)&#160;A&#160;Layered&#160;Grammar&#160;of&#160;Graphics,&#160;Journal&#160;of<br/>
+Computational&#160;and&#160;Graphical&#160;Statistics,&#160;19:1,&#160;3-28,&#160;DOI:<a href="https://www.tandfonline.com/action/showCitFormats?doi=10.1198/jcgs.2009.07098">&#160;10.1198/jcgs.2009.07098</a><br/>
+<b>To&#160;link&#160;to&#160;this&#160;article:&#160;</b><a href="https://doi.org/10.1198/jcgs.2009.07098">&#160;https://doi.org/10.1198/jcgs.2009.07098</a><br/>
+<a href="https://www.tandfonline.com/doi/suppl/10.1198/jcgs.2009.07098">View&#160;supplementary&#160;material&#160;</a><br/>
+Published online: 01 Jan 2012.<br/>
+<a href="https://www.tandfonline.com/action/authorSubmission?journalCode=ucgs20&show=instructions&src=pdf">Submit your article to this journal&#160;</a><br/>
+Article&#160;views:&#160;6290<br/>
+<a href="https://www.tandfonline.com/doi/mlt/10.1198/jcgs.2009.07098?src=pdf">View&#160;related&#160;articles&#160;</a><br/>
+<a href="https://www.tandfonline.com/doi/citedby/10.1198/jcgs.2009.07098?src=pdf">Citing&#160;articles:&#160;109&#160;View&#160;citing&#160;articles&#160;</a><br/>
+Full&#160;Terms&#160;&amp;&#160;Conditions&#160;of&#160;access&#160;and&#160;use&#160;can&#160;be&#160;found&#160;at<br/>
+<a href="https://www.tandfonline.com/action/journalInformation?journalCode=ucgs20">https://www.tandfonline.com/action/journalInformation?journalCode=ucgs20</a><br/>
+<hr/>
+<a name=2></a>Please&#160;see&#160;the&#160;online&#160;version&#160;of&#160;this&#160;article&#160;for&#160;supplementary&#160;materials.<br/>
+<b>A&#160;Layered&#160;Grammar&#160;of&#160;Graphics</b><br/>
+Hadley&#160;WICKHAM<br/>
+A&#160;grammar&#160;of&#160;graphics&#160;is&#160;a&#160;tool&#160;that&#160;enables&#160;us&#160;to&#160;concisely&#160;describe&#160;the&#160;components<br/>
+of&#160;a&#160;graphic.&#160;Such&#160;a&#160;grammar&#160;allows&#160;us&#160;to&#160;move&#160;beyond&#160;named&#160;graphics&#160;(e.g.,&#160;the&#160;“scat-<br/>terplot”)&#160;and&#160;gain&#160;insight&#160;into&#160;the&#160;deep&#160;structure&#160;that&#160;underlies&#160;statistical&#160;graphics.&#160;This<br/>article&#160;builds&#160;on&#160;Wilkinson,&#160;Anand,&#160;and&#160;Grossman&#160;(2005),&#160;describing&#160;extensions&#160;and<br/>refinements&#160;developed&#160;while&#160;building&#160;an&#160;open&#160;source&#160;implementation&#160;of&#160;the&#160;grammar<br/>of&#160;graphics&#160;for&#160;R,&#160;ggplot2.<br/>
+The&#160;topics&#160;in&#160;this&#160;article&#160;include&#160;an&#160;introduction&#160;to&#160;the&#160;grammar&#160;by&#160;working&#160;through<br/>
+the&#160;process&#160;of&#160;creating&#160;a&#160;plot,&#160;and&#160;discussing&#160;the&#160;components&#160;that&#160;we&#160;need.&#160;The&#160;gram-<br/>mar&#160;is&#160;then&#160;presented&#160;formally&#160;and&#160;compared&#160;to&#160;Wilkinson’s&#160;grammar,&#160;highlighting&#160;the<br/>hierarchy&#160;of&#160;defaults,&#160;and&#160;the&#160;implications&#160;of&#160;embedding&#160;a&#160;graphical&#160;grammar&#160;into&#160;a<br/>programming&#160;language.&#160;The&#160;power&#160;of&#160;the&#160;grammar&#160;is&#160;illustrated&#160;with&#160;a&#160;selection&#160;of<br/>examples&#160;that&#160;explore&#160;different&#160;components&#160;and&#160;their&#160;interactions,&#160;in&#160;more&#160;detail.&#160;The<br/>article&#160;concludes&#160;by&#160;discussing&#160;some&#160;perceptual&#160;issues,&#160;and&#160;thinking&#160;about&#160;how&#160;we&#160;can<br/>build&#160;on&#160;the&#160;grammar&#160;to&#160;learn&#160;how&#160;to&#160;create&#160;graphical&#160;“poems.”<br/>
+Supplemental&#160;materials&#160;are&#160;available&#160;online.<br/>
+<b>Key&#160;Words:&#160;</b>Grammar&#160;of&#160;graphics;&#160;Statistical&#160;graphics.<br/>
+<b>1.&#160;INTRODUCTION</b><br/>
+What&#160;is&#160;a&#160;graphic?&#160;How&#160;can&#160;we&#160;succinctly&#160;describe&#160;a&#160;graphic?&#160;And&#160;how&#160;can&#160;we&#160;create<br/>
+the&#160;graphic&#160;that&#160;we&#160;have&#160;described?&#160;These&#160;are&#160;important&#160;questions&#160;for&#160;the&#160;field&#160;of&#160;statistical<br/>graphics.<br/>
+One&#160;way&#160;to&#160;answer&#160;these&#160;questions&#160;is&#160;to&#160;develop&#160;a&#160;grammar:&#160;“the&#160;fundamental&#160;principles<br/>
+or&#160;rules&#160;of&#160;an&#160;art&#160;or&#160;science”&#160;<a href="A Layered Grammar of Graphicss.html#27">(OED&#160;Online&#160;1989).&#160;</a>A&#160;good&#160;grammar&#160;will&#160;allow&#160;us&#160;to&#160;gain<br/>insight&#160;into&#160;the&#160;composition&#160;of&#160;complicated&#160;graphics,&#160;and&#160;reveal&#160;unexpected&#160;connections<br/>between&#160;seemingly&#160;different&#160;graphics&#160;<a href="A Layered Grammar of Graphicss.html#26">(Cox&#160;1978).&#160;</a>A&#160;grammar&#160;provides&#160;a&#160;strong&#160;foundation<br/>for&#160;understanding&#160;a&#160;diverse&#160;range&#160;of&#160;graphics.&#160;A&#160;grammar&#160;may&#160;also&#160;help&#160;guide&#160;us&#160;on&#160;what<br/>a&#160;well-formed&#160;or&#160;correct&#160;graphic&#160;looks&#160;like,&#160;but&#160;there&#160;will&#160;still&#160;be&#160;many&#160;grammatically<br/>correct&#160;but&#160;nonsensical&#160;graphics.&#160;This&#160;is&#160;easy&#160;to&#160;see&#160;by&#160;analogy&#160;to&#160;the&#160;English&#160;language:<br/>good&#160;grammar&#160;is&#160;just&#160;the&#160;first&#160;step&#160;in&#160;creating&#160;a&#160;good&#160;sentence.<br/>
+Hadley&#160;Wickham&#160;is&#160;Assistant&#160;Professor&#160;of&#160;Statistics,&#160;Rice&#160;University,&#160;Houston,&#160;TX&#160;77030&#160;(E-mail:<br/>
+<a href="mailto:h.wicham@gmail.com"><i>h.wicham@gmail.com</i>).</a><br/>
+<i>©&#160;2010</i><br/>
+<a href="http://www.amstat.org"><i>American&#160;Statistical&#160;Association,&#160;</i></a><a href="http://www.imstat.org"><i>Institute&#160;of&#160;Mathematical&#160;Statistics,<br/></i></a><i>and&#160;<a href="http://www.galaxy.gmu.edu/stats/IFNA.html">Interface&#160;Foundation&#160;of&#160;North&#160;America</a></i><br/>
+<a href="http://www.amstat.org/publications/jcgs"><i>Journal&#160;of&#160;Computational&#160;and&#160;Graphical&#160;Statistics,&#160;</i></a><i>Volume&#160;19,&#160;Number&#160;1,&#160;Pages&#160;3–28<br/>DOI:&#160;<a href="http://dx.doi.org/10.1198/jcgs.2009.07098">10.1198/jcgs.2009.07098</a></i><br/>
+<b>3</b><br/>
+<hr/>
+<a name=3></a><b>4</b><br/>
+H.&#160;WICKHAM<br/>
+The&#160;most&#160;important&#160;modern&#160;work&#160;in&#160;graphical&#160;grammars&#160;is&#160;“The&#160;Grammar&#160;of&#160;Graph-<br/>
+ics”&#160;by&#160;<a href="A Layered Grammar of Graphicss.html#27">Wilkinson,&#160;Anand,&#160;and&#160;Grossman&#160;(2005).&#160;</a>This&#160;work&#160;built&#160;on&#160;earlier&#160;work&#160;by&#160;<a href="A Layered Grammar of Graphicss.html#26">Bertin</a><br/>
+<a href="A Layered Grammar of Graphicss.html#26">(1983)&#160;</a>and&#160;proposed&#160;a&#160;grammar&#160;that&#160;can&#160;be&#160;used&#160;to&#160;describe&#160;and&#160;construct&#160;a&#160;wide&#160;range&#160;of<br/>
+statistical&#160;graphics.&#160;This&#160;article&#160;proposes&#160;an&#160;alternative&#160;parameterization&#160;of&#160;the&#160;grammar,<br/>
+based&#160;around&#160;the&#160;idea&#160;of&#160;building&#160;up&#160;a&#160;graphic&#160;from&#160;multiple&#160;layers&#160;of&#160;data.&#160;The&#160;gram-<br/>
+mar&#160;differs&#160;from&#160;Wilkinson’s&#160;in&#160;its&#160;arrangement&#160;of&#160;the&#160;components,&#160;the&#160;development&#160;of<br/>
+a&#160;hierarchy&#160;of&#160;defaults,&#160;and&#160;in&#160;that&#160;it&#160;is&#160;embedded&#160;inside&#160;another&#160;programming&#160;language.<br/>
+These&#160;three&#160;aspects&#160;form&#160;the&#160;core&#160;of&#160;the&#160;article,&#160;comparing&#160;and&#160;contrasting&#160;the&#160;layered<br/>
+grammar&#160;to&#160;Wilkinson’s&#160;grammar.&#160;These&#160;sections&#160;are&#160;followed&#160;by&#160;a&#160;discussion&#160;of&#160;some&#160;of<br/>
+the&#160;implications&#160;of&#160;the&#160;grammar,&#160;how&#160;we&#160;might&#160;use&#160;it&#160;to&#160;build&#160;higher&#160;level&#160;tools&#160;for&#160;data<br/>
+analysis.<br/>
+The&#160;ideas&#160;presented&#160;in&#160;this&#160;article&#160;have&#160;been&#160;implemented&#160;in&#160;the&#160;open-source&#160;R&#160;package,<br/>
+ggplot2,&#160;available&#160;from&#160;CRAN.&#160;More&#160;details&#160;about&#160;the&#160;grammar&#160;and&#160;implementation,<br/>
+including&#160;a&#160;comprehensive&#160;set&#160;of&#160;examples,&#160;can&#160;be&#160;found&#160;on&#160;the&#160;package&#160;website&#160;<a href="http://had.co.nz/ggplot2"><i>http:</i></a><br/>
+<a href="http://had.co.nz/ggplot2"><i>//&#160;had.co.nz/&#160;ggplot2</i>.&#160;</a>The&#160;code&#160;used&#160;to&#160;produce&#160;the&#160;figures&#160;in&#160;this&#160;article&#160;is&#160;available&#160;online<br/>
+in&#160;the&#160;supplemental&#160;materials.<br/>
+<b>2.&#160;HOW&#160;TO&#160;BUILD&#160;A&#160;PLOT</b><br/>
+When&#160;creating&#160;a&#160;plot&#160;we&#160;start&#160;with&#160;data.&#160;For&#160;this&#160;example,&#160;to&#160;focus&#160;on&#160;the&#160;essence&#160;of<br/>
+drawing&#160;a&#160;graphic,&#160;without&#160;getting&#160;distracted&#160;by&#160;more&#160;complicated&#160;manipulations&#160;of&#160;the<br/>
+data,&#160;we&#160;will&#160;use&#160;the&#160;trivial&#160;dataset&#160;shown&#160;in&#160;Table&#160;<a href="A Layered Grammar of Graphicss.html#3">1.&#160;</a>It&#160;has&#160;four&#160;variables,&#160;<i>A</i>,&#160;<i>B</i>,&#160;<i>C</i>,&#160;and<br/>
+<i>D</i>,&#160;and&#160;four&#160;observations.<br/>
+<b>2.1</b><br/>
+<b>A&#160;BASIC&#160;PLOT</b><br/>
+Let&#160;us&#160;draw&#160;a&#160;scatterplot&#160;of&#160;<i>A&#160;</i>versus&#160;<i>C</i>.&#160;What&#160;exactly&#160;is&#160;a&#160;scatterplot?&#160;One&#160;way&#160;to<br/>
+describe&#160;it&#160;is&#160;that&#160;we&#160;are&#160;going&#160;to&#160;draw&#160;a&#160;point&#160;for&#160;each&#160;observation,&#160;and&#160;we&#160;will&#160;position<br/>
+the&#160;point&#160;horizontally&#160;according&#160;to&#160;the&#160;value&#160;of&#160;<i>A</i>,&#160;and&#160;vertically&#160;according&#160;to&#160;<i>C</i>.&#160;For&#160;this<br/>
+example,&#160;we&#160;will&#160;also&#160;map&#160;categorical&#160;variable&#160;<i>D&#160;</i>to&#160;the&#160;shape&#160;of&#160;the&#160;points.<br/>
+The&#160;first&#160;step&#160;in&#160;making&#160;this&#160;plot&#160;is&#160;to&#160;create&#160;a&#160;new&#160;dataset&#160;that&#160;reflects&#160;the&#160;mapping<br/>
+of&#160;<i>x</i>-position&#160;to&#160;<i>A</i>,&#160;<i>y</i>-position&#160;to&#160;<i>C</i>,&#160;and&#160;shape&#160;to&#160;<i>D</i>.&#160;<i>x</i>-position,&#160;<i>y</i>-position,&#160;and&#160;shape&#160;are<br/>
+examples&#160;of&#160;aesthetics,&#160;things&#160;that&#160;we&#160;can&#160;perceive&#160;on&#160;the&#160;graphic.&#160;We&#160;will&#160;also&#160;remove&#160;all<br/>
+other&#160;variables&#160;that&#160;do&#160;not&#160;appear&#160;in&#160;the&#160;plot.&#160;This&#160;is&#160;shown&#160;in&#160;Table&#160;<a href="A Layered Grammar of Graphicss.html#4">2.</a><br/>
+Table&#160;1.<br/>
+Simple&#160;dataset.<br/>
+<i>A</i><br/>
+<i>B</i><br/>
+<i>C</i><br/>
+<i>D</i><br/>
+2<br/>
+3<br/>
+4<br/>
+a<br/>
+1<br/>
+2<br/>
+1<br/>
+a<br/>
+4<br/>
+5<br/>
+15<br/>
+b<br/>
+9<br/>
+10<br/>
+80<br/>
+b<br/>
+<hr/>
+<a name=4></a>A&#160;LAYERED&#160;GRAMMAR&#160;OF&#160;GRAPHICS<br/>
+<b>5</b><br/>
+Table&#160;2.<br/>
+Simple&#160;dataset&#160;with&#160;variables&#160;named&#160;according&#160;to&#160;the&#160;aesthetic&#160;that&#160;they&#160;use.<br/>
+<i>x</i><br/>
+<i>y</i><br/>
+Shape<br/>
+2<br/>
+4<br/>
+a<br/>
+1<br/>
+1<br/>
+a<br/>
+4<br/>
+15<br/>
+b<br/>
+9<br/>
+80<br/>
+b<br/>
+We&#160;can&#160;create&#160;many&#160;different&#160;types&#160;of&#160;plots&#160;using&#160;this&#160;same&#160;basic&#160;specification.&#160;For<br/>
+example,&#160;if&#160;we&#160;were&#160;to&#160;draw&#160;lines&#160;instead&#160;of&#160;points,&#160;we&#160;would&#160;get&#160;a&#160;line&#160;plot.&#160;If&#160;we&#160;used<br/>bars,&#160;we&#160;would&#160;get&#160;a&#160;bar&#160;plot.&#160;Bars,&#160;lines,&#160;and&#160;points&#160;are&#160;all&#160;examples&#160;of&#160;geometric&#160;objects.<br/>
+The&#160;next&#160;thing&#160;we&#160;need&#160;to&#160;do&#160;is&#160;to&#160;convert&#160;these&#160;numbers&#160;measured&#160;in&#160;data&#160;units&#160;to<br/>
+numbers&#160;measured&#160;in&#160;physical&#160;units,&#160;things&#160;that&#160;the&#160;computer&#160;can&#160;display.&#160;To&#160;do&#160;that&#160;we<br/>need&#160;to&#160;know&#160;that&#160;we&#160;are&#160;going&#160;to&#160;use&#160;linear&#160;scales&#160;and&#160;a&#160;Cartesian&#160;coordinate&#160;system.&#160;We<br/>can&#160;then&#160;convert&#160;the&#160;data&#160;units&#160;to&#160;aesthetic&#160;units,&#160;which&#160;have&#160;meaning&#160;to&#160;the&#160;underlying<br/>drawing&#160;system.&#160;For&#160;example,&#160;to&#160;convert&#160;from&#160;a&#160;continuous&#160;data&#160;value&#160;to&#160;a&#160;horizontal&#160;pixel<br/>coordinate,&#160;we&#160;need&#160;a&#160;function&#160;like&#160;the&#160;following:<br/>
+<br/>
+<br/>
+<i>x&#160;</i>−&#160;min<i>(x)</i><br/>
+floor<br/>
+∗&#160;screen&#160;width&#160;<i>.</i><br/>
+range<i>(x)</i><br/>
+In&#160;this&#160;example,&#160;we&#160;will&#160;scale&#160;the&#160;<i>x</i>-position&#160;to&#160;[0<i>,&#160;</i>200]&#160;and&#160;the&#160;<i>y</i>-position&#160;to&#160;[0<i>,&#160;</i>300].&#160;The<br/>procedure&#160;is&#160;similar&#160;for&#160;other&#160;aesthetics,&#160;such&#160;as&#160;shape:&#160;here&#160;we&#160;map&#160;“a”&#160;to&#160;a&#160;circle,&#160;and<br/>“b”&#160;to&#160;a&#160;square.&#160;The&#160;results&#160;of&#160;these&#160;scalings&#160;are&#160;shown&#160;in&#160;Table&#160;<a href="A Layered Grammar of Graphicss.html#4">3.&#160;</a>These&#160;transformations<br/>are&#160;the&#160;responsibility&#160;of&#160;<i>scales</i>,&#160;described&#160;in&#160;detail&#160;in&#160;Section&#160;<a href="A Layered Grammar of Graphicss.html#11">3.2.</a><br/>
+In&#160;general,&#160;there&#160;is&#160;another&#160;step&#160;that&#160;we&#160;have&#160;skipped&#160;in&#160;this&#160;simple&#160;example:&#160;a&#160;statistical<br/>
+transformation.&#160;Here&#160;we&#160;are&#160;using&#160;the&#160;identity&#160;transformation,&#160;but&#160;there&#160;are&#160;many&#160;others<br/>that&#160;are&#160;useful,&#160;such&#160;as&#160;binning&#160;or&#160;aggregating.&#160;Statistical&#160;transformations,&#160;or&#160;stats,&#160;are<br/>described&#160;in&#160;detail&#160;in&#160;Section&#160;<a href="A Layered Grammar of Graphicss.html#9">3.1.2.</a><br/>
+Finally,&#160;we&#160;need&#160;to&#160;render&#160;these&#160;data&#160;to&#160;create&#160;the&#160;graphical&#160;objects&#160;that&#160;are&#160;displayed<br/>
+on&#160;screen&#160;or&#160;paper.&#160;To&#160;create&#160;a&#160;complete&#160;plot&#160;we&#160;need&#160;to&#160;combine&#160;graphical&#160;objects&#160;from<br/>three&#160;sources:&#160;the&#160;<i>data</i>,&#160;represented&#160;by&#160;the&#160;point&#160;geom;&#160;the&#160;<i>scales&#160;and&#160;coordinate&#160;system</i>,<br/>which&#160;generates&#160;axes&#160;and&#160;legends&#160;so&#160;that&#160;we&#160;can&#160;read&#160;values&#160;from&#160;the&#160;graph;&#160;and&#160;the<br/><i>plot&#160;annotations</i>,&#160;such&#160;as&#160;the&#160;background&#160;and&#160;plot&#160;title.&#160;These&#160;components&#160;are&#160;shown&#160;in<br/>Figure&#160;<a href="A Layered Grammar of Graphicss.html#5">1.&#160;</a>Combining&#160;and&#160;displaying&#160;these&#160;graphical&#160;objects&#160;produces&#160;the&#160;final&#160;plot,&#160;as<br/>in&#160;Figure&#160;<a href="A Layered Grammar of Graphicss.html#5">2.</a><br/>
+Table&#160;3.<br/>
+Simple&#160;dataset&#160;with&#160;variables&#160;mapped&#160;into&#160;aesthetic&#160;space.<br/>
+<i>x</i><br/>
+<i>y</i><br/>
+Shape<br/>
+25<br/>
+11<br/>
+circle<br/>
+0<br/>
+0<br/>
+circle<br/>
+75<br/>
+53<br/>
+square<br/>
+200<br/>
+300<br/>
+square<br/>
+<hr/>
+<a name=5></a><b>6</b><br/>
+H.&#160;WICKHAM<br/>
+Figure&#160;1.<br/>
+Graphics&#160;objects&#160;produced&#160;by&#160;(from&#160;left&#160;to&#160;right):&#160;geometric&#160;objects,&#160;scales&#160;and&#160;coordinate&#160;system,<br/>
+plot&#160;annotations.<br/>
+Figure&#160;2.<br/>
+The&#160;final&#160;graphic,&#160;produced&#160;by&#160;combining&#160;the&#160;pieces&#160;in&#160;Figure&#160;<a href="A Layered Grammar of Graphicss.html#5">1.</a><br/>
+<b>2.2</b><br/>
+<b>A&#160;MORE&#160;COMPLICATED&#160;PLOT</b><br/>
+Now&#160;that&#160;you&#160;are&#160;acquainted&#160;with&#160;drawing&#160;a&#160;simple&#160;plot,&#160;we&#160;will&#160;create&#160;a&#160;more&#160;com-<br/>
+plicated&#160;plot&#160;that&#160;uses&#160;faceting.&#160;Faceting&#160;is&#160;a&#160;more&#160;general&#160;case&#160;of&#160;the&#160;techniques&#160;known<br/>as&#160;conditioning,&#160;trellising,&#160;and&#160;latticing,&#160;and&#160;produces&#160;small&#160;multiples&#160;showing&#160;different<br/>subsets&#160;of&#160;the&#160;data.&#160;If&#160;we&#160;facet&#160;the&#160;previous&#160;plot&#160;by&#160;<i>D&#160;</i>we&#160;will&#160;get&#160;a&#160;plot&#160;that&#160;looks&#160;like<br/>Figure&#160;<a href="A Layered Grammar of Graphicss.html#6">3,&#160;</a>where&#160;each&#160;value&#160;of&#160;<i>D&#160;</i>is&#160;displayed&#160;in&#160;a&#160;different&#160;panel.<br/>
+Faceting&#160;splits&#160;the&#160;original&#160;dataset&#160;into&#160;a&#160;dataset&#160;for&#160;each&#160;subset,&#160;so&#160;the&#160;data&#160;that&#160;underlie<br/>
+Figure&#160;<a href="A Layered Grammar of Graphicss.html#6">3&#160;</a>look&#160;like&#160;Table&#160;<a href="A Layered Grammar of Graphicss.html#6">4.</a><br/>
+The&#160;first&#160;steps&#160;of&#160;plot&#160;creation&#160;proceed&#160;as&#160;before,&#160;but&#160;new&#160;steps&#160;are&#160;necessary&#160;when<br/>
+we&#160;get&#160;to&#160;the&#160;scales.&#160;Scaling&#160;actually&#160;occurs&#160;in&#160;three&#160;parts:&#160;transforming,&#160;training,&#160;and<br/>mapping.<br/>
+•&#160;Scale&#160;transformation&#160;occurs&#160;before&#160;statistical&#160;transformation&#160;so&#160;that&#160;statistics&#160;are<br/>
+computed&#160;on&#160;the&#160;scale-transformed&#160;data.&#160;This&#160;ensures&#160;that&#160;a&#160;plot&#160;of&#160;log<i>(x)&#160;</i>versus<br/>log<i>(y)&#160;</i>on&#160;linear&#160;scales&#160;looks&#160;the&#160;same&#160;as&#160;<i>x&#160;</i>versus&#160;<i>y&#160;</i>on&#160;log&#160;scales.&#160;See&#160;Section&#160;<a href="A Layered Grammar of Graphicss.html#22">6.3<br/></a>for&#160;more&#160;details.&#160;Transformation&#160;is&#160;only&#160;necessary&#160;for&#160;nonlinear&#160;scales,&#160;because&#160;all<br/>statistics&#160;are&#160;location-scale&#160;invariant.<br/>
+<hr/>
+<a name=6></a>A&#160;LAYERED&#160;GRAMMAR&#160;OF&#160;GRAPHICS<br/>
+<b>7</b><br/>
+Figure&#160;3.<br/>
+A&#160;more&#160;complicated&#160;plot,&#160;faceted&#160;by&#160;variable&#160;<i>D</i>.&#160;Here&#160;the&#160;faceting&#160;uses&#160;the&#160;same&#160;variable&#160;that&#160;is<br/>
+mapped&#160;to&#160;shape&#160;so&#160;that&#160;there&#160;is&#160;some&#160;redundancy&#160;in&#160;our&#160;visual&#160;representation.&#160;This&#160;allows&#160;us&#160;to&#160;easily&#160;see&#160;how<br/>the&#160;data&#160;have&#160;been&#160;broken&#160;into&#160;panels.<br/>
+Table&#160;4.<br/>
+Simple&#160;dataset&#160;faceted&#160;into&#160;subsets.<br/>
+<i>x</i><br/>
+<i>y</i><br/>
+Shape<br/>
+a<br/>
+2<br/>
+4<br/>
+circle<br/>
+a<br/>
+1<br/>
+1<br/>
+circle<br/>
+b<br/>
+4<br/>
+15<br/>
+square<br/>
+b<br/>
+9<br/>
+80<br/>
+square<br/>
+•&#160;After&#160;the&#160;statistics&#160;are&#160;computed,&#160;each&#160;scale&#160;is&#160;trained&#160;on&#160;every&#160;faceted&#160;dataset&#160;(a&#160;plot<br/>
+can&#160;contain&#160;multiple&#160;datasets,&#160;e.g.,&#160;raw&#160;data&#160;and&#160;predictions&#160;from&#160;a&#160;model).&#160;The&#160;train-<br/>ing&#160;operation&#160;combines&#160;the&#160;ranges&#160;of&#160;the&#160;individual&#160;datasets&#160;to&#160;get&#160;the&#160;range&#160;of&#160;the<br/>complete&#160;data.&#160;If&#160;scales&#160;were&#160;applied&#160;locally,&#160;comparisons&#160;would&#160;only&#160;be&#160;meaningful<br/>within&#160;a&#160;facet.&#160;This&#160;is&#160;shown&#160;in&#160;Table&#160;<a href="A Layered Grammar of Graphicss.html#6">5.</a><br/>
+•&#160;Finally&#160;the&#160;scales&#160;map&#160;the&#160;data&#160;values&#160;into&#160;aesthetic&#160;values.&#160;This&#160;gives&#160;Table&#160;<a href="A Layered Grammar of Graphicss.html#7">6,&#160;</a>which<br/>
+is&#160;essentially&#160;identical&#160;to&#160;Table&#160;<a href="A Layered Grammar of Graphicss.html#4">2&#160;</a>apart&#160;from&#160;the&#160;structure&#160;of&#160;the&#160;datasets.&#160;Given&#160;that<br/>we&#160;end&#160;up&#160;with&#160;an&#160;essentially&#160;identical&#160;structure,&#160;you&#160;might&#160;wonder&#160;why&#160;we&#160;do&#160;not<br/>simply&#160;split&#160;up&#160;the&#160;final&#160;result.&#160;There&#160;are&#160;several&#160;reasons&#160;for&#160;this.&#160;It&#160;makes&#160;writing<br/>
+Table&#160;5.<br/>
+Local&#160;scaling,&#160;where&#160;data&#160;are&#160;scaled&#160;independently&#160;within&#160;each&#160;facet.&#160;Note&#160;that&#160;each&#160;facet&#160;occupies<br/>
+the&#160;full&#160;range&#160;of&#160;positions,&#160;and&#160;only&#160;uses&#160;one&#160;shape.&#160;Comparisons&#160;across&#160;facets&#160;are&#160;not&#160;necessarily<br/>meaningful.<br/>
+<i>x</i><br/>
+<i>y</i><br/>
+Shape<br/>
+a<br/>
+200<br/>
+300<br/>
+circle<br/>
+a<br/>
+0<br/>
+0<br/>
+circle<br/>
+b<br/>
+0<br/>
+0<br/>
+circle<br/>
+b<br/>
+200<br/>
+300<br/>
+circle<br/>
+<hr/>
+<a name=7></a><b>8</b><br/>
+H.&#160;WICKHAM<br/>
+Table&#160;6.<br/>
+Faceted&#160;data&#160;correctly&#160;mapped&#160;to&#160;aesthetics.&#160;Note&#160;the&#160;similarity&#160;to&#160;Table&#160;<a href="A Layered Grammar of Graphicss.html#4">3.</a><br/>
+<i>x</i><br/>
+<i>y</i><br/>
+Shape<br/>
+a<br/>
+25<br/>
+11<br/>
+circle<br/>
+a<br/>
+0<br/>
+0<br/>
+circle<br/>
+b<br/>
+75<br/>
+53<br/>
+square<br/>
+b<br/>
+200<br/>
+300<br/>
+square<br/>
+statistical&#160;transformation&#160;functions&#160;easier,&#160;as&#160;they&#160;only&#160;need&#160;to&#160;operate&#160;on&#160;a&#160;single<br/>facet&#160;of&#160;data,&#160;and&#160;some&#160;need&#160;to&#160;operate&#160;on&#160;a&#160;single&#160;subset,&#160;for&#160;example,&#160;calculating<br/>a&#160;percentage.&#160;Also,&#160;in&#160;practice&#160;we&#160;may&#160;have&#160;a&#160;more&#160;complicated&#160;training&#160;scheme&#160;for<br/>the&#160;position&#160;scales&#160;so&#160;that&#160;different&#160;columns&#160;or&#160;rows&#160;can&#160;have&#160;different&#160;<i>x&#160;</i>and&#160;<i>y&#160;</i>scales.<br/>
+<b>3.&#160;COMPONENTS&#160;OF&#160;THE&#160;LAYERED&#160;GRAMMAR</b><br/>
+In&#160;the&#160;examples&#160;above,&#160;we&#160;have&#160;seen&#160;some&#160;of&#160;the&#160;components&#160;that&#160;make&#160;up&#160;a&#160;plot:<br/>
+•&#160;data&#160;and&#160;aesthetic&#160;mappings,<br/>
+•&#160;geometric&#160;objects,<br/>
+•&#160;scales,&#160;and<br/>
+•&#160;facet&#160;specification.<br/>
+We&#160;have&#160;also&#160;touched&#160;on&#160;two&#160;other&#160;components:<br/>
+•&#160;statistical&#160;transformations,&#160;and<br/>
+•&#160;the&#160;coordinate&#160;system.<br/>
+Together,&#160;the&#160;data,&#160;mappings,&#160;statistical&#160;transformation,&#160;and&#160;geometric&#160;object&#160;form&#160;a&#160;layer.<br/>A&#160;plot&#160;may&#160;have&#160;multiple&#160;layers,&#160;for&#160;example,&#160;when&#160;we&#160;overlay&#160;a&#160;scatterplot&#160;with&#160;a<br/>smoothed&#160;line.<br/>
+To&#160;be&#160;precise,&#160;the&#160;layered&#160;grammar&#160;defines&#160;the&#160;components&#160;of&#160;a&#160;plot&#160;as:<br/>
+•&#160;a&#160;default&#160;dataset&#160;and&#160;set&#160;of&#160;mappings&#160;from&#160;variables&#160;to&#160;aesthetics,<br/>
+•&#160;one&#160;or&#160;more&#160;layers,&#160;with&#160;each&#160;layer&#160;having&#160;one&#160;geometric&#160;object,&#160;one&#160;statistical&#160;trans-<br/>
+formation,&#160;one&#160;position&#160;adjustment,&#160;and&#160;optionally,&#160;one&#160;dataset&#160;and&#160;set&#160;of&#160;aesthetic<br/>mappings,<br/>
+•&#160;one&#160;scale&#160;for&#160;each&#160;aesthetic&#160;mapping&#160;used,<br/>
+•&#160;a&#160;coordinate&#160;system,<br/>
+•&#160;the&#160;facet&#160;specification.<br/>
+These&#160;high-level&#160;components&#160;are&#160;quite&#160;similar&#160;to&#160;those&#160;of&#160;Wilkinson’s&#160;grammar,&#160;as<br/>
+shown&#160;in&#160;Figure&#160;<a href="A Layered Grammar of Graphicss.html#8">4.&#160;</a>In&#160;both&#160;grammars,&#160;the&#160;components&#160;are&#160;independent,&#160;meaning&#160;that&#160;we<br/>
+<hr/>
+<a name=8></a>A&#160;LAYERED&#160;GRAMMAR&#160;OF&#160;GRAPHICS<br/>
+<b>9</b><br/>
+Figure&#160;4.<br/>
+Mapping&#160;between&#160;components&#160;of&#160;Wilkinson’s&#160;grammar&#160;(left)&#160;and&#160;the&#160;layered&#160;grammar&#160;(right).&#160;TRANS<br/>
+has&#160;no&#160;correspondence&#160;in&#160;ggplot2:&#160;its&#160;role&#160;is&#160;played&#160;by&#160;built-in&#160;R&#160;features.<br/>
+can&#160;generally&#160;change&#160;a&#160;single&#160;component&#160;in&#160;isolation.&#160;There&#160;are&#160;more&#160;differences&#160;within<br/>
+the&#160;individual&#160;components,&#160;which&#160;are&#160;described&#160;in&#160;the&#160;details&#160;that&#160;follow.<br/>
+The&#160;layer&#160;component&#160;is&#160;particularly&#160;important&#160;as&#160;it&#160;determines&#160;the&#160;physical&#160;represen-<br/>
+tation&#160;of&#160;the&#160;data,&#160;with&#160;the&#160;combination&#160;of&#160;stat&#160;and&#160;geom&#160;defining&#160;many&#160;familiar&#160;named<br/>
+graphics:&#160;the&#160;scatterplot,&#160;histogram,&#160;contourplot,&#160;and&#160;so&#160;on.&#160;In&#160;practice,&#160;many&#160;plots&#160;have<br/>
+(at&#160;least)&#160;three&#160;layers:&#160;the&#160;data,&#160;context&#160;for&#160;the&#160;data,&#160;and&#160;a&#160;statistical&#160;summary&#160;of&#160;the&#160;data.<br/>
+For&#160;example,&#160;to&#160;visualize&#160;a&#160;spatial&#160;point&#160;process,&#160;we&#160;might&#160;display&#160;the&#160;points&#160;themselves,&#160;a<br/>
+map&#160;giving&#160;some&#160;spatial&#160;context,&#160;and&#160;the&#160;contours&#160;of&#160;a&#160;two-dimensional&#160;density&#160;estimate.<br/>
+This&#160;grammar&#160;is&#160;useful&#160;for&#160;both&#160;the&#160;user&#160;and&#160;the&#160;developer&#160;of&#160;statistical&#160;graphics.&#160;For<br/>
+the&#160;user,&#160;it&#160;makes&#160;it&#160;easier&#160;to&#160;iteratively&#160;update&#160;a&#160;plot,&#160;changing&#160;a&#160;single&#160;feature&#160;at&#160;a&#160;time.<br/>
+The&#160;grammar&#160;is&#160;also&#160;useful&#160;because&#160;it&#160;suggests&#160;the&#160;high-level&#160;aspects&#160;of&#160;a&#160;plot&#160;that&#160;<i>can&#160;</i>be<br/>
+changed,&#160;giving&#160;us&#160;a&#160;framework&#160;to&#160;think&#160;about&#160;graphics,&#160;and&#160;hopefully&#160;shortening&#160;the&#160;dis-<br/>
+tance&#160;from&#160;mind&#160;to&#160;paper.&#160;It&#160;also&#160;encourages&#160;the&#160;use&#160;of&#160;graphics&#160;customized&#160;to&#160;a&#160;particular<br/>
+problem&#160;rather&#160;than&#160;relying&#160;on&#160;generic&#160;named&#160;graphics.<br/>
+For&#160;the&#160;developer,&#160;it&#160;makes&#160;it&#160;much&#160;easier&#160;to&#160;create&#160;new&#160;capabilities.&#160;You&#160;only&#160;need&#160;to<br/>
+add&#160;the&#160;one&#160;component&#160;that&#160;you&#160;need,&#160;and&#160;you&#160;can&#160;continue&#160;to&#160;use&#160;all&#160;the&#160;other&#160;existing<br/>
+components.&#160;For&#160;example,&#160;you&#160;can&#160;add&#160;a&#160;new&#160;statistical&#160;transformation,&#160;and&#160;continue&#160;to<br/>
+use&#160;the&#160;existing&#160;scales&#160;and&#160;geoms.&#160;It&#160;is&#160;also&#160;useful&#160;for&#160;discovering&#160;new&#160;types&#160;of&#160;graphics,<br/>
+as&#160;the&#160;grammar&#160;defines&#160;the&#160;parameter&#160;space&#160;of&#160;statistical&#160;graphics.<br/>
+<b>3.1</b><br/>
+<b>LAYERS</b><br/>
+Layers&#160;are&#160;responsible&#160;for&#160;creating&#160;the&#160;objects&#160;that&#160;we&#160;perceive&#160;on&#160;the&#160;plot.&#160;A&#160;layer&#160;is<br/>
+composed&#160;of&#160;four&#160;parts:<br/>
+•&#160;data&#160;and&#160;aesthetic&#160;mapping,<br/>
+<hr/>
+<a name=9></a><b>10</b><br/>
+H.&#160;WICKHAM<br/>
+line(position(smooth.linear(x&#160;*&#160;y)),&#160;color(z))<br/>
+layer(aes(x&#160;=&#160;x,&#160;y&#160;=&#160;y,&#160;color&#160;=&#160;z),&#160;geom=&#34;line&#34;,<br/>
+stat=&#34;smooth&#34;)<br/>
+Figure&#160;5.<br/>
+Difference&#160;between&#160;GPL&#160;(top)&#160;and&#160;ggplot2&#160;(bottom)&#160;parameterizations.<br/>
+•&#160;a&#160;statistical&#160;transformation&#160;(stat),<br/>
+•&#160;a&#160;geometric&#160;object&#160;(geom),&#160;and<br/>
+•&#160;a&#160;position&#160;adjustment.<br/>
+These&#160;parts&#160;are&#160;described&#160;in&#160;detail&#160;below.<br/>
+Usually&#160;all&#160;the&#160;layers&#160;on&#160;a&#160;plot&#160;have&#160;something&#160;in&#160;common,&#160;typically&#160;that&#160;they&#160;are<br/>
+different&#160;views&#160;of&#160;the&#160;same&#160;data,&#160;for&#160;example,&#160;a&#160;scatterplot&#160;with&#160;overlaid&#160;smoother.<br/>
+A&#160;layer&#160;is&#160;the&#160;equivalent&#160;of&#160;Wilkinson’s&#160;ELEMENT,&#160;although&#160;the&#160;parameterization&#160;is<br/>
+rather&#160;different.&#160;In&#160;Wilkinson’s&#160;grammar,&#160;all&#160;the&#160;parts&#160;of&#160;an&#160;element&#160;are&#160;intertwined,<br/>whereas&#160;in&#160;the&#160;layered&#160;grammar&#160;they&#160;are&#160;separate,&#160;as&#160;illustrated&#160;by&#160;Figure&#160;<a href="A Layered Grammar of Graphicss.html#9">5.&#160;</a>This&#160;makes<br/>it&#160;possible&#160;to&#160;omit&#160;parts&#160;from&#160;the&#160;specification&#160;and&#160;rely&#160;on&#160;defaults:&#160;if&#160;the&#160;stat&#160;is&#160;omitted,<br/>the&#160;geom&#160;will&#160;supply&#160;a&#160;default;&#160;if&#160;the&#160;geom&#160;is&#160;omitted,&#160;the&#160;stat&#160;will&#160;supply&#160;a&#160;default;&#160;if&#160;the<br/>mapping&#160;is&#160;omitted,&#160;the&#160;plot&#160;default&#160;will&#160;be&#160;used.&#160;These&#160;defaults&#160;are&#160;discussed&#160;further&#160;in<br/>Section&#160;<a href="A Layered Grammar of Graphicss.html#13">4.&#160;</a>In&#160;Wilkinson’s&#160;grammar,&#160;the&#160;dataset&#160;is&#160;implied&#160;by&#160;the&#160;variable&#160;names,&#160;whereas<br/>in&#160;the&#160;layered&#160;grammar&#160;it&#160;can&#160;be&#160;specified&#160;separately.<br/>
+<b>3.1.1</b><br/>
+<b>Data&#160;and&#160;Mapping</b><br/>
+Data&#160;are&#160;obviously&#160;a&#160;critical&#160;part&#160;of&#160;the&#160;plot,&#160;but&#160;it&#160;is&#160;important&#160;to&#160;remember&#160;that&#160;they<br/>
+are&#160;independent&#160;from&#160;the&#160;other&#160;components:&#160;we&#160;can&#160;construct&#160;a&#160;graphic&#160;that&#160;can&#160;be&#160;applied<br/>to&#160;multiple&#160;datasets.&#160;Data&#160;are&#160;what&#160;turns&#160;an&#160;abstract&#160;graphic&#160;into&#160;a&#160;concrete&#160;graphic.<br/>
+Along&#160;with&#160;the&#160;data,&#160;we&#160;need&#160;a&#160;specification&#160;of&#160;which&#160;variables&#160;are&#160;mapped&#160;to&#160;which<br/>
+aesthetics.&#160;For&#160;example,&#160;we&#160;might&#160;map&#160;weight&#160;to&#160;<i>x&#160;</i>position,&#160;height&#160;to&#160;<i>y&#160;</i>position,&#160;and&#160;age<br/>to&#160;size.&#160;The&#160;details&#160;of&#160;the&#160;mapping&#160;are&#160;described&#160;by&#160;the&#160;scales;&#160;see&#160;Section&#160;<a href="A Layered Grammar of Graphicss.html#11">3.2.&#160;</a>Choosing<br/>a&#160;good&#160;mapping&#160;is&#160;crucial&#160;for&#160;generating&#160;a&#160;useful&#160;graphic,&#160;as&#160;described&#160;in&#160;Section&#160;<a href="A Layered Grammar of Graphicss.html#23">7.</a><br/>
+<b>3.1.2</b><br/>
+<b>Statistical&#160;Transformation</b><br/>
+A&#160;statistical&#160;transformation,&#160;or&#160;<b>stat</b>,&#160;transforms&#160;the&#160;data,&#160;typically&#160;by&#160;summarizing&#160;them<br/>
+in&#160;some&#160;manner.&#160;For&#160;example,&#160;a&#160;useful&#160;stat&#160;is&#160;the&#160;smoother,&#160;which&#160;calculates&#160;the&#160;mean&#160;of<br/><i>y</i>,&#160;conditional&#160;on&#160;<i>x</i>,&#160;subject&#160;to&#160;some&#160;restriction&#160;that&#160;ensures&#160;smoothness.&#160;Table&#160;<a href="A Layered Grammar of Graphicss.html#10">7&#160;</a>lists&#160;some<br/>of&#160;the&#160;stats&#160;available&#160;in&#160;ggplot2.&#160;To&#160;make&#160;sense&#160;in&#160;a&#160;graphical&#160;context&#160;a&#160;stat&#160;must&#160;be<br/>location-scale&#160;invariant:&#160;<i>f&#160;(x&#160;</i>+&#160;<i>a)&#160;</i>=&#160;<i>f&#160;(x)&#160;</i>+&#160;<i>a&#160;</i>and&#160;<i>f&#160;(b&#160;</i>·&#160;<i>x)&#160;</i>=&#160;<i>b&#160;</i>·&#160;<i>f&#160;(x)</i>.&#160;This&#160;ensures&#160;that&#160;the<br/>transformation&#160;is&#160;invariant&#160;under&#160;translation&#160;and&#160;scaling,&#160;common&#160;operations&#160;on&#160;a&#160;graphic.<br/>
+A&#160;stat&#160;takes&#160;a&#160;dataset&#160;as&#160;input&#160;and&#160;returns&#160;a&#160;dataset&#160;as&#160;output,&#160;and&#160;so&#160;a&#160;stat&#160;can&#160;add&#160;new<br/>
+variables&#160;to&#160;the&#160;original&#160;dataset.&#160;It&#160;is&#160;possible&#160;to&#160;map&#160;aesthetics&#160;to&#160;these&#160;new&#160;variables.&#160;For<br/>
+<hr/>
+<a name=10></a>A&#160;LAYERED&#160;GRAMMAR&#160;OF&#160;GRAPHICS<br/>
+<b>11</b><br/>
+Table&#160;7.<br/>
+Some&#160;statistical&#160;transformations&#160;provided&#160;by&#160;ggplot2.&#160;The&#160;user&#160;is&#160;able&#160;to&#160;supplement&#160;this&#160;list&#160;in&#160;a<br/>
+straightforward&#160;manner.<br/>
+Name<br/>
+Description<br/>
+bin<br/>
+Divide&#160;continuous&#160;range&#160;into&#160;bins,&#160;and&#160;count&#160;number&#160;of&#160;points&#160;in&#160;each<br/>
+boxplot<br/>
+Compute&#160;statistics&#160;necessary&#160;for&#160;boxplot<br/>
+contour<br/>
+Calculate&#160;contour&#160;lines<br/>
+density<br/>
+Compute&#160;1d&#160;density&#160;estimate<br/>
+identity<br/>
+Identity&#160;transformation,&#160;<i>f&#160;(x)&#160;</i>=&#160;<i>x</i><br/>
+jitter<br/>
+Jitter&#160;values&#160;by&#160;adding&#160;small&#160;random&#160;value<br/>
+qq<br/>
+Calculate&#160;values&#160;for&#160;quantile-quantile&#160;plot<br/>
+quantile<br/>
+Quantile&#160;regression<br/>
+smooth<br/>
+Smoothed&#160;conditional&#160;mean&#160;of&#160;<i>y&#160;</i>given&#160;<i>x</i><br/>
+summary<br/>
+Aggregate&#160;values&#160;of&#160;<i>y&#160;</i>for&#160;given&#160;<i>x</i><br/>
+unique<br/>
+Remove&#160;duplicated&#160;observations<br/>
+example,&#160;one&#160;way&#160;to&#160;describe&#160;a&#160;histogram&#160;is&#160;as&#160;a&#160;binning&#160;of&#160;a&#160;continuous&#160;variable,&#160;plotted<br/>
+with&#160;bars&#160;whose&#160;height&#160;is&#160;proportional&#160;to&#160;the&#160;number&#160;of&#160;points&#160;in&#160;each&#160;bin,&#160;as&#160;described&#160;in<br/>
+Section&#160;<a href="A Layered Grammar of Graphicss.html#19">6.1.&#160;</a>Another&#160;useful&#160;example&#160;is&#160;mapping&#160;the&#160;size&#160;(or&#160;color,&#160;or&#160;texture)&#160;of&#160;the&#160;lines<br/>
+in&#160;a&#160;contour&#160;plot&#160;to&#160;the&#160;height&#160;of&#160;the&#160;contour.<br/>
+The&#160;statistical&#160;method&#160;used&#160;by&#160;a&#160;stat&#160;should&#160;be&#160;conditional&#160;on&#160;the&#160;coordinate&#160;system.<br/>
+For&#160;example,&#160;a&#160;smoother&#160;in&#160;polar&#160;coordinates&#160;should&#160;use&#160;circular&#160;regression,&#160;and&#160;in&#160;three<br/>
+dimensions&#160;should&#160;return&#160;a&#160;two-dimensional&#160;surface&#160;rather&#160;than&#160;a&#160;one-dimensional&#160;curve.<br/>
+However,&#160;many&#160;statistical&#160;operations&#160;have&#160;not&#160;been&#160;derived&#160;for&#160;non-Cartesian&#160;coordinates<br/>
+and&#160;so&#160;we&#160;use&#160;Cartesian&#160;coordinates&#160;for&#160;calculation,&#160;which,&#160;while&#160;not&#160;strictly&#160;correct,&#160;will<br/>
+normally&#160;be&#160;a&#160;fairly&#160;close&#160;approximation.&#160;This&#160;issue&#160;is&#160;not&#160;discussed&#160;in&#160;Wilkinson’s&#160;gram-<br/>
+mar.<br/>
+<b>3.1.3</b><br/>
+<b>Geometric&#160;Object</b><br/>
+Geometric&#160;objects,&#160;or&#160;<b>geom</b>s&#160;for&#160;short,&#160;control&#160;the&#160;type&#160;of&#160;plot&#160;that&#160;you&#160;create.&#160;For<br/>
+example,&#160;using&#160;a&#160;point&#160;geom&#160;will&#160;create&#160;a&#160;scatterplot,&#160;whereas&#160;using&#160;a&#160;line&#160;geom&#160;will<br/>
+create&#160;a&#160;line&#160;plot.&#160;We&#160;can&#160;classify&#160;geoms&#160;by&#160;their&#160;dimensionality:<br/>
+•&#160;0d:&#160;point,&#160;text,<br/>
+•&#160;1d:&#160;path,&#160;line&#160;(ordered&#160;path),<br/>
+•&#160;2d:&#160;polygon,&#160;interval.<br/>
+Geometric&#160;objects&#160;are&#160;an&#160;abstract&#160;component&#160;and&#160;can&#160;be&#160;rendered&#160;in&#160;different&#160;ways.<br/>
+Figure&#160;<a href="A Layered Grammar of Graphicss.html#11">6&#160;</a>illustrates&#160;four&#160;possible&#160;renderings&#160;of&#160;the&#160;interval&#160;geom.<br/>
+Geoms&#160;are&#160;mostly&#160;general&#160;purpose,&#160;but&#160;do&#160;require&#160;certain&#160;outputs&#160;from&#160;a&#160;statistic.&#160;For<br/>
+example,&#160;the&#160;boxplot&#160;geom&#160;requires&#160;the&#160;position&#160;of&#160;the&#160;upper&#160;and&#160;lower&#160;fences,&#160;upper&#160;and<br/>
+lower&#160;hinges,&#160;the&#160;middle&#160;bar,&#160;and&#160;the&#160;outliers.&#160;Any&#160;statistic&#160;used&#160;with&#160;the&#160;boxplot&#160;needs&#160;to<br/>
+provide&#160;these&#160;values.<br/>
+<hr/>
+<a name=11></a><img src="A Layered Grammar of Graphics-11_1.png"/><br/>
+<b>12</b><br/>
+H.&#160;WICKHAM<br/>
+Figure&#160;6.<br/>
+Four&#160;representations&#160;of&#160;an&#160;interval&#160;geom.&#160;From&#160;left&#160;to&#160;right:&#160;as&#160;a&#160;bar,&#160;as&#160;a&#160;line,&#160;as&#160;an&#160;error&#160;bar,&#160;and&#160;(for<br/>
+continuous&#160;<i>x</i>)&#160;as&#160;a&#160;ribbon.<br/>
+Every&#160;geom&#160;has&#160;a&#160;default&#160;statistic,&#160;and&#160;every&#160;statistic&#160;a&#160;default&#160;geom.&#160;For&#160;example,<br/>
+the&#160;bin&#160;statistic&#160;defaults&#160;to&#160;using&#160;the&#160;bar&#160;geom&#160;to&#160;produce&#160;a&#160;histogram.&#160;Overriding&#160;these<br/>defaults&#160;will&#160;still&#160;produce&#160;a&#160;valid&#160;plot,&#160;but&#160;it&#160;may&#160;violate&#160;graphical&#160;conventions.<br/>
+Each&#160;geom&#160;can&#160;only&#160;display&#160;certain&#160;aesthetics.&#160;For&#160;example,&#160;a&#160;point&#160;geom&#160;has&#160;position,<br/>
+color,&#160;shape,&#160;and&#160;size&#160;aesthetics.&#160;A&#160;bar&#160;geom&#160;has&#160;position,&#160;height,&#160;width,&#160;and&#160;fill&#160;color.&#160;Dif-<br/>ferent&#160;parameterizations&#160;may&#160;be&#160;useful.&#160;For&#160;example,&#160;instead&#160;of&#160;location&#160;and&#160;dimension,&#160;we<br/>could&#160;parameterize&#160;the&#160;bar&#160;with&#160;locations&#160;representing&#160;the&#160;four&#160;corners.&#160;Parameterizations<br/>that&#160;involve&#160;dimension&#160;(e.g.,&#160;height&#160;and&#160;width)&#160;only&#160;make&#160;sense&#160;for&#160;Cartesian&#160;coordinate<br/>systems.&#160;For&#160;example,&#160;height&#160;of&#160;a&#160;bar&#160;geom&#160;in&#160;polar&#160;coordinates&#160;corresponds&#160;to&#160;radius&#160;of&#160;a<br/>segment.&#160;For&#160;this&#160;reason&#160;location-based&#160;parameterizations&#160;are&#160;used&#160;internally.<br/>
+<b>3.1.4</b><br/>
+<b>Position&#160;Adjustment</b><br/>
+Sometimes&#160;we&#160;need&#160;to&#160;tweak&#160;the&#160;position&#160;of&#160;the&#160;geometric&#160;elements&#160;on&#160;the&#160;plot,&#160;when<br/>
+otherwise&#160;they&#160;would&#160;obscure&#160;each&#160;other.&#160;This&#160;is&#160;most&#160;common&#160;in&#160;bar&#160;plots,&#160;where&#160;we<br/>stack&#160;or&#160;dodge&#160;(place&#160;side-by-side)&#160;the&#160;bars&#160;to&#160;avoid&#160;overlaps.&#160;In&#160;scatterplots&#160;with&#160;few<br/>unique&#160;<i>x&#160;</i>and&#160;<i>y&#160;</i>values,&#160;we&#160;sometimes&#160;randomly&#160;jitter&#160;<a href="A Layered Grammar of Graphicss.html#26">(Chambers&#160;et&#160;al.&#160;1983)&#160;</a>the&#160;points&#160;to<br/>reduce&#160;overplotting.&#160;Wilkinson&#160;called&#160;these&#160;collision&#160;modifiers.<br/>
+<b>3.2</b><br/>
+<b>SCALES</b><br/>
+A&#160;<b>scale&#160;</b>controls&#160;the&#160;mapping&#160;from&#160;data&#160;to&#160;aesthetic&#160;attributes,&#160;and&#160;so&#160;we&#160;need&#160;one&#160;scale<br/>
+for&#160;each&#160;aesthetic&#160;property&#160;used&#160;in&#160;a&#160;layer.&#160;Scales&#160;are&#160;common&#160;across&#160;layers&#160;to&#160;ensure&#160;a<br/>consistent&#160;mapping&#160;from&#160;data&#160;to&#160;aesthetics.&#160;The&#160;legends&#160;associated&#160;with&#160;some&#160;scales&#160;are<br/>illustrated&#160;in&#160;Figure&#160;<a href="A Layered Grammar of Graphicss.html#11">7.</a><br/>
+A&#160;scale&#160;is&#160;a&#160;function,&#160;and&#160;its&#160;inverse,&#160;along&#160;with&#160;a&#160;set&#160;of&#160;parameters.&#160;For&#160;example,&#160;the<br/>
+color&#160;gradient&#160;scale&#160;maps&#160;a&#160;segment&#160;of&#160;the&#160;real&#160;line&#160;to&#160;a&#160;path&#160;through&#160;a&#160;color&#160;space.&#160;The<br/>
+Figure&#160;7.<br/>
+Examples&#160;of&#160;legends&#160;from&#160;four&#160;different&#160;scales.&#160;From&#160;left&#160;to&#160;right:&#160;continuous&#160;variable&#160;mapped&#160;to&#160;size<br/>
+and&#160;color,&#160;discrete&#160;variable&#160;mapped&#160;to&#160;shape&#160;and&#160;color.&#160;The&#160;legend&#160;automatically&#160;responds&#160;to&#160;the&#160;geoms&#160;used&#160;in<br/>the&#160;plot,&#160;from&#160;left&#160;to&#160;right:&#160;points,&#160;tiles,&#160;points,&#160;points&#160;and&#160;lines.<br/>
+<hr/>
+<a name=12></a>A&#160;LAYERED&#160;GRAMMAR&#160;OF&#160;GRAPHICS<br/>
+<b>13</b><br/>
+parameters&#160;of&#160;the&#160;function&#160;define&#160;whether&#160;the&#160;path&#160;is&#160;linear&#160;or&#160;curved,&#160;which&#160;color&#160;space<br/>to&#160;use&#160;(e.g.,&#160;LUV&#160;or&#160;RGB),&#160;and&#160;the&#160;start&#160;and&#160;end&#160;colors.<br/>
+The&#160;inverse&#160;function&#160;is&#160;used&#160;to&#160;draw&#160;a&#160;guide&#160;so&#160;that&#160;you&#160;can&#160;read&#160;values&#160;from&#160;the&#160;graph.<br/>
+Guides&#160;are&#160;either&#160;axes&#160;(for&#160;position&#160;scales)&#160;or&#160;legends&#160;(for&#160;everything&#160;else).&#160;Most&#160;mappings<br/>have&#160;a&#160;unique&#160;inverse&#160;(i.e.,&#160;the&#160;mapping&#160;function&#160;is&#160;one-to-one),&#160;but&#160;many&#160;do&#160;not.&#160;A&#160;unique<br/>inverse&#160;makes&#160;it&#160;possible&#160;to&#160;recover&#160;the&#160;original&#160;data,&#160;but&#160;this&#160;is&#160;not&#160;always&#160;desirable&#160;if&#160;we<br/>want&#160;to&#160;focus&#160;attention&#160;on&#160;a&#160;single&#160;aspect.<br/>
+Scales&#160;typically&#160;map&#160;from&#160;a&#160;single&#160;variable&#160;to&#160;a&#160;single&#160;aesthetic,&#160;but&#160;there&#160;are&#160;exceptions.<br/>
+For&#160;example,&#160;we&#160;can&#160;map&#160;one&#160;variable&#160;to&#160;hue&#160;and&#160;another&#160;to&#160;saturation,&#160;to&#160;create&#160;a&#160;single<br/>aesthetic,&#160;color.&#160;We&#160;can&#160;also&#160;create&#160;redundant&#160;mappings,&#160;mapping&#160;the&#160;same&#160;variable&#160;to<br/>multiple&#160;aesthetics.&#160;This&#160;is&#160;particularly&#160;useful&#160;when&#160;producing&#160;a&#160;graphic&#160;that&#160;works&#160;in&#160;both<br/>color&#160;and&#160;black&#160;and&#160;white.<br/>
+The&#160;scale&#160;of&#160;the&#160;layered&#160;grammar&#160;is&#160;equivalent&#160;to&#160;the&#160;SCALE&#160;and&#160;GUIDE&#160;of&#160;Wilkinson’s<br/>
+grammar.&#160;There&#160;are&#160;two&#160;types&#160;of&#160;guides:&#160;scale&#160;guides&#160;and&#160;annotation&#160;guides.&#160;In&#160;the&#160;lay-<br/>ered&#160;grammar,&#160;the&#160;scale&#160;guides&#160;(axes&#160;and&#160;legends)&#160;are&#160;largely&#160;drawn&#160;automatically&#160;based<br/>on&#160;options&#160;supplied&#160;to&#160;the&#160;relative&#160;scales.&#160;Annotation&#160;guides,&#160;used&#160;to&#160;highlight&#160;important<br/>data&#160;points,&#160;are&#160;not&#160;needed&#160;because&#160;they&#160;can&#160;be&#160;constructed&#160;with&#160;creative&#160;use&#160;of&#160;geoms<br/>if&#160;data&#160;dependent,&#160;or&#160;if&#160;not,&#160;the&#160;underlying&#160;drawing&#160;system&#160;can&#160;be&#160;used&#160;directly.&#160;Scales<br/>are&#160;also&#160;computed&#160;somewhat&#160;differently&#160;as&#160;it&#160;is&#160;possible&#160;to&#160;map&#160;a&#160;variable&#160;produced&#160;by&#160;a<br/>statistic&#160;to&#160;an&#160;aesthetic.&#160;This&#160;requires&#160;two&#160;passes&#160;of&#160;scaling,&#160;before&#160;and&#160;after&#160;the&#160;statistical<br/>transformation.<br/>
+<b>3.3</b><br/>
+<b>COORDINATE&#160;SYSTEM</b><br/>
+A&#160;coordinate&#160;system,&#160;<b>coord&#160;</b>for&#160;short,&#160;maps&#160;the&#160;position&#160;of&#160;objects&#160;onto&#160;the&#160;plane&#160;of<br/>
+the&#160;plot.&#160;Position&#160;is&#160;often&#160;specified&#160;by&#160;two&#160;coordinates&#160;<i>(x,&#160;y)</i>,&#160;but&#160;could&#160;be&#160;any&#160;number<br/>of&#160;coordinates.&#160;The&#160;Cartesian&#160;coordinate&#160;system&#160;is&#160;the&#160;most&#160;common&#160;coordinate&#160;system<br/>for&#160;two&#160;dimensions,&#160;whereas&#160;polar&#160;coordinates&#160;and&#160;various&#160;map&#160;projections&#160;are&#160;used&#160;less<br/>frequently.&#160;For&#160;higher&#160;dimensions,&#160;we&#160;have&#160;parallel&#160;coordinates&#160;(a&#160;projective&#160;geometry),<br/>mosaic&#160;plots&#160;(a&#160;hierarchical&#160;coordinate&#160;system),&#160;and&#160;linear&#160;projections&#160;onto&#160;the&#160;plane.<br/>
+Coordinate&#160;systems&#160;affect&#160;all&#160;position&#160;variables&#160;simultaneously&#160;and&#160;differ&#160;from&#160;scales<br/>
+in&#160;that&#160;they&#160;also&#160;change&#160;the&#160;appearance&#160;of&#160;the&#160;geometric&#160;objects.&#160;For&#160;example,&#160;in&#160;polar<br/>coordinates,&#160;bar&#160;geoms&#160;look&#160;like&#160;segments&#160;of&#160;a&#160;circle.&#160;Additionally,&#160;scaling&#160;is&#160;performed<br/>before&#160;statistical&#160;transformation,&#160;whereas&#160;coordinate&#160;transformations&#160;occur&#160;afterward.&#160;The<br/>consequences&#160;of&#160;this&#160;are&#160;shown&#160;in&#160;Section&#160;<a href="A Layered Grammar of Graphicss.html#22">6.3.</a><br/>
+Coordinate&#160;systems&#160;control&#160;how&#160;the&#160;axes&#160;and&#160;grid&#160;lines&#160;are&#160;drawn.&#160;Figure&#160;<a href="A Layered Grammar of Graphicss.html#13">8&#160;</a>illustrates<br/>
+three&#160;different&#160;types&#160;of&#160;coordinate&#160;systems.&#160;Very&#160;little&#160;advice&#160;is&#160;available&#160;for&#160;drawing&#160;these<br/>for&#160;non-Cartesian&#160;coordinate&#160;systems,&#160;so&#160;a&#160;lot&#160;of&#160;work&#160;needs&#160;to&#160;be&#160;done&#160;to&#160;produce&#160;polished<br/>output.<br/>
+<b>3.4</b><br/>
+<b>FACETING</b><br/>
+There&#160;is&#160;also&#160;another&#160;graphical&#160;tool&#160;that&#160;turns&#160;out&#160;to&#160;be&#160;sufficiently&#160;useful&#160;that&#160;we&#160;should<br/>
+include&#160;it&#160;in&#160;our&#160;general&#160;framework:&#160;faceting&#160;(a&#160;more&#160;general&#160;case&#160;of&#160;the&#160;plots&#160;known&#160;as<br/>conditioned&#160;or&#160;trellis&#160;plots).&#160;Faceting&#160;makes&#160;it&#160;easy&#160;to&#160;create&#160;small&#160;multiples&#160;of&#160;different<br/>
+<hr/>
+<a name=13></a><img src="A Layered Grammar of Graphics-13_1.png"/><br/>
+<b>14</b><br/>
+H.&#160;WICKHAM<br/>
+Figure&#160;8.<br/>
+Examples&#160;of&#160;axes&#160;and&#160;grid&#160;lines&#160;for&#160;three&#160;coordinate&#160;systems:&#160;Cartesian,&#160;semi-log,&#160;and&#160;polar.&#160;The<br/>
+polar&#160;coordinate&#160;system&#160;illustrates&#160;the&#160;difficulties&#160;associated&#160;with&#160;non-Cartesian&#160;coordinates:&#160;it&#160;is&#160;hard&#160;to&#160;draw<br/>the&#160;axes&#160;well.<br/>
+COORD:&#160;rect(dim(3),&#160;dim(1,2))<br/>
+ELEMENT:&#160;point(position(x&#160;*&#160;y&#160;*&#160;z))<br/>
+geom_point(aes(x,&#160;y))&#160;+&#160;facet_grid(.&#160;˜&#160;z)<br/>
+Figure&#160;9.<br/>
+Difference&#160;between&#160;GPL&#160;(top)&#160;and&#160;ggplot2&#160;(bottom)&#160;parameterizations.&#160;Note&#160;that&#160;<i>z&#160;</i>is&#160;included&#160;in<br/>
+the&#160;position&#160;specification&#160;for&#160;the&#160;GPL&#160;element.<br/>
+subsets&#160;of&#160;an&#160;entire&#160;dataset.&#160;This&#160;is&#160;a&#160;powerful&#160;tool&#160;when&#160;investigating&#160;whether&#160;patterns<br/>
+are&#160;the&#160;same&#160;or&#160;different&#160;across&#160;conditions.&#160;The&#160;faceting&#160;specification&#160;describes&#160;which<br/>
+variables&#160;should&#160;be&#160;used&#160;to&#160;split&#160;up&#160;the&#160;data,&#160;and&#160;how&#160;they&#160;should&#160;be&#160;arranged.<br/>
+In&#160;Wilkinson’s&#160;grammar,&#160;faceting&#160;is&#160;an&#160;aspect&#160;of&#160;the&#160;coordinate&#160;system,&#160;with&#160;a&#160;somewhat<br/>
+complicated&#160;parameterization:&#160;the&#160;faceting&#160;variable&#160;is&#160;specified&#160;within&#160;the&#160;ELEMENT&#160;and<br/>
+a&#160;separate&#160;COORD&#160;specifies&#160;that&#160;the&#160;coordinate&#160;system&#160;should&#160;be&#160;faceted&#160;by&#160;this&#160;variable.<br/>
+This&#160;is&#160;less&#160;complicated&#160;in&#160;the&#160;layered&#160;grammar&#160;as&#160;the&#160;faceting&#160;is&#160;independent&#160;of&#160;the&#160;layer<br/>
+and&#160;within-facet&#160;coordinate&#160;system.&#160;This&#160;is&#160;less&#160;flexible,&#160;as&#160;the&#160;layout&#160;of&#160;the&#160;facets&#160;always<br/>
+occurs&#160;in&#160;a&#160;Cartesian&#160;coordinate&#160;system,&#160;but&#160;in&#160;practice&#160;is&#160;not&#160;limiting.&#160;Figure&#160;<a href="A Layered Grammar of Graphicss.html#13">9&#160;</a>illustrates<br/>
+the&#160;specification.<br/>
+<b>4.&#160;A&#160;HIERARCHY&#160;OF&#160;DEFAULTS</b><br/>
+The&#160;five&#160;major&#160;components&#160;of&#160;the&#160;layered&#160;grammar&#160;allow&#160;us&#160;to&#160;completely&#160;and&#160;ex-<br/>
+plicitly&#160;describe&#160;a&#160;wide&#160;range&#160;of&#160;graphics.&#160;However,&#160;having&#160;to&#160;describe&#160;every&#160;component,<br/>
+every&#160;time,&#160;quickly&#160;becomes&#160;tiresome.&#160;This&#160;section&#160;describes&#160;the&#160;hierarchy&#160;of&#160;defaults&#160;that<br/>
+simplify&#160;the&#160;work&#160;of&#160;making&#160;a&#160;plot.&#160;There&#160;are&#160;defaults&#160;present&#160;in&#160;GPL,&#160;but&#160;they&#160;are&#160;not<br/>
+described&#160;in&#160;the&#160;Grammar&#160;of&#160;Graphics&#160;<a href="A Layered Grammar of Graphicss.html#27">(Wilkinson&#160;2005).&#160;</a>This&#160;section&#160;will&#160;also&#160;serve&#160;to<br/>
+demonstrate&#160;the&#160;syntax&#160;of&#160;the&#160;ggplot2&#160;package.<br/>
+To&#160;illustrate&#160;how&#160;the&#160;defaults&#160;work,&#160;I&#160;will&#160;show&#160;how&#160;to&#160;create&#160;the&#160;two&#160;graphics&#160;of&#160;Fig-<br/>
+ure&#160;<a href="A Layered Grammar of Graphicss.html#14">10.&#160;</a>These&#160;plots&#160;show&#160;the&#160;relationship&#160;between&#160;the&#160;price&#160;and&#160;weight&#160;(in&#160;carats)&#160;of&#160;1000<br/>
+diamonds.<br/>
+<hr/>
+<a name=14></a><img src="A Layered Grammar of Graphics-14_1.jpg"/><br/>
+A&#160;LAYERED&#160;GRAMMAR&#160;OF&#160;GRAPHICS<br/>
+<b>15</b><br/>
+Figure&#160;10.<br/>
+(Left)&#160;Scatterplot&#160;of&#160;price&#160;versus&#160;carat.&#160;(Right)&#160;Scatterplot&#160;of&#160;price&#160;versus&#160;carat,&#160;with&#160;log-transformed<br/>
+scales,&#160;and&#160;a&#160;linear&#160;smooth&#160;laid&#160;on&#160;top.<br/>
+The&#160;full&#160;ggplot2&#160;specification&#160;of&#160;the&#160;scatterplot&#160;of&#160;price&#160;versus&#160;weight&#160;is:<br/>
+ggplot()&#160;+<br/>
+layer(<br/>
+data&#160;=&#160;diamonds,&#160;mapping&#160;=&#160;aes(x&#160;=&#160;carat,&#160;y&#160;=&#160;price),<br/>
+geom&#160;=&#160;&#34;point&#34;,&#160;stat&#160;=&#160;&#34;identity&#34;,&#160;position&#160;=&#160;&#34;identity&#34;<br/>
+)&#160;+<br/>
+scale_y_continuous()&#160;+<br/>
+scale_x_continuous()&#160;+<br/>
+coord_cartesian()<br/>
+We&#160;start&#160;with&#160;ggplot()&#160;to&#160;create&#160;a&#160;new&#160;plot&#160;object,&#160;and&#160;then&#160;add&#160;the&#160;other&#160;compo-<br/>
+nents:&#160;a&#160;single&#160;layer,&#160;specifying&#160;the&#160;data,&#160;mapping,&#160;geom,&#160;and&#160;stat,&#160;the&#160;two&#160;continuous<br/>position&#160;scales,&#160;and&#160;a&#160;Cartesian&#160;coordinate&#160;system.&#160;The&#160;layer&#160;is&#160;the&#160;most&#160;complicated&#160;and<br/>specifies&#160;that&#160;we&#160;want&#160;to:<br/>
+•&#160;use&#160;the&#160;diamonds&#160;dataset,<br/>•&#160;map&#160;carat&#160;to&#160;horizontal&#160;(<i>x</i>)&#160;position,&#160;and&#160;price&#160;to&#160;vertical&#160;(<i>y</i>)&#160;position,&#160;and<br/>•&#160;display&#160;the&#160;raw&#160;data&#160;(the&#160;identity&#160;transformation)&#160;with&#160;points.<br/>
+Intelligent&#160;defaults&#160;allow&#160;us&#160;to&#160;simplify&#160;this&#160;specification&#160;in&#160;a&#160;number&#160;of&#160;ways.&#160;First,&#160;we<br/>only&#160;need&#160;specify&#160;one&#160;of&#160;geom&#160;and&#160;stat,&#160;as&#160;each&#160;geom&#160;has&#160;a&#160;default&#160;stat&#160;(and&#160;vice&#160;versa).<br/>Second,&#160;the&#160;Cartesian&#160;coordinate&#160;system&#160;is&#160;used&#160;by&#160;default,&#160;so&#160;does&#160;not&#160;need&#160;to&#160;be&#160;specified.<br/>Third,&#160;default&#160;scales&#160;will&#160;be&#160;added&#160;according&#160;to&#160;the&#160;aesthetic&#160;and&#160;type&#160;of&#160;variable.&#160;For<br/>position,&#160;continuous&#160;values&#160;are&#160;transformed&#160;with&#160;a&#160;linear&#160;scaling,&#160;and&#160;categorical&#160;values<br/>are&#160;mapped&#160;to&#160;the&#160;integers;&#160;for&#160;color,&#160;continuous&#160;variables&#160;are&#160;mapped&#160;to&#160;a&#160;smooth&#160;path<br/>in&#160;the&#160;HCL&#160;color&#160;space,&#160;and&#160;discrete&#160;variables&#160;to&#160;evenly&#160;spaced&#160;hues&#160;with&#160;equal&#160;luminance<br/>and&#160;chroma.&#160;The&#160;choice&#160;of&#160;a&#160;good&#160;default&#160;scale&#160;is&#160;difficult.<br/>
+This&#160;leads&#160;us&#160;to&#160;the&#160;following&#160;specification:<br/>
+ggplot()&#160;+<br/>
+layer(<br/>
+<hr/>
+<a name=15></a><b>16</b><br/>
+H.&#160;WICKHAM<br/>
+data&#160;=&#160;diamonds,&#160;mapping&#160;=&#160;aes(x&#160;=&#160;carat,&#160;y&#160;=&#160;price),<br/>
+geom&#160;=&#160;&#34;point&#34;<br/>
+)<br/>
+Typically,&#160;we&#160;will&#160;specify&#160;a&#160;default&#160;dataset&#160;and&#160;mapping&#160;in&#160;the&#160;ggplot&#160;call,&#160;use<br/>
+position-based&#160;matching&#160;in&#160;aes,&#160;and&#160;use&#160;a&#160;shorthand&#160;for&#160;the&#160;layer:<br/>
+ggplot(diamonds,&#160;aes(carat,&#160;price))&#160;+<br/>
+geom_point()<br/>
+Any&#160;aesthetics&#160;specified&#160;in&#160;the&#160;layer&#160;will&#160;override&#160;the&#160;defaults.&#160;Similarly,&#160;if&#160;a&#160;dataset<br/>
+is&#160;specified&#160;in&#160;the&#160;layer,&#160;it&#160;will&#160;override&#160;the&#160;plot&#160;default.&#160;To&#160;get&#160;to&#160;the&#160;second&#160;plot&#160;of<br/>Figure&#160;<a href="A Layered Grammar of Graphicss.html#14">10&#160;</a>we&#160;need&#160;to&#160;add&#160;another&#160;layer,&#160;and&#160;override&#160;the&#160;default&#160;linear-transforms&#160;with<br/>log-transformations:<br/>
+ggplot(diamonds,&#160;aes(carat,&#160;price))&#160;+<br/>
+geom_point()&#160;+<br/>
+stat_smooth(method&#160;=&#160;lm)&#160;+<br/>
+scale_x_log10()&#160;+<br/>
+scale_y_log10()<br/>
+which&#160;is&#160;shorthand&#160;for:<br/>
+ggplot()&#160;+<br/>
+layer(<br/>
+data&#160;=&#160;diamonds,&#160;mapping&#160;=&#160;aes(x&#160;=&#160;carat,&#160;y&#160;=&#160;price),<br/>
+geom&#160;=&#160;&#34;point&#34;,&#160;stat&#160;=&#160;&#34;identity&#34;,&#160;position&#160;=&#160;&#34;identity&#34;<br/>
+)&#160;+<br/>
+layer(<br/>
+data&#160;=&#160;diamonds,&#160;mapping&#160;=&#160;aes(x&#160;=&#160;carat,&#160;y&#160;=&#160;price),<br/>
+geom&#160;=&#160;&#34;smooth&#34;,&#160;position&#160;=&#160;&#34;identity&#34;,<br/>
+stat&#160;=&#160;&#34;smooth&#34;,&#160;method&#160;=&#160;lm<br/>
+)&#160;+<br/>
+scale_y_log10()&#160;+<br/>
+scale_x_log10()&#160;+<br/>
+coord_cartesian()<br/>
+Even&#160;with&#160;these&#160;many&#160;defaults,&#160;the&#160;explicit&#160;grammar&#160;syntax&#160;is&#160;rather&#160;verbose,&#160;and&#160;usu-<br/>
+ally&#160;spans&#160;multiple&#160;lines.&#160;This&#160;makes&#160;it&#160;difficult&#160;to&#160;rapidly&#160;experiment&#160;with&#160;different&#160;plots,<br/>very&#160;important&#160;when&#160;searching&#160;for&#160;revealing&#160;graphics.&#160;For&#160;this&#160;reason&#160;the&#160;verbose&#160;gram-<br/>mar&#160;is&#160;supplemented&#160;with&#160;qplot,&#160;short&#160;for&#160;quick&#160;plot,&#160;which&#160;makes&#160;strong&#160;assumptions<br/>to&#160;reduce&#160;the&#160;amount&#160;of&#160;typing&#160;needed.&#160;It&#160;also&#160;mimics&#160;the&#160;syntax&#160;of&#160;the&#160;plot&#160;function,<br/>making&#160;ggplot2&#160;easier&#160;to&#160;use&#160;for&#160;people&#160;already&#160;familiar&#160;with&#160;base&#160;R&#160;graphics.<br/>
+<hr/>
+<a name=16></a><img src="A Layered Grammar of Graphics-16_1.png"/><br/>
+A&#160;LAYERED&#160;GRAMMAR&#160;OF&#160;GRAPHICS<br/>
+<b>17</b><br/>
+The&#160;qplot&#160;function&#160;assumes&#160;that&#160;multiple&#160;layers&#160;will&#160;use&#160;the&#160;same&#160;data&#160;and&#160;aesthetic<br/>
+mappings,&#160;and&#160;defaults&#160;to&#160;creating&#160;a&#160;scatterplot.&#160;This&#160;allows&#160;us&#160;to&#160;recreate&#160;the&#160;first&#160;plot<br/>with&#160;this&#160;concise&#160;code:<br/>
+qplot(carat,&#160;price,&#160;data&#160;=&#160;diamonds)<br/>
+The&#160;second&#160;plot&#160;is&#160;not&#160;much&#160;longer:<br/>
+qplot(carat,&#160;price,&#160;data&#160;=&#160;diamonds,<br/>
+geom&#160;=&#160;c(&#34;point&#34;,&#160;&#34;smooth&#34;),<br/>
+method&#160;=&#160;&#34;lm&#34;,&#160;log&#160;=&#160;&#34;xy&#34;<br/>
+)<br/>
+Note&#160;the&#160;use&#160;of&#160;the&#160;log&#160;argument,&#160;which&#160;mimics&#160;the&#160;plot&#160;function&#160;in&#160;base&#160;graphics<br/>
+and&#160;specifies&#160;which&#160;axes&#160;should&#160;be&#160;log-transformed.&#160;The&#160;geom&#160;argument&#160;can&#160;take&#160;a&#160;vector<br/>of&#160;geoms,&#160;which&#160;are&#160;added&#160;sequentially&#160;to&#160;the&#160;plot.&#160;Everything&#160;else&#160;is&#160;taken&#160;to&#160;be&#160;a&#160;layer<br/>parameter.&#160;The&#160;limitations&#160;to&#160;this&#160;approach&#160;are&#160;obvious:&#160;to&#160;which&#160;layer&#160;does&#160;the&#160;method<br/>argument&#160;apply?<br/>
+<b>5.&#160;AN&#160;EMBEDDED&#160;GRAMMAR</b><br/>
+The&#160;previous&#160;section&#160;hints&#160;at&#160;an&#160;important&#160;point:&#160;the&#160;specification&#160;of&#160;the&#160;layered&#160;gram-<br/>
+mar&#160;is&#160;tightly&#160;embedded&#160;within&#160;an&#160;existing&#160;programming&#160;language,&#160;R.&#160;This&#160;section&#160;dis-<br/>cusses&#160;some&#160;consequences&#160;of&#160;such&#160;an&#160;approach.&#160;The&#160;discussion&#160;is&#160;centered&#160;around&#160;R,&#160;but<br/>many&#160;of&#160;the&#160;issues&#160;apply&#160;regardless&#160;of&#160;language.&#160;To&#160;make&#160;these&#160;issues&#160;concrete,&#160;we&#160;will<br/>attempt&#160;to&#160;reproduce&#160;the&#160;top&#160;part&#160;of&#160;Minard’s&#160;famous&#160;depiction&#160;of&#160;Napoleon’s&#160;march&#160;on<br/>Russia,&#160;as&#160;shown&#160;in&#160;Figure&#160;<a href="A Layered Grammar of Graphicss.html#16">11.&#160;</a>This&#160;graphic&#160;can&#160;be&#160;thought&#160;of&#160;as&#160;a&#160;compound&#160;graphic:&#160;the<br/>
+Figure&#160;11.<br/>
+“Carte&#160;figurative&#160;des&#160;pertes&#160;successives&#160;en&#160;hommes&#160;de&#160;l’Armee&#160;Français&#160;dans&#160;la&#160;campagne&#160;de&#160;Russe<br/>
+1812–1813”&#160;by&#160;Charles&#160;Joseph&#160;Minard.&#160;Public&#160;domain&#160;image&#160;from&#160;<a href="http://en.wikipedia.org/wiki/File:Minard.png"><i>http://en.wikipedia.org/wiki/File:Minard.png</i>.</a><br/>
+<hr/>
+<a name=17></a><b>18</b><br/>
+H.&#160;WICKHAM<br/>
+top&#160;part&#160;displays&#160;the&#160;number&#160;of&#160;troops&#160;during&#160;the&#160;advance&#160;and&#160;retreat&#160;and&#160;the&#160;bottom&#160;part<br/>shows&#160;the&#160;temperature&#160;during&#160;the&#160;advance.<br/>
+For&#160;this&#160;example,&#160;we&#160;will&#160;focus&#160;on&#160;the&#160;top&#160;part&#160;of&#160;the&#160;graphic.&#160;Close&#160;study&#160;reveals&#160;that<br/>
+this&#160;part&#160;displays&#160;two&#160;datasets:&#160;cities&#160;and&#160;troops.&#160;Each&#160;city&#160;has&#160;a&#160;position&#160;(a&#160;latitude&#160;and<br/>longitude)&#160;and&#160;a&#160;name,&#160;and&#160;each&#160;troop&#160;observation&#160;has&#160;a&#160;position,&#160;a&#160;direction&#160;(advance<br/>or&#160;retreat),&#160;and&#160;number&#160;of&#160;survivors.&#160;An&#160;additional&#160;variable&#160;that&#160;is&#160;not&#160;obvious&#160;from&#160;the<br/>graphic&#160;is&#160;a&#160;group&#160;variable&#160;which&#160;separates&#160;the&#160;“arms”&#160;of&#160;the&#160;advance&#160;and&#160;retreat.&#160;These<br/>data&#160;are&#160;described&#160;more&#160;fully,&#160;and&#160;made&#160;available&#160;in&#160;digital&#160;form,&#160;in&#160;<a href="A Layered Grammar of Graphicss.html#27">Wilkinson&#160;(2005,<br/></a>table&#160;20.1,&#160;p.&#160;624)&#160;and&#160;in&#160;the&#160;supplementary&#160;material.<br/>
+How&#160;would&#160;we&#160;create&#160;this&#160;graphic&#160;with&#160;the&#160;layered&#160;grammar?&#160;The&#160;following&#160;code&#160;shows<br/>
+one&#160;way.&#160;We&#160;start&#160;with&#160;the&#160;essence&#160;of&#160;the&#160;graphic:&#160;a&#160;path&#160;plot&#160;of&#160;the&#160;troops&#160;data,&#160;map-<br/>ping&#160;direction&#160;to&#160;color&#160;and&#160;number&#160;of&#160;survivors&#160;to&#160;size.&#160;We&#160;then&#160;take&#160;the&#160;position&#160;of&#160;the<br/>cities&#160;as&#160;an&#160;additional&#160;layer,&#160;and&#160;then&#160;polish&#160;the&#160;plot&#160;by&#160;carefully&#160;tweaking&#160;the&#160;default<br/>scales:<br/>
+plot_troops&#160;&lt;-&#160;ggplot(troops,&#160;aes(long,&#160;lat))&#160;+<br/>
+geom_path(aes(size&#160;=&#160;survivors,&#160;color&#160;=&#160;direction,<br/>
+group&#160;=&#160;group))<br/>
+plot_both&#160;&lt;-&#160;troops_plot&#160;+<br/>
+geom_text(aes(label&#160;=&#160;city),&#160;size&#160;=&#160;4,&#160;data&#160;=&#160;cities)<br/>
+plot_polished&#160;&lt;-&#160;both&#160;+<br/>
+scale_size(to&#160;=&#160;c(1,&#160;10),<br/>
+breaks&#160;=&#160;c(1,&#160;2,&#160;3)&#160;*&#160;10^5,<br/>
+labels&#160;=&#160;comma(c(1,&#160;2,&#160;3)&#160;*&#160;10^5))&#160;+<br/>
+scale_color_manual(values&#160;=&#160;c(&#34;grey50&#34;,&#34;red&#34;))&#160;+<br/>
+xlab(NULL)&#160;+<br/>
+ylab(NULL)<br/>
+Figure&#160;<a href="A Layered Grammar of Graphicss.html#18">12&#160;</a>shows&#160;this&#160;progression.&#160;The&#160;final&#160;plot&#160;is&#160;not&#160;as&#160;polished&#160;as&#160;Minard’s,&#160;but<br/>
+it&#160;is&#160;produced&#160;with&#160;much&#160;less&#160;effort.&#160;This&#160;means&#160;we&#160;have&#160;more&#160;time&#160;to&#160;experiment&#160;with<br/>alternative&#160;representations&#160;of&#160;the&#160;data.<br/>
+This&#160;example&#160;demonstrates&#160;two&#160;important&#160;advantages&#160;of&#160;embedding&#160;a&#160;graphical&#160;gram-<br/>
+mar&#160;into&#160;a&#160;programming&#160;language.&#160;We&#160;can&#160;use&#160;R&#160;variables&#160;to&#160;label&#160;each&#160;component&#160;as<br/>we&#160;create&#160;it,&#160;building&#160;up&#160;the&#160;final&#160;plot&#160;piece-by-piece;&#160;and&#160;we&#160;can&#160;use&#160;other&#160;functions&#160;like<br/>
+comma()&#160;to&#160;create&#160;nicely&#160;formatted&#160;axis&#160;labels.&#160;In&#160;other&#160;situations,&#160;we&#160;may&#160;find&#160;it&#160;useful<br/>
+to&#160;use&#160;loops&#160;to&#160;iterate&#160;over&#160;variables&#160;or&#160;subsets,&#160;or&#160;to&#160;create&#160;our&#160;own&#160;functions&#160;to&#160;encap-<br/>sulate&#160;common&#160;tasks.&#160;For&#160;example,&#160;the&#160;ggplot2&#160;package&#160;includes&#160;a&#160;set&#160;of&#160;functions&#160;to<br/>generate&#160;plot&#160;specifications&#160;for&#160;more&#160;complicated&#160;graphics,&#160;like&#160;the&#160;parallel&#160;coordinates<br/>plot&#160;and&#160;scatterplot&#160;matrix.<br/>
+With&#160;R,&#160;we&#160;also&#160;gain&#160;a&#160;wide&#160;range&#160;of&#160;prepackaged&#160;statistics&#160;useful&#160;for&#160;graphics:&#160;loess<br/>
+smoothing,&#160;quantile&#160;regression,&#160;density&#160;estimation,&#160;etc.&#160;Additionally,&#160;we&#160;can&#160;also&#160;use&#160;R’s<br/>facilities&#160;for&#160;data&#160;import&#160;and&#160;manipulation:&#160;to&#160;have&#160;data&#160;to&#160;plot,&#160;any&#160;graphics&#160;tool&#160;must<br/>
+<hr/>
+<a name=18></a>A&#160;LAYERED&#160;GRAMMAR&#160;OF&#160;GRAPHICS<br/>
+<b>19</b><br/>
+<b>survivors</b><br/>
+50000<br/>
+55.5<br/>
+100000<br/>
+150000<br/>
+55.0<br/>
+200000<br/>
+lat<br/>
+250000<br/>
+300000<br/>
+54.5<br/>
+<b>direction</b><br/>
+A<br/>
+24<br/>
+26<br/>
+28<br/>
+30<br/>
+32<br/>
+34<br/>
+36<br/>
+R<br/>
+long<br/>
+Moscou<br/>
+<b>survivors</b><br/>
+50000<br/>
+55.5<br/>
+Polotzk<br/>
+Chjat<br/>
+Mojaisk<br/>
+100000<br/>
+Witebsk<br/>
+Tarantino<br/>
+Gloubokoe<br/>
+Wixma<br/>
+150000<br/>
+55.0<br/>
+Kowno<br/>
+Malo−Jarosewii<br/>
+Dorogobouge<br/>
+200000<br/>
+lat<br/>
+Smolensk<br/>
+Wilna<br/>
+250000<br/>
+54.5<br/>
+Orscha<br/>
+300000<br/>
+Smorgoni<br/>
+Bobr<br/>
+Moiodexno<br/>
+Studienska<br/>
+<b>direction</b><br/>
+54.0<br/>
+Minsk<br/>
+Mohilow<br/>
+A<br/>
+24<br/>
+26<br/>
+28<br/>
+30<br/>
+32<br/>
+34<br/>
+36<br/>
+R<br/>
+long<br/>
+Moscou<br/>
+<b>survivors</b><br/>
+55.5<br/>
+Polotzk<br/>
+Chjat<br/>
+Mojaisk<br/>
+100,000<br/>
+Witebsk<br/>
+Tarantino<br/>
+Gloubokoe<br/>
+Wixma<br/>
+200,000<br/>
+55.0<br/>
+Kowno<br/>
+Malo−Jarosewii<br/>
+Dorogobouge<br/>
+Smolensk<br/>
+300,000<br/>
+Wilna<br/>
+54.5<br/>
+Orscha<br/>
+Smorgoni<br/>
+Bobr<br/>
+<b>direction</b><br/>
+Moiodexno<br/>
+Studienska<br/>
+A<br/>
+54.0<br/>
+R<br/>
+Minsk<br/>
+Mohilow<br/>
+24<br/>
+26<br/>
+28<br/>
+30<br/>
+32<br/>
+34<br/>
+36<br/>
+Figure&#160;12.<br/>
+Iteratively&#160;reproducing&#160;the&#160;depiction&#160;of&#160;Napoleon’s&#160;March&#160;by&#160;Minard.&#160;(Top)&#160;Displaying&#160;the&#160;key<br/>
+troop&#160;movement&#160;data.&#160;(Center)&#160;Adding&#160;town&#160;locations&#160;as&#160;reference&#160;points.&#160;(Bottom)&#160;Tweaking&#160;scales&#160;to&#160;produce<br/>polished&#160;plot.<br/>
+have&#160;at&#160;least&#160;rudimentary&#160;tools&#160;for&#160;importing,&#160;restructuring,&#160;transforming,&#160;and&#160;aggregating<br/>
+data.&#160;By&#160;relying&#160;on&#160;other&#160;tools&#160;in&#160;R,&#160;ggplot2&#160;does&#160;not&#160;need&#160;three&#160;elements&#160;of&#160;Wilkinson’s<br/>
+grammar:&#160;DATA,&#160;TRANS,&#160;and&#160;the&#160;algebra.<br/>
+DATA&#160;is&#160;no&#160;longer&#160;needed&#160;because&#160;data&#160;are&#160;stored&#160;as&#160;R&#160;data&#160;frames;&#160;they&#160;do&#160;not&#160;need<br/>
+to&#160;be&#160;described&#160;as&#160;part&#160;of&#160;the&#160;graphic.&#160;TRANS&#160;can&#160;be&#160;dropped&#160;because&#160;variable&#160;transfor-<br/>
+mations&#160;are&#160;already&#160;so&#160;easy&#160;in&#160;R;&#160;they&#160;do&#160;not&#160;need&#160;to&#160;be&#160;part&#160;of&#160;the&#160;grammar.&#160;The&#160;algebra<br/>
+describes&#160;how&#160;to&#160;reshape&#160;data&#160;for&#160;display&#160;and,&#160;in&#160;R,&#160;can&#160;be&#160;replaced&#160;by&#160;the&#160;reshape<br/>
+package&#160;<a href="A Layered Grammar of Graphicss.html#27">(Wickham&#160;2005).&#160;</a>Separating&#160;data&#160;manipulation&#160;from&#160;visualization&#160;allows&#160;you&#160;to<br/>
+check&#160;the&#160;data,&#160;and&#160;the&#160;same&#160;restructuring&#160;can&#160;be&#160;used&#160;in&#160;multiple&#160;plots.&#160;Additionally,&#160;the<br/>
+algebra&#160;cannot&#160;easily&#160;perform&#160;aggregation&#160;or&#160;subsetting,&#160;but&#160;reshape&#160;can.<br/>
+The&#160;disadvantages&#160;of&#160;embedding&#160;the&#160;grammar&#160;are&#160;somewhat&#160;more&#160;subtle,&#160;and&#160;center<br/>
+around&#160;the&#160;grammatical&#160;restrictions&#160;applied&#160;by&#160;the&#160;host&#160;language.&#160;One&#160;of&#160;the&#160;most&#160;im-<br/>
+portant&#160;features&#160;of&#160;the&#160;grammar&#160;is&#160;its&#160;declarative&#160;nature.&#160;To&#160;preserve&#160;this&#160;nature&#160;in&#160;R,<br/>
+ggplot2&#160;uses&#160;+&#160;to&#160;create&#160;a&#160;plot&#160;by&#160;adding&#160;pieces&#160;of&#160;the&#160;definition&#160;together.&#160;The&#160;ggplot<br/>function&#160;creates&#160;a&#160;base&#160;object,&#160;to&#160;which&#160;everything&#160;else&#160;is&#160;added.&#160;This&#160;base&#160;object&#160;is&#160;not<br/>
+necessary&#160;in&#160;a&#160;stand-alone&#160;grammar.<br/>
+<hr/>
+<a name=19></a><img src="A Layered Grammar of Graphics-19_1.jpg"/><br/>
+<b>20</b><br/>
+H.&#160;WICKHAM<br/>
+<b>6.&#160;IMPLICATIONS&#160;OF&#160;THE&#160;LAYERED&#160;GRAMMAR</b><br/>
+What&#160;are&#160;some&#160;of&#160;the&#160;implications&#160;of&#160;defining&#160;a&#160;graphic&#160;as&#160;described&#160;above?&#160;What&#160;is<br/>
+now&#160;easy&#160;that&#160;previously&#160;was&#160;hard?&#160;This&#160;section&#160;discusses&#160;three&#160;interesting&#160;aspects&#160;of&#160;the<br/>
+grammar:<br/>
+•&#160;the&#160;histogram,&#160;which&#160;maps&#160;bar&#160;height&#160;to&#160;a&#160;variable&#160;not&#160;in&#160;the&#160;original&#160;dataset,&#160;and<br/>
+raises&#160;questions&#160;of&#160;parameterization&#160;and&#160;defaults,<br/>
+•&#160;polar&#160;coordinates,&#160;which&#160;generate&#160;pie&#160;charts&#160;from&#160;bar&#160;charts,<br/>
+•&#160;variable&#160;transformations,&#160;and&#160;the&#160;three&#160;places&#160;in&#160;which&#160;they&#160;can&#160;occur.<br/>
+<b>6.1</b><br/>
+<b>HISTOGRAMS</b><br/>
+One&#160;of&#160;the&#160;most&#160;useful&#160;plots&#160;for&#160;looking&#160;at&#160;one-dimensional&#160;distributions&#160;is&#160;the&#160;his-<br/>
+togram,&#160;as&#160;shown&#160;in&#160;Figure&#160;<a href="A Layered Grammar of Graphicss.html#19">13.&#160;</a>The&#160;histogram&#160;is&#160;rather&#160;special&#160;as&#160;it&#160;maps&#160;an&#160;aesthetic&#160;(bar<br/>
+height)&#160;to&#160;a&#160;variable&#160;created&#160;by&#160;the&#160;statistic&#160;(bin&#160;count),&#160;and&#160;raises&#160;some&#160;issues&#160;regarding<br/>
+parameterization&#160;and&#160;choice&#160;of&#160;defaults.<br/>
+The&#160;histogram&#160;is&#160;a&#160;combination&#160;of&#160;a&#160;binning&#160;stat&#160;and&#160;a&#160;bar&#160;geom,&#160;and&#160;could&#160;be&#160;written<br/>
+as:<br/>
+ggplot(data&#160;=&#160;diamonds,&#160;mapping&#160;=&#160;aes(price))&#160;+<br/>
+layer(geom&#160;=&#160;&#34;bar&#34;,&#160;stat&#160;=&#160;&#34;bin&#34;,<br/>
+mapping&#160;=&#160;aes(y&#160;=&#160;..count..))<br/>
+One&#160;interesting&#160;thing&#160;about&#160;this&#160;definition&#160;is&#160;that&#160;it&#160;does&#160;not&#160;contain&#160;the&#160;word&#160;histogram:<br/>
+a&#160;histogram&#160;is&#160;not&#160;elemental,&#160;but&#160;is&#160;a&#160;combination&#160;of&#160;bars&#160;and&#160;binning.&#160;However,&#160;we&#160;do<br/>
+want&#160;to&#160;create&#160;histograms,&#160;without&#160;having&#160;to&#160;specify&#160;their&#160;composition&#160;every&#160;time,&#160;and<br/>
+so&#160;we&#160;add&#160;the&#160;histogram&#160;geom&#160;as&#160;an&#160;alias&#160;of&#160;the&#160;bar&#160;geom,&#160;with&#160;a&#160;default&#160;bin&#160;stat,&#160;and&#160;a<br/>
+default&#160;mapping&#160;of&#160;bar-height&#160;to&#160;bin&#160;count.&#160;This&#160;lets&#160;us&#160;produce&#160;the&#160;same&#160;plot&#160;in&#160;either&#160;of<br/>
+Figure&#160;13.<br/>
+Two&#160;histograms&#160;of&#160;diamond&#160;price&#160;produced&#160;by&#160;the&#160;histogram&#160;geom.&#160;(Left)&#160;Default&#160;bin&#160;width,&#160;30&#160;bins.<br/>
+(Right)&#160;Custom&#160;$50&#160;bin&#160;width&#160;reveals&#160;missing&#160;data.<br/>
+<hr/>
+<a name=20></a><img src="A Layered Grammar of Graphics-20_1.jpg"/><br/>
+A&#160;LAYERED&#160;GRAMMAR&#160;OF&#160;GRAPHICS<br/>
+<b>21</b><br/>
+the&#160;following&#160;two&#160;more&#160;succinct&#160;ways:<br/>
+ggplot(diamonds,&#160;aes(x&#160;=&#160;price))&#160;+&#160;geom_histogram()<br/>
+qplot(price,&#160;data&#160;=&#160;diamonds,&#160;geom&#160;=&#160;&#34;histogram&#34;)<br/>
+The&#160;choice&#160;of&#160;bins&#160;is&#160;very&#160;important&#160;for&#160;histograms.&#160;Figure&#160;<a href="A Layered Grammar of Graphicss.html#19">13&#160;</a>illustrates&#160;the&#160;difference<br/>
+changing&#160;bin&#160;widths&#160;can&#160;make.&#160;In&#160;ggplot2,&#160;a&#160;very&#160;simple&#160;heuristic&#160;is&#160;used&#160;for&#160;the&#160;default<br/>number&#160;of&#160;bins:&#160;it&#160;uses&#160;30,&#160;regardless&#160;of&#160;the&#160;data.&#160;This&#160;is&#160;perverse,&#160;and&#160;ignores&#160;all&#160;of&#160;the<br/>research&#160;on&#160;selecting&#160;good&#160;bin&#160;sizes&#160;automatically,&#160;but&#160;sends&#160;a&#160;clear&#160;message&#160;to&#160;the&#160;user<br/>that&#160;he&#160;or&#160;she&#160;needs&#160;to&#160;think&#160;about,&#160;and&#160;experiment&#160;with,&#160;the&#160;bin&#160;width.&#160;This&#160;message&#160;is<br/>reinforced&#160;with&#160;a&#160;warning&#160;that&#160;reminds&#160;the&#160;user&#160;to&#160;manually&#160;adjust&#160;the&#160;bin&#160;width.<br/>
+The&#160;histogram&#160;geom&#160;facilitates&#160;this&#160;experimentation&#160;by&#160;being&#160;parameterized&#160;by&#160;bin<br/>
+width&#160;(as&#160;opposed&#160;to&#160;number&#160;of&#160;bins,&#160;as&#160;is&#160;common&#160;elsewhere&#160;in&#160;R).&#160;This&#160;is&#160;preferable<br/>as&#160;it&#160;is&#160;directly&#160;interpretable&#160;on&#160;the&#160;graph.&#160;If&#160;you&#160;need&#160;more&#160;control&#160;you&#160;can&#160;use&#160;an&#160;alter-<br/>native&#160;specification:&#160;the&#160;breaks&#160;argument&#160;specifies&#160;exactly&#160;where&#160;bin&#160;breaks&#160;should&#160;occur.<br/>
+The&#160;separation&#160;of&#160;statistic&#160;and&#160;geom&#160;enforced&#160;by&#160;the&#160;grammar&#160;allows&#160;us&#160;to&#160;produce<br/>
+variations&#160;on&#160;the&#160;histogram,&#160;as&#160;shown&#160;in&#160;Figure&#160;<a href="A Layered Grammar of Graphicss.html#20">14.&#160;</a>Using&#160;a&#160;ribbon&#160;instead&#160;of&#160;bars&#160;produces<br/>a&#160;frequency&#160;polygon,&#160;and&#160;using&#160;points&#160;produces&#160;a&#160;graphic&#160;that&#160;does&#160;not&#160;have&#160;its&#160;own&#160;name.<br/>
+The&#160;histogram&#160;is&#160;interesting&#160;for&#160;another&#160;reason:&#160;one&#160;of&#160;the&#160;aesthetics,&#160;the&#160;<i>y</i>-position,<br/>
+is&#160;not&#160;present&#160;in&#160;the&#160;original&#160;data,&#160;but&#160;is&#160;the&#160;count&#160;computed&#160;from&#160;the&#160;binning&#160;statis-<br/>tic.&#160;In&#160;the&#160;ggplot2&#160;this&#160;is&#160;specified&#160;as&#160;aes(y&#160;=&#160;..count..).&#160;The&#160;two&#160;dots&#160;are<br/>a&#160;visual&#160;indicator&#160;highlighting&#160;that&#160;variable&#160;is&#160;not&#160;present&#160;in&#160;the&#160;original&#160;data,&#160;but&#160;has<br/>been&#160;computed&#160;by&#160;the&#160;statistic.&#160;There&#160;are&#160;other&#160;variables&#160;produced&#160;by&#160;the&#160;binning&#160;sta-<br/>tistic&#160;that&#160;we&#160;might&#160;want&#160;to&#160;use&#160;instead,&#160;for&#160;example,&#160;aes(y&#160;=&#160;..density..)&#160;or<br/>
+aes(y&#160;=&#160;..density../sum(..density..)).&#160;A&#160;less&#160;common&#160;mapping&#160;is<br/>
+aes(y&#160;=&#160;..count..&#160;/&#160;max(..count..)),&#160;which&#160;creates&#160;a&#160;histogram&#160;with&#160;a<br/>
+vertical&#160;range&#160;of&#160;[0<i>,&#160;</i>1],&#160;useful&#160;for&#160;faceted&#160;and&#160;interactive&#160;graphics.<br/>
+The&#160;histogram&#160;also&#160;knows&#160;how&#160;to&#160;use&#160;the&#160;weight&#160;aesthetic.&#160;This&#160;aesthetic&#160;does&#160;not<br/>
+directly&#160;affect&#160;the&#160;display&#160;of&#160;the&#160;data,&#160;but&#160;will&#160;affect&#160;the&#160;stat:&#160;instead&#160;of&#160;counting&#160;the&#160;number<br/>of&#160;observations&#160;in&#160;each&#160;bin,&#160;it&#160;will&#160;sum&#160;the&#160;weights&#160;in&#160;each&#160;bar.<br/>
+Figure&#160;14.<br/>
+Variations&#160;on&#160;the&#160;histogram.&#160;Using&#160;a&#160;ribbon&#160;(left)&#160;to&#160;produce&#160;a&#160;frequency&#160;polygon,&#160;or&#160;points&#160;(right)<br/>
+to&#160;produce&#160;an&#160;unnamed&#160;graphic.<br/>
+<hr/>
+<a name=21></a><img src="A Layered Grammar of Graphics-21_1.jpg"/><br/>
+<b>22</b><br/>
+H.&#160;WICKHAM<br/>
+<b>6.2</b><br/>
+<b>POLAR&#160;COORDINATES</b><br/>
+In&#160;ggplot2,&#160;the&#160;user&#160;is&#160;offered&#160;the&#160;choice&#160;of&#160;a&#160;number&#160;of&#160;coordinate&#160;systems.&#160;One<br/>
+coordinate&#160;system&#160;used&#160;very&#160;commonly&#160;in&#160;business&#160;graphics&#160;is&#160;the&#160;polar&#160;coordinate&#160;system,<br/>used&#160;to&#160;produce&#160;pie&#160;charts&#160;and&#160;radar&#160;plots.&#160;The&#160;polar&#160;coordinate&#160;system&#160;parameterizes&#160;the<br/>two-dimensional&#160;plane&#160;in&#160;terms&#160;of&#160;angle,&#160;<i>θ&#160;</i>,&#160;and&#160;distance&#160;from&#160;the&#160;origin,&#160;or&#160;radius,&#160;<i>r</i>.&#160;We<br/>can&#160;convert&#160;to&#160;regular&#160;Cartesian&#160;coordinates&#160;using&#160;the&#160;following&#160;equations:<br/>
+<i>x&#160;</i>=&#160;<i>r&#160;</i>·&#160;cos<i>(θ),</i><br/>
+<i>y&#160;</i>=&#160;<i>r&#160;</i>·&#160;sin<i>(θ).</i><br/>
+As&#160;with&#160;regular&#160;Cartesian&#160;coordinates,&#160;we&#160;can&#160;choose&#160;which&#160;variable&#160;is&#160;mapped&#160;to&#160;an-<br/>
+gle&#160;and&#160;which&#160;to&#160;radius.&#160;It&#160;can&#160;also&#160;be&#160;useful&#160;to&#160;tweak&#160;the&#160;range&#160;of&#160;the&#160;radius:&#160;having<br/>a&#160;minimum&#160;radius&#160;that&#160;is&#160;greater&#160;than&#160;zero&#160;can&#160;be&#160;useful&#160;because&#160;it&#160;avoids&#160;some&#160;of&#160;the<br/>compression&#160;effects&#160;around&#160;the&#160;origin.<br/>
+The&#160;angle&#160;component&#160;is&#160;particularly&#160;useful&#160;for&#160;cyclical&#160;data&#160;because&#160;the&#160;starting&#160;and<br/>
+ending&#160;points&#160;of&#160;a&#160;single&#160;cycle&#160;are&#160;adjacent.&#160;Common&#160;cyclical&#160;variables&#160;are&#160;components&#160;of<br/>dates,&#160;like&#160;days&#160;of&#160;the&#160;year&#160;or&#160;hours&#160;of&#160;the&#160;day,&#160;and&#160;angles,&#160;like&#160;wind&#160;direction.&#160;When&#160;not<br/>plotted&#160;on&#160;polar&#160;coordinates,&#160;particular&#160;care&#160;needs&#160;to&#160;be&#160;taken&#160;with&#160;cyclical&#160;data&#160;to&#160;ensure<br/>that&#160;we&#160;do&#160;not&#160;miss&#160;patterns&#160;occurring&#160;across&#160;the&#160;arbitrary&#160;start&#160;and&#160;end&#160;points.<br/>
+In&#160;the&#160;grammar,&#160;a&#160;pie&#160;chart&#160;is&#160;a&#160;stacked&#160;bar&#160;geom&#160;drawn&#160;in&#160;a&#160;polar&#160;coordinate<br/>
+system.&#160;Figure&#160;<a href="A Layered Grammar of Graphicss.html#21">15&#160;</a>shows&#160;this,&#160;as&#160;well&#160;as&#160;a&#160;bullseye&#160;plot,&#160;which&#160;arises&#160;when&#160;we<br/>map&#160;the&#160;height&#160;to&#160;radius&#160;instead&#160;of&#160;angle.&#160;The&#160;pie&#160;chart&#160;was&#160;created&#160;with<br/>
+ggplot(diamonds,aes(x&#160;=&#160;&#34;&#34;,&#160;fill=clarity))&#160;+&#160;geom_bar(width&#160;=<br/>
+1)&#160;+&#160;coord_polar&#160;(theta=&#34;y&#34;),&#160;and&#160;the&#160;only&#160;change&#160;for&#160;the&#160;bullseye&#160;chart&#160;was<br/>
+to&#160;map&#160;angle&#160;to&#160;the&#160;<i>x</i>-axis:&#160;coord_polar(theta=&#34;x&#34;).<br/>
+A&#160;regular&#160;bar&#160;chart&#160;converted&#160;into&#160;polar&#160;coordinates&#160;produces&#160;another&#160;type&#160;of&#160;graphic:<br/>
+the&#160;Coxcomb&#160;plot,&#160;popularized&#160;by&#160;Florence&#160;Nightingale&#160;<a href="A Layered Grammar of Graphicss.html#27">(Nightingale&#160;1857b).&#160;</a>A&#160;compar-<br/>ison&#160;between&#160;a&#160;bar&#160;chart&#160;and&#160;a&#160;Coxcomb&#160;chart&#160;is&#160;shown&#160;in&#160;Figure&#160;<a href="A Layered Grammar of Graphicss.html#22">16.&#160;</a>The&#160;code&#160;for&#160;these<br/>plots&#160;corresponds&#160;to&#160;the&#160;code&#160;above,&#160;but&#160;the&#160;<i>x</i>-axis&#160;is&#160;mapped&#160;to&#160;clarity&#160;instead&#160;of&#160;a&#160;con-<br/>stant.<br/>
+Figure&#160;15.<br/>
+Pie&#160;chart&#160;(left)&#160;and&#160;bullseye&#160;chart&#160;(right)&#160;showing&#160;the&#160;distribution&#160;of&#160;diamonds&#160;across&#160;clarity&#160;(I1&#160;is<br/>
+worst,&#160;IF&#160;is&#160;best).&#160;A&#160;bullseye&#160;chart&#160;is&#160;the&#160;polar&#160;equivalent&#160;of&#160;the&#160;spineplot:&#160;in&#160;the&#160;pie&#160;chart,&#160;categories&#160;have&#160;equal<br/>radius&#160;and&#160;variable&#160;angle;&#160;in&#160;the&#160;radial&#160;chart,&#160;categories&#160;have&#160;equal&#160;angle&#160;and&#160;variable&#160;radius.<br/>
+<hr/>
+<a name=22></a><img src="A Layered Grammar of Graphics-22_1.jpg"/><br/>
+<img src="A Layered Grammar of Graphics-22_2.jpg"/><br/>
+A&#160;LAYERED&#160;GRAMMAR&#160;OF&#160;GRAPHICS<br/>
+<b>23</b><br/>
+Figure&#160;16.<br/>
+Bar&#160;chart&#160;(left)&#160;and&#160;equivalent&#160;Coxcomb&#160;plot&#160;(right)&#160;of&#160;clarity&#160;distribution.&#160;The&#160;Coxcomb&#160;plot&#160;is&#160;a<br/>
+bar&#160;chart&#160;in&#160;polar&#160;coordinates.&#160;Note&#160;that&#160;the&#160;categories&#160;abut&#160;in&#160;the&#160;Coxcomb,&#160;but&#160;are&#160;separated&#160;in&#160;the&#160;bar&#160;chart:<br/>this&#160;is&#160;an&#160;example&#160;of&#160;a&#160;graphical&#160;convention&#160;that&#160;differs&#160;in&#160;different&#160;coordinate&#160;systems.<br/>
+<b>6.3</b><br/>
+<b>TRANSFORMATIONS</b><br/>
+There&#160;are&#160;three&#160;ways&#160;to&#160;transform&#160;values&#160;in&#160;ggplot2:&#160;by&#160;transforming&#160;the&#160;data,&#160;by<br/>
+transforming&#160;the&#160;scales,&#160;or&#160;by&#160;transforming&#160;the&#160;coordinate&#160;system.&#160;Transforming&#160;the&#160;data&#160;or<br/>the&#160;scales&#160;produces&#160;graphs&#160;that&#160;look&#160;very&#160;similar,&#160;but&#160;the&#160;axes&#160;(and&#160;grid&#160;lines)&#160;are&#160;different:<br/>everything&#160;else&#160;remains&#160;the&#160;same.&#160;This&#160;is&#160;because&#160;statistics&#160;operate&#160;on&#160;data&#160;that&#160;has&#160;been<br/>transformed&#160;by&#160;the&#160;scale.&#160;Figure&#160;<a href="A Layered Grammar of Graphicss.html#22">17&#160;</a>shows&#160;an&#160;example&#160;of&#160;this&#160;using&#160;a&#160;scatterplot&#160;with&#160;a<br/>smoothed&#160;fit.<br/>
+Transforming&#160;the&#160;coordinate&#160;system&#160;does&#160;something&#160;quite&#160;different,&#160;as&#160;shown&#160;in&#160;Fig-<br/>
+ure&#160;<a href="A Layered Grammar of Graphicss.html#23">18.&#160;</a>The&#160;coordinate&#160;transformation&#160;occurs&#160;at&#160;the&#160;very&#160;end&#160;of&#160;the&#160;plotting&#160;process,&#160;and<br/>alters&#160;the&#160;appearance&#160;of&#160;geoms.&#160;Here,&#160;the&#160;smooth&#160;is&#160;performed&#160;on&#160;the&#160;raw&#160;data,&#160;producing<br/>a&#160;straight&#160;line,&#160;but&#160;is&#160;then&#160;stretched&#160;into&#160;the&#160;new&#160;logarithmic&#160;coordinate&#160;system.<br/>
+We&#160;can&#160;also&#160;use&#160;the&#160;scales&#160;and&#160;coordinate&#160;system&#160;together&#160;to&#160;display&#160;a&#160;smooth&#160;calculated<br/>
+on&#160;the&#160;logged&#160;data&#160;and&#160;then&#160;back-transform&#160;it&#160;to&#160;the&#160;original&#160;scale.&#160;This&#160;is&#160;shown&#160;in&#160;Fig-<br/>ure&#160;<a href="A Layered Grammar of Graphicss.html#23">19.&#160;</a>This&#160;is&#160;equivalent&#160;to&#160;fitting&#160;the&#160;model&#160;log<i>(y)&#160;</i>∼&#160;log<i>(x)&#160;</i>and&#160;then&#160;back-transforming<br/>predicted&#160;values.<br/>
+Figure&#160;17.<br/>
+Transforming&#160;the&#160;data&#160;(left)&#160;versus&#160;transforming&#160;the&#160;scale&#160;(right).&#160;From&#160;a&#160;distance&#160;the&#160;plots&#160;look<br/>
+identical.&#160;Close&#160;inspection&#160;is&#160;required&#160;to&#160;see&#160;that&#160;the&#160;scales&#160;and&#160;minor&#160;grid&#160;lines&#160;are&#160;different.&#160;Transforming&#160;the<br/>scale&#160;is&#160;to&#160;be&#160;preferred&#160;as&#160;the&#160;axes&#160;are&#160;labeled&#160;according&#160;to&#160;the&#160;original&#160;data,&#160;and&#160;so&#160;are&#160;easier&#160;to&#160;interpret.&#160;The<br/>presentation&#160;of&#160;the&#160;labels&#160;still&#160;requires&#160;work.<br/>
+<hr/>
+<a name=23></a><img src="A Layered Grammar of Graphics-23_1.jpg"/><br/>
+<img src="A Layered Grammar of Graphics-23_2.jpg"/><br/>
+<b>24</b><br/>
+H.&#160;WICKHAM<br/>
+Figure&#160;18.<br/>
+Transforming&#160;the&#160;scales&#160;(left)&#160;versus&#160;transforming&#160;the&#160;coordinate&#160;system&#160;(right).&#160;Coordinate&#160;system<br/>
+transformations&#160;are&#160;the&#160;final&#160;step&#160;in&#160;drawing&#160;the&#160;graphic,&#160;and&#160;affect&#160;the&#160;shape&#160;of&#160;geometric&#160;objects.&#160;Here&#160;a&#160;straight<br/>line&#160;becomes&#160;a&#160;curve,&#160;and&#160;demonstrates&#160;why&#160;fitting&#160;a&#160;linear&#160;model&#160;to&#160;the&#160;untransformed&#160;data&#160;is&#160;such&#160;a&#160;bad&#160;idea.<br/>
+Figure&#160;19.<br/>
+Linear&#160;model&#160;fit&#160;to&#160;raw&#160;data&#160;(left)&#160;versus&#160;linear&#160;model&#160;fit&#160;to&#160;logged&#160;data,&#160;then&#160;back-transformed&#160;to<br/>
+original&#160;scale&#160;(right).<br/>
+Currently&#160;the&#160;placement&#160;of&#160;the&#160;tick&#160;marks&#160;is&#160;suboptimal,&#160;as&#160;raw&#160;versus&#160;transformation<br/>
+plus&#160;back-transformation&#160;generate&#160;different&#160;tick&#160;positions&#160;when&#160;arguably&#160;they&#160;should&#160;be<br/>
+the&#160;same.&#160;This&#160;would&#160;mean&#160;that&#160;the&#160;scales&#160;in&#160;Figure&#160;<a href="A Layered Grammar of Graphicss.html#23">18&#160;</a>should&#160;be&#160;the&#160;same.&#160;This&#160;has<br/>
+the&#160;drawback&#160;of&#160;concealing&#160;whether&#160;the&#160;transformation&#160;was&#160;applied&#160;to&#160;the&#160;scale&#160;or&#160;the<br/>
+coordinate&#160;system.&#160;The&#160;nature&#160;of&#160;the&#160;transformation&#160;would&#160;need&#160;to&#160;be&#160;indicated&#160;in&#160;some<br/>
+other&#160;way,&#160;either&#160;in&#160;the&#160;caption&#160;of&#160;the&#160;graphic&#160;or&#160;elsewhere&#160;on&#160;the&#160;plot.&#160;This&#160;raises&#160;an<br/>
+interesting&#160;philosophical&#160;question:&#160;should&#160;we&#160;be&#160;able&#160;to&#160;uniquely&#160;identify&#160;the&#160;specification<br/>
+of&#160;a&#160;graphic&#160;from&#160;its&#160;rendering?<br/>
+<b>7.&#160;A&#160;POETRY&#160;OF&#160;GRAPHICS?</b><br/>
+The&#160;grammar&#160;tells&#160;us&#160;what&#160;words&#160;make&#160;up&#160;our&#160;graphical&#160;“sentences,”&#160;but&#160;offers&#160;no<br/>
+advice&#160;on&#160;how&#160;to&#160;write&#160;well.&#160;How&#160;can&#160;we&#160;build&#160;on&#160;top&#160;of&#160;the&#160;grammar&#160;to&#160;help&#160;data&#160;analysts<br/>
+build&#160;compelling,&#160;revealing&#160;graphics?&#160;What&#160;would&#160;a&#160;poetry&#160;of&#160;graphics&#160;look&#160;like?&#160;The<br/>
+ideas&#160;in&#160;this&#160;section&#160;draw&#160;inspiration&#160;from&#160;the&#160;tools&#160;that&#160;word&#160;processors&#160;provide&#160;to&#160;try&#160;and<br/>
+help&#160;us&#160;write&#160;better.<br/>
+<hr/>
+<a name=24></a>A&#160;LAYERED&#160;GRAMMAR&#160;OF&#160;GRAPHICS<br/>
+<b>25</b><br/>
+With&#160;ggplot2,&#160;we&#160;already&#160;have&#160;the&#160;equivalent&#160;of&#160;a&#160;spellchecker:&#160;the&#160;plot&#160;simply<br/>
+will&#160;not&#160;work&#160;unless&#160;the&#160;components&#160;have&#160;been&#160;correctly&#160;specified.&#160;How&#160;about&#160;a&#160;gram-<br/>
+mar&#160;checker?&#160;This&#160;tool&#160;would&#160;identify&#160;common&#160;mistakes&#160;and&#160;warn&#160;the&#160;user.&#160;This&#160;is<br/>
+a&#160;helpful&#160;first&#160;step:&#160;a&#160;grammar&#160;checker&#160;ensures&#160;that&#160;you&#160;have&#160;not&#160;made&#160;any&#160;obvious<br/>
+mistakes,&#160;but&#160;will&#160;not&#160;significantly&#160;improve&#160;your&#160;prose,&#160;and&#160;sometimes&#160;the&#160;warnings<br/>
+may&#160;be&#160;incorrect.&#160;For&#160;graphics,&#160;some&#160;readily&#160;detected&#160;problems&#160;and&#160;possible&#160;solutions<br/>
+are:<br/>
+•&#160;Too&#160;many&#160;variables.&#160;It&#160;is&#160;hard&#160;to&#160;see&#160;the&#160;relationship&#160;between&#160;more&#160;than&#160;three&#160;vari-<br/>
+ables&#160;in&#160;a&#160;single&#160;panel:&#160;two&#160;position&#160;and&#160;one&#160;other.&#160;We&#160;should&#160;warn&#160;the&#160;user&#160;when&#160;too<br/>
+many&#160;aesthetics&#160;are&#160;used,&#160;and&#160;suggest&#160;alternatives,&#160;such&#160;as&#160;faceting.<br/>
+•&#160;Overplotting.&#160;It&#160;is&#160;easy&#160;to&#160;draw&#160;incorrect&#160;conclusions&#160;about&#160;the&#160;distribution&#160;of&#160;points<br/>
+in&#160;the&#160;presence&#160;of&#160;overplotting.&#160;There&#160;are&#160;many&#160;possible&#160;solutions.&#160;We&#160;could&#160;sup-<br/>
+plement&#160;the&#160;plot&#160;with&#160;the&#160;contours&#160;of&#160;a&#160;two-dimensional&#160;density&#160;estimate,&#160;or&#160;color<br/>
+each&#160;point&#160;by&#160;the&#160;local&#160;density&#160;<a href="A Layered Grammar of Graphicss.html#27">(Unwin&#160;et&#160;al.&#160;1996).&#160;</a>Other&#160;solutions&#160;are&#160;suggested<br/>
+in&#160;<a href="A Layered Grammar of Graphicss.html#26">Cleveland&#160;and&#160;McGill&#160;(1984),&#160;Carr&#160;et&#160;al.&#160;(1987),&#160;</a><a href="A Layered Grammar of Graphicss.html#27">Huang,&#160;McDonald,&#160;and&#160;Stuetzle</a><br/>
+<a href="A Layered Grammar of Graphicss.html#27">(1997).</a><br/>
+•&#160;Alphabetical&#160;ordering.&#160;Categorical&#160;variables&#160;are&#160;often&#160;displayed&#160;in&#160;alphabetical&#160;or-<br/>
+dering.&#160;<a href="A Layered Grammar of Graphicss.html#27">Wainer&#160;(2004)&#160;</a>called&#160;this&#160;mistake&#160;“Alabama&#160;first!”&#160;due&#160;to&#160;the&#160;propensity&#160;for<br/>
+states&#160;to&#160;be&#160;listed&#160;in&#160;alphabetical&#160;order.&#160;Ordering&#160;by&#160;some&#160;property&#160;of&#160;the&#160;data&#160;(e.g.,<br/>
+mean&#160;or&#160;median)&#160;often&#160;makes&#160;the&#160;plot&#160;more&#160;useful&#160;<a href="A Layered Grammar of Graphicss.html#26">(Becker,&#160;Cleveland,&#160;and&#160;Shyu</a><br/>
+<a href="A Layered Grammar of Graphicss.html#26">1996;&#160;Friendly&#160;and&#160;Kwan&#160;2003).</a><br/>
+•&#160;Polar&#160;coordinates.&#160;We&#160;know&#160;that&#160;humans&#160;are&#160;better&#160;at&#160;judging&#160;length&#160;than&#160;angle&#160;or<br/>
+area&#160;<a href="A Layered Grammar of Graphicss.html#26">(Cleveland&#160;and&#160;McGill&#160;1987),&#160;</a>and&#160;polar&#160;coordinates&#160;have&#160;a&#160;singularity&#160;at&#160;the<br/>
+origin&#160;that&#160;makes&#160;it&#160;difficult&#160;to&#160;judge&#160;angle&#160;for&#160;objects&#160;with&#160;small&#160;radius.&#160;Should&#160;we<br/>
+always&#160;warn&#160;users&#160;when&#160;they&#160;choose&#160;to&#160;use&#160;this&#160;coordinate&#160;system?<br/>
+We&#160;can&#160;also&#160;provide&#160;tools&#160;to&#160;help&#160;the&#160;analyst&#160;get&#160;started;&#160;instead&#160;of&#160;a&#160;blank&#160;page,&#160;we<br/>
+could&#160;start&#160;with&#160;a&#160;template,&#160;containing&#160;some&#160;potentially&#160;useful&#160;views.&#160;One&#160;approach&#160;is&#160;to<br/>
+calculate&#160;a&#160;measure&#160;of&#160;interest&#160;for&#160;a&#160;wide&#160;number&#160;of&#160;possible&#160;plots&#160;and&#160;then&#160;show&#160;the&#160;most<br/>
+interesting.&#160;This&#160;is&#160;the&#160;basic&#160;idea&#160;behind&#160;scagnostics&#160;<a href="A Layered Grammar of Graphicss.html#27">(Wilkinson,&#160;Anand,&#160;and&#160;Grossman</a><br/>
+<a href="A Layered Grammar of Graphicss.html#27">2005)&#160;</a>and&#160;projection&#160;pursuit&#160;<a href="A Layered Grammar of Graphicss.html#26">(Friedman&#160;1987;&#160;Cook&#160;et&#160;al.&#160;2008),&#160;</a>which&#160;explore&#160;the&#160;space<br/>
+of&#160;scatterplots&#160;generated&#160;by&#160;projection.&#160;We&#160;can&#160;also&#160;explore&#160;other&#160;parameter&#160;spaces,&#160;as&#160;the<br/>
+aspect&#160;ratio&#160;of&#160;the&#160;plot,&#160;as&#160;in&#160;<a href="A Layered Grammar of Graphicss.html#26">Heer&#160;and&#160;Agrawala&#160;(2006),&#160;</a>which&#160;create&#160;multiple&#160;plots&#160;each<br/>
+banking&#160;a&#160;different&#160;component&#160;to&#160;45◦&#160;(as&#160;recommended&#160;by&#160;<a href="A Layered Grammar of Graphicss.html#26">Cleveland&#160;(1993)).&#160;</a>Similarly,<br/>
+instead&#160;of&#160;displaying&#160;the&#160;histogram&#160;with&#160;the&#160;optimal&#160;bin&#160;width,&#160;we&#160;could&#160;display&#160;the&#160;five<br/>
+or&#160;ten&#160;most&#160;revealing.<br/>
+Beyond&#160;that,&#160;it&#160;seems&#160;difficult&#160;to&#160;see&#160;how&#160;to&#160;do&#160;much&#160;more&#160;algorithmically,&#160;and&#160;we<br/>
+need&#160;to&#160;turn&#160;to&#160;education&#160;and&#160;training.&#160;The&#160;grammar&#160;provides&#160;a&#160;good&#160;foundation&#160;for&#160;teach-<br/>
+ing,&#160;as&#160;it&#160;helps&#160;students&#160;to&#160;see&#160;the&#160;deeper&#160;themes&#160;underlying&#160;different&#160;graphics,&#160;as&#160;well&#160;as<br/>
+providing&#160;a&#160;tool&#160;for&#160;describing&#160;and&#160;drawing&#160;graphics.<br/>
+<hr/>
+<a name=25></a><b>26</b><br/>
+H.&#160;WICKHAM<br/>
+<b>8.&#160;CONCLUSIONS</b><br/>
+The&#160;aim&#160;of&#160;the&#160;grammar&#160;is&#160;to&#160;“bring&#160;together&#160;in&#160;a&#160;coherent&#160;way&#160;things&#160;that&#160;previously<br/>
+appeared&#160;unrelated&#160;and&#160;which&#160;also&#160;will&#160;provide&#160;a&#160;basis&#160;for&#160;dealing&#160;systematically&#160;with&#160;new<br/>
+situations”&#160;<a href="A Layered Grammar of Graphicss.html#26">(Cox&#160;1978).&#160;</a>How&#160;well&#160;have&#160;we&#160;succeeded?<br/>
+With&#160;the&#160;histogram,&#160;we&#160;saw&#160;how&#160;a&#160;familiar&#160;graphic&#160;can&#160;be&#160;broken&#160;into&#160;its&#160;compo-<br/>
+nent&#160;parts,&#160;and&#160;then&#160;those&#160;parts&#160;changed&#160;independently&#160;to&#160;get&#160;variations&#160;on&#160;an&#160;old&#160;friend.<br/>
+In&#160;the&#160;polar&#160;coordinates&#160;examples,&#160;we&#160;saw&#160;the&#160;deep&#160;similarities&#160;that&#160;underlie&#160;the&#160;bar<br/>
+chart,&#160;pie&#160;chart,&#160;and&#160;Coxcomb&#160;chart.&#160;We&#160;also&#160;accidentally&#160;created&#160;an&#160;unusual&#160;chart,&#160;the<br/>
+bullseye&#160;plot,&#160;and&#160;saw&#160;how&#160;it&#160;is&#160;like&#160;the&#160;polar&#160;equivalent&#160;of&#160;the&#160;spineplot.&#160;The&#160;trans-<br/>
+formation&#160;examples&#160;showed&#160;the&#160;usefulness&#160;of&#160;multiple&#160;transformation&#160;stages,&#160;and&#160;how<br/>
+we&#160;can&#160;mimic&#160;the&#160;common&#160;statistical&#160;practice&#160;of&#160;back-transformation&#160;using&#160;graphics<br/>
+alone.<br/>
+One&#160;area&#160;where&#160;this&#160;grammar&#160;is&#160;not&#160;so&#160;strong&#160;is&#160;area&#160;plots:&#160;bar&#160;charts,&#160;spineplots,&#160;his-<br/>
+tograms,&#160;mosaic&#160;plots,&#160;etc.&#160;<a href="A Layered Grammar of Graphicss.html#26">(Hartigan&#160;and&#160;Kleiner&#160;1981;&#160;Hofmann&#160;2003).&#160;</a>Whereas&#160;they&#160;can<br/>
+be&#160;constructed&#160;with&#160;the&#160;grammar,&#160;it&#160;gives&#160;no&#160;great&#160;insight&#160;into&#160;their&#160;underlying&#160;structure,&#160;or<br/>
+how&#160;we&#160;can&#160;create&#160;new,&#160;useful,&#160;variations.&#160;This&#160;suggests&#160;that&#160;it&#160;may&#160;be&#160;fruitful&#160;to&#160;describe<br/>
+“subgrammars”&#160;for&#160;particular&#160;families&#160;of&#160;plots.<br/>
+The&#160;layered&#160;grammar&#160;does&#160;not&#160;include&#160;user&#160;interaction&#160;with&#160;the&#160;plot;&#160;all&#160;plots&#160;are&#160;static<br/>
+and&#160;separate.&#160;Clearly&#160;there&#160;is&#160;huge&#160;scope&#160;for&#160;adding&#160;interaction&#160;to&#160;this&#160;grammar.&#160;Some<br/>
+types&#160;of&#160;interaction&#160;will&#160;be&#160;easier&#160;to&#160;add&#160;than&#160;others,&#160;for&#160;example,&#160;connecting&#160;a&#160;slider<br/>
+to&#160;the&#160;bin&#160;width&#160;of&#160;a&#160;histogram.&#160;Here&#160;we&#160;connect&#160;some&#160;user&#160;interface&#160;element&#160;to&#160;some<br/>
+specification&#160;of&#160;the&#160;plot.&#160;This&#160;type&#160;of&#160;interaction&#160;includes&#160;zooming&#160;and&#160;panning&#160;(changing<br/>
+scale&#160;limits),&#160;but&#160;not&#160;linked&#160;brushing.&#160;Linked&#160;brushing&#160;is&#160;an&#160;example&#160;of&#160;interaction&#160;with&#160;the<br/>
+underlying&#160;data,&#160;and&#160;incorporating&#160;this&#160;type&#160;of&#160;interaction&#160;into&#160;the&#160;grammar&#160;will&#160;require<br/>
+deeper&#160;thought.&#160;Speed&#160;is&#160;also&#160;a&#160;challenge;&#160;to&#160;be&#160;seamlessly&#160;perceived&#160;an&#160;interactive&#160;graphic<br/>
+must&#160;be&#160;updated&#160;multiple&#160;times&#160;a&#160;second,&#160;whereas&#160;many&#160;ggplot2&#160;graphics&#160;take&#160;over&#160;a<br/>
+second&#160;to&#160;draw.<br/>
+The&#160;grammar&#160;gives&#160;no&#160;insight&#160;into&#160;how&#160;to&#160;display&#160;objects&#160;other&#160;than&#160;data&#160;frames.<br/>
+How&#160;can&#160;we&#160;visualize&#160;mixed&#160;effects&#160;models,&#160;MANOVAs,&#160;clusterings,&#160;or&#160;classifications?<br/>
+One&#160;can&#160;use&#160;the&#160;default&#160;visualization&#160;provided&#160;by&#160;many&#160;R&#160;packages,&#160;but&#160;these&#160;meth-<br/>
+ods&#160;generally&#160;offer&#160;little&#160;flexibility,&#160;only&#160;allowing&#160;you&#160;to&#160;produce&#160;the&#160;single&#160;plot&#160;that<br/>
+the&#160;package&#160;author&#160;thought&#160;would&#160;be&#160;most&#160;useful.&#160;Alternatively,&#160;you&#160;can&#160;create&#160;a&#160;cus-<br/>
+tom&#160;visualization&#160;by&#160;piecing&#160;together&#160;the&#160;necessary&#160;data&#160;and&#160;using&#160;ggplot2,&#160;but&#160;this<br/>
+quickly&#160;grows&#160;tiresome.&#160;Some&#160;thoughts&#160;on&#160;how&#160;to&#160;achieve&#160;a&#160;happy&#160;medium&#160;between<br/>
+these&#160;two&#160;extremes&#160;are&#160;included&#160;in&#160;<a href="A Layered Grammar of Graphicss.html#27">Wickham&#160;(2009),&#160;</a>but&#160;there&#160;is&#160;much&#160;work&#160;yet&#160;to&#160;be<br/>
+done.<br/>
+The&#160;grammar&#160;is&#160;powerful&#160;and&#160;useful,&#160;but&#160;not&#160;all&#160;encompassing.&#160;As&#160;well&#160;as&#160;specializing<br/>
+the&#160;grammar&#160;for&#160;particular&#160;families&#160;of&#160;graphics,&#160;we&#160;also&#160;need&#160;to&#160;support&#160;the&#160;creation&#160;of<br/>
+interesting&#160;and&#160;revealing&#160;plots.&#160;The&#160;ideas&#160;outlined&#160;in&#160;the&#160;last&#160;section&#160;suggest&#160;ways&#160;to&#160;build<br/>
+on&#160;top&#160;of&#160;the&#160;grammar&#160;to&#160;support&#160;graphical&#160;data&#160;analysis&#160;and&#160;exploration.&#160;ggplot2&#160;is<br/>
+available&#160;from&#160;<a href="http://had.co.nz/ggplot2"><i>http://&#160;had.co.nz/&#160;ggplot2</i></a>.<br/>
+<hr/>
+<a name=26></a>A&#160;LAYERED&#160;GRAMMAR&#160;OF&#160;GRAPHICS<br/>
+<b>27</b><br/>
+<b>SUPPLEMENTAL&#160;MATERIALS</b><br/>
+<b>R&#160;code&#160;and&#160;data:&#160;</b>R&#160;code&#160;to&#160;reproduce&#160;“Napoleon’s&#160;march”&#160;(minard.r),&#160;location&#160;of&#160;cities<br/>
+in&#160;“Napoleon’s&#160;March”&#160;by&#160;Minard&#160;(minard-cities.txt),&#160;troop&#160;movement&#160;data&#160;(minard-<br/>troops.txt),&#160;and&#160;R&#160;code&#160;to&#160;reproduce&#160;all&#160;figures&#160;in&#160;this&#160;article&#160;(layered-grammar.r).&#160;(Sup-<br/>plements.zip)<br/>
+<b>ACKNOWLEDGMENT</b><br/>
+This&#160;material&#160;is&#160;based&#160;upon&#160;work&#160;supported&#160;by&#160;the&#160;National&#160;Science&#160;Foundation&#160;under&#160;grant&#160;0706949,&#160;and<br/>
+appears&#160;in&#160;chapter&#160;2&#160;of&#160;<a href="A Layered Grammar of Graphicss.html#27">Wickham&#160;(2008).</a><br/>
+<i>[Received&#160;August&#160;2007.&#160;Revised&#160;April&#160;2009.]</i><br/>
+<b>REFERENCES</b><br/>
+Becker,&#160;R.&#160;A.,&#160;Cleveland,&#160;W.&#160;S.,&#160;and&#160;Shyu,&#160;M.-J.&#160;(1996),&#160;“The&#160;Visual&#160;Design&#160;and&#160;Control&#160;of&#160;Trellis&#160;Display,”<br/>
+<i>Journal&#160;of&#160;Computational&#160;and&#160;Graphical&#160;Statistics</i>,&#160;5&#160;(2),&#160;123–155.&#160;<a href="A Layered Grammar of Graphicss.html#24">[25]</a><br/>
+Bertin,&#160;J.&#160;(1983),&#160;<i>Semiology&#160;of&#160;Graphics</i>,&#160;Madison,&#160;WI:&#160;University&#160;of&#160;Wisconsin&#160;Press.&#160;<a href="A Layered Grammar of Graphicss.html#3">[4]</a><br/>
+Carr,&#160;D.&#160;B.,&#160;Littlefield,&#160;R.&#160;J.,&#160;Nicholson,&#160;W.&#160;L.,&#160;and&#160;Littlefield,&#160;J.&#160;S.&#160;(1987),&#160;“Scatterplot&#160;Matrix&#160;Techniques&#160;for<br/>
+Large&#160;<i>N</i>,”&#160;<i>Journal&#160;of&#160;the&#160;American&#160;Statistical&#160;Association</i>,&#160;82&#160;(398),&#160;424–436.&#160;<a href="A Layered Grammar of Graphicss.html#24">[25]</a><br/>
+Chambers,&#160;J.,&#160;Cleveland,&#160;W.,&#160;Kleiner,&#160;B.,&#160;and&#160;Tukey,&#160;P.&#160;(1983),&#160;<i>Graphical&#160;Methods&#160;for&#160;Data&#160;Analysis</i>,&#160;New&#160;York:<br/>
+Chapman&#160;and&#160;Hall.&#160;<a href="A Layered Grammar of Graphicss.html#11">[12]</a><br/>
+Cleveland,&#160;W.&#160;(1993),&#160;“A&#160;Model&#160;for&#160;Studying&#160;Display&#160;Methods&#160;of&#160;Statistical&#160;Graphics,”&#160;<i>Journal&#160;of&#160;Computational</i><br/>
+<i>and&#160;Graphical&#160;Statistics</i>,&#160;2,&#160;323–364;&#160;available&#160;at&#160;<a href="http://stat.bell-labs.com/doc/93.4.ps"><i>http://&#160;stat.bell-labs.com/&#160;doc/&#160;93.4.ps</i></a>.&#160;<a href="A Layered Grammar of Graphicss.html#24">[25]</a><br/>
+Cleveland,&#160;W.&#160;S.,&#160;and&#160;McGill,&#160;R.&#160;(1984),&#160;“Graphical&#160;Perception:&#160;Theory,&#160;Experimentation&#160;and&#160;Application&#160;to&#160;the<br/>
+Development&#160;of&#160;Graphical&#160;Methods,”&#160;<i>Journal&#160;of&#160;the&#160;American&#160;Statistical&#160;Association</i>,&#160;79&#160;(387),&#160;531–554.<br/>
+<a href="A Layered Grammar of Graphicss.html#24">[25]</a><br/>
+(1987),&#160;“Graphical&#160;Perception:&#160;The&#160;Visual&#160;Decoding&#160;of&#160;Quantitative&#160;Information&#160;on&#160;Graphical&#160;Displays<br/>
+of&#160;Data,”&#160;<i>Journal&#160;of&#160;the&#160;Royal&#160;Statistical&#160;Society,&#160;Ser.&#160;A</i>,&#160;150&#160;(3),&#160;192–229.&#160;<a href="A Layered Grammar of Graphicss.html#24">[25]</a><br/>
+Cook,&#160;D.,&#160;Lee,&#160;E.-K.,&#160;Buja,&#160;A.,&#160;and&#160;Wickham,&#160;H.&#160;(2008),&#160;“Grand&#160;Tours,&#160;Projection&#160;Pursuit&#160;Guided&#160;Tours&#160;and<br/>
+Manual&#160;Controls,”&#160;in&#160;<i>Handbook&#160;of&#160;Data&#160;Visualization.&#160;Springer&#160;Handbooks&#160;of&#160;Computational&#160;Statistics</i>,&#160;eds.<br/>C.&#160;Chen,&#160;W.&#160;Härdle,&#160;and&#160;A.&#160;Unwin,&#160;Heidelberg:&#160;Springer,&#160;chapter&#160;III.2,&#160;pp.&#160;295–314.&#160;<a href="A Layered Grammar of Graphicss.html#24">[25]</a><br/>
+Cox,&#160;D.&#160;R.&#160;(1978),&#160;“Some&#160;Remarks&#160;on&#160;the&#160;Role&#160;in&#160;Statistics&#160;of&#160;Graphical&#160;Methods,”&#160;<i>Applied&#160;Statistics</i>,&#160;27&#160;(1),<br/>
+4–9.&#160;<a href="A Layered Grammar of Graphicss.html#2">[3,26]</a><br/>
+Friedman,&#160;J.&#160;H.&#160;(1987),&#160;“Exploratory&#160;Projection&#160;Pursuit,”&#160;<i>Journal&#160;of&#160;American&#160;Statistical&#160;Association</i>,&#160;82,&#160;249–<br/>
+266.&#160;<a href="A Layered Grammar of Graphicss.html#24">[25]</a><br/>
+Friendly,&#160;M.,&#160;and&#160;Kwan,&#160;E.&#160;(2003),&#160;“Effect&#160;Ordering&#160;for&#160;Data&#160;Displays,”&#160;<i>Computational&#160;Statistics&#160;&amp;&#160;Data&#160;Analy-</i><br/>
+<i>sis</i>,&#160;43&#160;(4),&#160;509–539,&#160;doi:&#160;<a href="http://dx.doi.org/10.1016/S0167-9473(02)00290-6"><i>http://&#160;dx.doi.org/&#160;10.1016/&#160;S0167-9473(02)00290-6</i></a>.&#160;<a href="A Layered Grammar of Graphicss.html#24">[25]</a><br/>
+Hartigan,&#160;J.&#160;A.,&#160;and&#160;Kleiner,&#160;B.&#160;(1981),&#160;“Mosaics&#160;for&#160;Contingency&#160;Tables,”&#160;in&#160;<i>Computer&#160;Science&#160;and&#160;Statistics:</i><br/>
+<i>Proceedings&#160;of&#160;the&#160;13th&#160;Symposium&#160;on&#160;the&#160;Interface</i>,&#160;Fairfax&#160;Station,&#160;VA:&#160;Interface&#160;Foundation&#160;of&#160;North<br/>
+America,&#160;pp.&#160;268–273.&#160;<a href="A Layered Grammar of Graphicss.html#25">[26]</a><br/>
+Heer,&#160;J.,&#160;and&#160;Agrawala,&#160;M.&#160;(2006),&#160;“Multi-Scale&#160;Banking&#160;to&#160;45&#160;Degrees,”&#160;<i>IEEE&#160;Transactions&#160;on&#160;Visualization</i><br/>
+<i>and&#160;Computer&#160;Graphics</i>,&#160;12&#160;(5),&#160;available&#160;at&#160;<a href="http://vis.berkeley.edu/papers/banking/"><i>http://&#160;vis.berkeley.edu/&#160;papers/&#160;banking/&#160;</i></a>.&#160;<a href="A Layered Grammar of Graphicss.html#24">[25]</a><br/>
+Hofmann,&#160;H.&#160;(2003),&#160;“Constructing&#160;and&#160;Reading&#160;Mosaicplots,”&#160;<i>Computational&#160;Statistics&#160;and&#160;Data&#160;Analysis</i>,&#160;43<br/>
+(4),&#160;565–580.&#160;<a href="A Layered Grammar of Graphicss.html#25">[26]</a><br/>
+<hr/>
+<a name=27></a><b>28</b><br/>
+H.&#160;WICKHAM<br/>
+Huang,&#160;C.,&#160;McDonald,&#160;J.&#160;A.,&#160;and&#160;Stuetzle,&#160;W.&#160;(1997),&#160;“Variable&#160;Resolution&#160;Bivariate&#160;Plots,”&#160;<i>Journal&#160;of&#160;Compu-</i><br/>
+<i>tational&#160;and&#160;Graphical&#160;Statistics</i>,&#160;6,&#160;383–396.&#160;<a href="A Layered Grammar of Graphicss.html#24">[25]</a><br/>
+Nightingale,&#160;F.&#160;(1857),&#160;<i>Notes&#160;on&#160;Matters&#160;Affecting&#160;the&#160;Health,&#160;Efficiency&#160;and&#160;Hospital&#160;Administration&#160;of&#160;the</i><br/>
+<i>British&#160;Army</i>,&#160;London:&#160;Private&#160;publication.&#160;<a href="A Layered Grammar of Graphicss.html#21">[22]</a><br/>
+OED&#160;Online&#160;(1989),&#160;<i>The&#160;Oxford&#160;English&#160;Dictionary&#160;</i>(2nd&#160;ed.),&#160;Oxford&#160;University&#160;Press.&#160;Available&#160;at&#160;<a href="http://dictionary.oed.com/cgi/entry/50097652"><i>http://</i></a><br/>
+<a href="http://dictionary.oed.com/cgi/entry/50097652"><i>dictionary.oed.com/&#160;cgi/&#160;entry/&#160;50097652</i></a>.&#160;<a href="A Layered Grammar of Graphicss.html#2">[3]</a><br/>
+Unwin,&#160;A.&#160;R.,&#160;Hawkins,&#160;G.,&#160;Hofmann,&#160;H.,&#160;and&#160;Siegl,&#160;B.&#160;(1996),&#160;“Interactive&#160;Graphics&#160;for&#160;Data&#160;Sets&#160;With&#160;Missing<br/>
+Values—MANET,”&#160;<i>Journal&#160;of&#160;Computational&#160;and&#160;Graphical&#160;Statistics</i>,&#160;5&#160;(2),&#160;113–122.&#160;<a href="A Layered Grammar of Graphicss.html#24">[25]</a><br/>
+Wainer,&#160;H.&#160;(2004),&#160;<i>Graphic&#160;Discovery:&#160;A&#160;Trout&#160;in&#160;the&#160;Milk&#160;and&#160;Other&#160;Visual&#160;Adventures</i>,&#160;Princeton&#160;University<br/>
+Press.&#160;<a href="A Layered Grammar of Graphicss.html#24">[25]</a><br/>
+Wickham,&#160;H.&#160;(2005),&#160;“reshape:&#160;Flexibly&#160;Reshape&#160;Data,”&#160;R&#160;package&#160;version&#160;0.7.1,&#160;available&#160;at&#160;<a href="http://had.co.nz/reshape/"><i>http://&#160;had.co.nz/</i></a><br/>
+<a href="http://had.co.nz/reshape/"><i>reshape/&#160;</i>.&#160;</a><a href="A Layered Grammar of Graphicss.html#18">[19]</a><br/>
+(2008),&#160;“Practical&#160;Tools&#160;for&#160;Exploring&#160;Data&#160;and&#160;Models,”&#160;Ph.D.&#160;thesis,&#160;Iowa&#160;State&#160;University,&#160;available<br/>
+at&#160;<a href="http://had.co.nz/thesis"><i>http://&#160;had.co.nz/&#160;thesis</i></a>.&#160;<a href="A Layered Grammar of Graphicss.html#26">[27]</a><br/>
+(2009),&#160;<i>ggplot2:&#160;Elegant&#160;Graphics&#160;for&#160;Data&#160;Analysis:&#160;Use&#160;R</i>,&#160;Springer.&#160;<a href="A Layered Grammar of Graphicss.html#25">[26]</a><br/>
+Wilkinson,&#160;L.&#160;(2005),&#160;<i>The&#160;Grammar&#160;of&#160;Graphics&#160;</i>(2nd&#160;ed.).&#160;<i>Statistics&#160;and&#160;Computing</i>,&#160;New&#160;York:&#160;Springer.&#160;<a href="A Layered Grammar of Graphicss.html#13">[14,18]</a><br/>
+Wilkinson,&#160;L.,&#160;Anand,&#160;A.,&#160;and&#160;Grossman,&#160;R.&#160;(2005),&#160;“Graph-Theoretic&#160;Scagnostics,”&#160;in&#160;<i>IEEE&#160;Symposium&#160;on</i><br/>
+<i>Information&#160;Visualization</i>,&#160;pp.&#160;157–164.&#160;<a href="A Layered Grammar of Graphicss.html#3">[4,25]</a><br/>
+<hr/>
+<a name="outline"></a><h1>Document Outline</h1>
+<ul>
+<li><a href="A Layered Grammar of Graphicss.html#2">Introduction</a></li>
+<li><a href="A Layered Grammar of Graphicss.html#3">How to Build a Plot</a>
+<ul>
+<li><a href="A Layered Grammar of Graphicss.html#3">A Basic Plot</a></li>
+<li><a href="A Layered Grammar of Graphicss.html#5">A More Complicated Plot</a></li>
+</ul>
+</li>
+<li><a href="A Layered Grammar of Graphicss.html#7">Components of the Layered Grammar</a>
+<ul>
+<li><a href="A Layered Grammar of Graphicss.html#8">Layers</a>
+<ul>
+<li><a href="A Layered Grammar of Graphicss.html#9">Data and Mapping</a></li>
+<li><a href="A Layered Grammar of Graphicss.html#9">Statistical Transformation</a></li>
+<li><a href="A Layered Grammar of Graphicss.html#10">Geometric Object</a></li>
+<li><a href="A Layered Grammar of Graphicss.html#11">Position Adjustment</a></li>
+</ul>
+</li>
+<li><a href="A Layered Grammar of Graphicss.html#11">Scales</a></li>
+<li><a href="A Layered Grammar of Graphicss.html#12">Coordinate System</a></li>
+<li><a href="A Layered Grammar of Graphicss.html#12">Faceting</a></li>
+</ul>
+</li>
+<li><a href="A Layered Grammar of Graphicss.html#13">A Hierarchy of Defaults</a></li>
+<li><a href="A Layered Grammar of Graphicss.html#16">An Embedded Grammar</a></li>
+<li><a href="A Layered Grammar of Graphicss.html#19">Implications of the Layered Grammar</a>
+<ul>
+<li><a href="A Layered Grammar of Graphicss.html#19">Histograms</a></li>
+<li><a href="A Layered Grammar of Graphicss.html#21">Polar Coordinates</a></li>
+<li><a href="A Layered Grammar of Graphicss.html#22">Transformations</a></li>
+</ul>
+</li>
+<li><a href="A Layered Grammar of Graphicss.html#23">A Poetry of Graphics?</a></li>
+<li><a href="A Layered Grammar of Graphicss.html#25">Conclusions</a></li>
+<li><a href="A Layered Grammar of Graphicss.html#26">Supplemental Materials</a></li>
+<li><a href="A Layered Grammar of Graphicss.html#26">Acknowledgment</a></li>
+<li><a href="A Layered Grammar of Graphicss.html#26">References</a></li>
+</ul>
+<hr/>
+</body>
+</html>

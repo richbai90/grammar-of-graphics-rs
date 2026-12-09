@@ -1,0 +1,61 @@
+<svg width="500" height="350" viewBox="0 0 500 350" xmlns="http://www.w3.org/2000/svg">
+<rect x="0" y="0" width="500" height="350" opacity="1" fill="#FFFFFF" stroke="none"/>
+<text x="250" y="18" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="14.516129032258064" opacity="1" fill="#000000">
+geom_boxplot
+</text>
+<rect x="100" y="52" width="382" height="224" opacity="1" fill="#EBF0F5" stroke="none"/>
+<rect x="225" y="52" width="1" height="224" opacity="1" fill="none" stroke="#FFFFFF"/>
+<rect x="269" y="52" width="1" height="224" opacity="1" fill="none" stroke="#FFFFFF"/>
+<rect x="312" y="52" width="1" height="224" opacity="1" fill="none" stroke="#FFFFFF"/>
+<rect x="356" y="52" width="1" height="224" opacity="1" fill="none" stroke="#FFFFFF"/>
+<rect x="100" y="266" width="382" height="1" opacity="1" fill="none" stroke="#FFFFFF"/>
+<rect x="100" y="186" width="382" height="1" opacity="1" fill="none" stroke="#FFFFFF"/>
+<rect x="100" y="105" width="382" height="1" opacity="1" fill="none" stroke="#FFFFFF"/>
+<polyline fill="none" opacity="1" stroke="#595959" stroke-width="1" points="225,81 225,264 "/>
+<rect x="206" y="167" width="39" height="42" opacity="1" fill="#595959" stroke="none"/>
+<rect x="206" y="167" width="39" height="42" opacity="1" fill="none" stroke="#595959"/>
+<polyline fill="none" opacity="1" stroke="#595959" stroke-width="2" points="206,188 245,188 "/>
+<polyline fill="none" opacity="1" stroke="#595959" stroke-width="1" points="268,52 268,194 "/>
+<rect x="249" y="97" width="39" height="48" opacity="1" fill="#595959" stroke="none"/>
+<rect x="249" y="97" width="39" height="48" opacity="1" fill="none" stroke="#595959"/>
+<polyline fill="none" opacity="1" stroke="#595959" stroke-width="2" points="249,121 288,121 "/>
+<polyline fill="none" opacity="1" stroke="#595959" stroke-width="1" points="312,52 312,160 "/>
+<rect x="293" y="52" width="39" height="34" opacity="1" fill="#595959" stroke="none"/>
+<rect x="293" y="52" width="39" height="34" opacity="1" fill="none" stroke="#595959"/>
+<polyline fill="none" opacity="1" stroke="#595959" stroke-width="2" points="293,69 332,69 "/>
+<polyline fill="none" opacity="1" stroke="#595959" stroke-width="1" points="355,61 355,221 "/>
+<rect x="336" y="124" width="39" height="41" opacity="1" fill="#595959" stroke="none"/>
+<rect x="336" y="124" width="39" height="41" opacity="1" fill="none" stroke="#595959"/>
+<polyline fill="none" opacity="1" stroke="#595959" stroke-width="2" points="336,144 375,144 "/>
+<text x="225" y="282" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
+a
+</text>
+<rect x="225" y="276" width="0" height="4" opacity="1" fill="none" stroke="#000000"/>
+<text x="269" y="282" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
+b
+</text>
+<rect x="269" y="276" width="0" height="4" opacity="1" fill="none" stroke="#000000"/>
+<text x="312" y="282" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
+d
+</text>
+<rect x="312" y="276" width="0" height="4" opacity="1" fill="none" stroke="#000000"/>
+<text x="356" y="282" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
+c
+</text>
+<rect x="356" y="276" width="0" height="4" opacity="1" fill="none" stroke="#000000"/>
+<text x="291" y="302" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="10.483870967741936" opacity="1" fill="#000000">
+x
+</text>
+<text x="94" y="266" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
+0
+</text>
+<text x="94" y="186" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
+20
+</text>
+<text x="94" y="105" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
+40
+</text>
+<text x="44" y="164" dy="0.5ex" text-anchor="middle" font-family="sans-serif" font-size="10.483870967741936" opacity="1" fill="#000000" transform="rotate(270, 44, 164)">
+y
+</text>
+</svg>

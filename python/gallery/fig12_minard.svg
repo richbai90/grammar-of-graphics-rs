@@ -1,0 +1,78 @@
+<svg width="900" height="500" viewBox="0 0 900 500" xmlns="http://www.w3.org/2000/svg">
+<rect x="0" y="0" width="900" height="500" opacity="1" fill="#FFFFFF" stroke="none"/>
+<text x="450" y="18" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="14.516129032258064" opacity="1" fill="#000000">
+Fig. 12 - Minard&apos;s march (illustrative)
+</text>
+<rect x="100" y="52" width="632" height="374" opacity="1" fill="#EBF0F5" stroke="none"/>
+<rect x="171" y="52" width="1" height="374" opacity="1" fill="none" stroke="#FFFFFF"/>
+<rect x="387" y="52" width="1" height="374" opacity="1" fill="none" stroke="#FFFFFF"/>
+<rect x="603" y="52" width="1" height="374" opacity="1" fill="none" stroke="#FFFFFF"/>
+<rect x="100" y="363" width="632" height="1" opacity="1" fill="none" stroke="#FFFFFF"/>
+<rect x="100" y="245" width="632" height="1" opacity="1" fill="none" stroke="#FFFFFF"/>
+<rect x="100" y="128" width="632" height="1" opacity="1" fill="none" stroke="#FFFFFF"/>
+<polyline fill="none" opacity="1" stroke="#73332E" stroke-width="2" points="128,175 150,269 171,386 215,409 258,292 301,269 344,245 387,198 431,316 517,339 560,222 603,198 690,105 "/>
+<text x="130" y="159" dy="0.5ex" text-anchor="middle" font-family="sans-serif" font-size="9.67741935483871" opacity="1" fill="#595959">
+Kowno
+</text>
+<text x="279" y="281" dy="0.5ex" text-anchor="middle" font-family="sans-serif" font-size="9.67741935483871" opacity="1" fill="#595959">
+Witebsk
+</text>
+<text x="400" y="168" dy="0.5ex" text-anchor="middle" font-family="sans-serif" font-size="9.67741935483871" opacity="1" fill="#595959">
+Smolensk
+</text>
+<text x="539" y="147" dy="0.5ex" text-anchor="middle" font-family="sans-serif" font-size="9.67741935483871" opacity="1" fill="#595959">
+Wixma
+</text>
+<text x="703" y="69" dy="0.5ex" text-anchor="middle" font-family="sans-serif" font-size="9.67741935483871" opacity="1" fill="#595959">
+Moscow
+</text>
+<text x="171" y="432" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
+25
+</text>
+<rect x="171" y="426" width="0" height="4" opacity="1" fill="none" stroke="#000000"/>
+<text x="387" y="432" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
+30
+</text>
+<rect x="387" y="426" width="0" height="4" opacity="1" fill="none" stroke="#000000"/>
+<text x="603" y="432" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
+35
+</text>
+<rect x="603" y="426" width="0" height="4" opacity="1" fill="none" stroke="#000000"/>
+<text x="416" y="452" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="10.483870967741936" opacity="1" fill="#000000">
+Longitude
+</text>
+<text x="94" y="363" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
+54.5
+</text>
+<text x="94" y="245" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
+55
+</text>
+<text x="94" y="128" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
+55.5
+</text>
+<text x="44" y="239" dy="0.5ex" text-anchor="middle" font-family="sans-serif" font-size="10.483870967741936" opacity="1" fill="#000000" transform="rotate(270, 44, 239)">
+Latitude
+</text>
+<text x="762" y="52" dy="0.76em" text-anchor="start" font-family="sans-serif" font-size="9.67741935483871" opacity="1" fill="#000000">
+survivors
+</text>
+<polyline fill="none" opacity="1" stroke="#000000" stroke-width="2" points="766,80 782,80 "/>
+<text x="790" y="80" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
+50k
+</text>
+<polyline fill="none" opacity="1" stroke="#000000" stroke-width="2" points="766,100 782,100 "/>
+<text x="790" y="100" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
+200k
+</text>
+<polyline fill="none" opacity="1" stroke="#000000" stroke-width="2" points="766,120 782,120 "/>
+<text x="790" y="120" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
+340k
+</text>
+<text x="762" y="146" dy="0.76em" text-anchor="start" font-family="sans-serif" font-size="9.67741935483871" opacity="1" fill="#000000">
+direction
+</text>
+<polyline fill="none" opacity="1" stroke="#73332E" stroke-width="2" points="766,174 782,174 "/>
+<text x="790" y="174" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
+retreat
+</text>
+</svg>
