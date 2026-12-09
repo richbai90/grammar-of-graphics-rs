@@ -429,6 +429,26 @@ class TestNdarrayInput(unittest.TestCase):
         with self.assertRaises(TypeError):
             ggplot(np.zeros((2, 2, 3), dtype=np.uint8))
 
+    def test_geom_raster_one_dim_data_errors_at_chain_time(self):
+        # A 1-D array becomes a single "value" column and cannot be drawn
+        # as an image; the error must surface at chain time with guidance,
+        # not as a cryptic "missing x aesthetic" at render time.
+        with self.assertRaises(ValueError) as ctx:
+            ggplot(np.arange(8)).geom_raster()
+        self.assertIn("image-shaped data", str(ctx.exception))
+
+    def test_geom_raster_dict_without_positions_errors_at_chain_time(self):
+        with self.assertRaises(ValueError) as ctx:
+            ggplot({"v": [1, 2, 3]}).geom_raster()
+        self.assertIn("[v]", str(ctx.exception))
+
+    def test_geom_raster_without_data_errors_at_chain_time(self):
+        # ggplot(None) — e.g. a None image slipping into a list — must
+        # fail at chain time naming the actual problem.
+        with self.assertRaises(ValueError) as ctx:
+            ggplot(None).geom_raster()
+        self.assertIn("no data", str(ctx.exception))
+
     def test_nested_column_errors(self):
         with self.assertRaises(TypeError):
             ggplot({"x": [[1, 2], [3, 4]]})

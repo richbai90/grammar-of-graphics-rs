@@ -287,7 +287,12 @@ pub fn build(spec: &PlotSpec) -> GogResult<BuiltPlot> {
                 _ => {}
             }
         }
-        validate_mapping(source, &mapping, layer.effective_stat())?;
+        validate_mapping(
+            source,
+            &mapping,
+            layer.geom.kind.name(),
+            layer.effective_stat(),
+        )?;
         // The image geom needs an image source (column or constant path).
         if layer.geom.kind == crate::geom::GeomKind::Image
             && mapping.get(Aesthetic::Image).is_none()
@@ -468,7 +473,12 @@ fn var_name_for(works: &[LayerWork], aes: Aesthetic) -> Option<String> {
 
 /// Check that every plain variable reference exists in the source data
 /// (after-stat references are resolved against stat output later).
-fn validate_mapping(source: &Data, mapping: &Mapping, stat: StatKind) -> GogResult<()> {
+fn validate_mapping(
+    source: &Data,
+    mapping: &Mapping,
+    geom_name: &str,
+    stat: StatKind,
+) -> GogResult<()> {
     for (aes, spec) in mapping.iter() {
         match spec {
             AesSpec::Var(name) => {
@@ -491,7 +501,9 @@ fn validate_mapping(source: &Data, mapping: &Mapping, stat: StatKind) -> GogResu
     }
     // Position aesthetics are mandatory.
     if mapping.get(Aesthetic::X).is_none() {
-        return Err(GogError::Spec("missing x aesthetic".into()));
+        return Err(GogError::Spec(format!(
+            "missing x aesthetic for the {geom_name} layer"
+        )));
     }
     Ok(())
 }

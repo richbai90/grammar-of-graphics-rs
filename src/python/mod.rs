@@ -962,6 +962,29 @@ impl PyPlot {
             layer.geom.width = w.clamp(0.0, 1.0);
         }
         layer.stat_params = params_to_stat(&params);
+        // Fail at chain time with guidance instead of a cryptic
+        // "missing x aesthetic" at render time. Position aesthetics may
+        // come from the layer kwargs or the plot-default aes().
+        let has_x =
+            layer.mapping.get(Aesthetic::X).is_some() || spec.mapping.get(Aesthetic::X).is_some();
+        let has_y =
+            layer.mapping.get(Aesthetic::Y).is_some() || spec.mapping.get(Aesthetic::Y).is_some();
+        if !has_x && !has_y {
+            let message = if spec.data.is_empty() {
+                "geom_raster needs x and y aesthetics, an image= array, or image-shaped data \
+                 (columns x/y/value — e.g. ggplot(two_d_array)); this plot has no data \
+                 (ggplot() was called without data, e.g. a None image)"
+                    .to_string()
+            } else {
+                let columns: Vec<&str> = spec.data.names().iter().map(String::as_str).collect();
+                format!(
+                    "geom_raster needs x and y aesthetics, an image= array, or image-shaped data \
+                     (columns x/y/value — e.g. ggplot(two_d_array)); this plot's data has columns [{}]",
+                    columns.join(", ")
+                )
+            };
+            return Err(PyValueError::new_err(message));
+        }
         spec.layers.push(layer);
         if let Some((h, w)) = image_dims {
             apply_image_scales(&mut spec, w, h, upper);
