@@ -21,7 +21,7 @@ const AXIS_TITLE_W: u32 = 36;
 const TITLE_H: u32 = 34;
 const STRIP_H: u32 = 20;
 const PANEL_GAP: u32 = 12;
-const LEGEND_MIN_W: u32 = 150;
+pub(crate) const LEGEND_MIN_W: u32 = 150;
 
 const PANEL_BG: RGBColor = RGBColor(235, 240, 245);
 const PANEL_BG_RGB: [u8; 3] = [235, 240, 245];

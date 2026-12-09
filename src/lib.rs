@@ -3,6 +3,7 @@ pub mod coord;
 pub mod data;
 pub mod error;
 pub mod facet;
+pub mod figure;
 pub mod geom;
 pub mod layer;
 pub mod mapping;

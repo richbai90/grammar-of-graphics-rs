@@ -4,6 +4,7 @@ Run:  maturin develop && python python/gog/gallery.py [output-dir]
 Writes SVG files: fig03_facets.svg, fig10_histograms.svg, fig13_smooth.svg,
 fig12_minard.svg, plus a quick tour of the stat family.
 """
+import math
 import random
 import sys
 from typing import Any
@@ -13,7 +14,7 @@ from pathlib import Path
 # library. Type aliases keep mypy --strict green for the example code.
 Data = dict[str, "list[Any]"]
 
-from gog import aes, after_stat, ggplot
+from gog import aes, after_stat, figure, ggplot
 
 
 def fig03(dirpath: Path) -> None:
@@ -195,6 +196,49 @@ def heatmap_tour(dirpath: Path) -> None:
     dirpath.joinpath("tour_raster_image.svg").write_text(imshow.svg(420, 400))
 
 
+def compose_tour(dirpath: Path) -> None:
+    """Composition: independent subplots on one canvas with a unified
+    legend (figure + gather_scales). The channels share one value range
+    so their fill scales match exactly — gathered scales are never
+    normalized."""
+    size = 32
+    span = size - 1
+
+    def radial(cx: int, cy: int) -> float:
+        r = math.sqrt((cx / span) ** 2 + (cy / span) ** 2) / math.sqrt(2.0)
+        return 1.0 - r
+
+    def sweep(cx: int, cy: int) -> float:
+        return 1 - (cx + cy) / (2 * span)
+
+    def wave(cx: int, cy: int) -> float:
+        return 0.5 + 0.5 * ((cx + cy) / span * 6.28)
+
+    channels = {}
+    for name, fn in (("blue", radial), ("green", sweep), ("red", wave)):
+        grid = [
+            [int(255 * max(0.0, min(1.0, fn(cx, cy)))) for cx in range(size)]
+            for cy in range(size)
+        ]
+        # Gathered scales must share one trained range, so every channel
+        # is normalized to [0, 255] (the library refuses mismatched
+        # scales instead of normalizing for you).
+        lo = min(min(row) for row in grid)
+        hi = max(max(row) for row in grid)
+        grid = [
+            [int(255 * (v - lo) / (hi - lo)) for v in row] for row in grid
+        ]
+        channels[name] = grid
+    plots = [
+        ggplot(grid).geom_raster().scale_y_reverse().ggtitle(name)
+        for name, grid in channels.items()
+    ]
+    fig = figure(plots, ncol=3, widths=[1, 1, 1], title="PSF channels").gather_scales(
+        "fill"
+    )
+    dirpath.joinpath("tour_figure.svg").write_text(fig.svg(780, 360))
+
+
 def main() -> None:
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("gallery")
     out.mkdir(parents=True, exist_ok=True)
@@ -204,6 +248,7 @@ def main() -> None:
     fig12(out)
     stat_tour(out)
     heatmap_tour(out)
+    compose_tour(out)
     print(f"gallery written to {out}/")
 
 

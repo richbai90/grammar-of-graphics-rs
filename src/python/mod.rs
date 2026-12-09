@@ -19,6 +19,7 @@ use crate::coord::{Coord, ThetaAxis};
 use crate::data::{Column, DType, Data};
 use crate::error::GogError;
 use crate::facet::Facet;
+use crate::figure::{FigureSpec, render_figure_png, render_figure_svg};
 use crate::geom::{Geom, GeomKind};
 use crate::layer::Layer;
 use crate::mapping::{AesSpec, Aesthetic, Mapping, Value};
@@ -1912,13 +1913,178 @@ fn extract_breaks(v: &Bound<'_, PyAny>) -> PyResult<Vec<f64>> {
 // Module
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Figure composition
+// ---------------------------------------------------------------------------
+
+/// A composed figure: independent plots arranged on one canvas. Each
+/// subplot is a full `Plot` and builds through the ordinary pipeline; the
+/// figure only places the rendered documents in a grid.
+#[pyclass(name = "Figure")]
+pub struct PyFigure {
+    spec: FigureSpec,
+}
+
+#[pymethods]
+impl PyFigure {
+    #[new]
+    #[pyo3(signature = (plots, ncol=None, nrow=None, widths=None, heights=None, title=None))]
+    fn new(
+        plots: Vec<PyRef<'_, PyPlot>>,
+        ncol: Option<usize>,
+        nrow: Option<usize>,
+        widths: Option<Vec<f64>>,
+        heights: Option<Vec<f64>>,
+        title: Option<String>,
+    ) -> PyResult<Self> {
+        if plots.is_empty() {
+            return Err(PyValueError::new_err("figure needs at least one plot"));
+        }
+        Ok(PyFigure {
+            spec: FigureSpec {
+                plots: plots.into_iter().map(|p| p.spec.clone()).collect(),
+                ncol,
+                nrow,
+                widths: widths.unwrap_or_default(),
+                heights: heights.unwrap_or_default(),
+                title,
+                ..FigureSpec::default()
+            },
+        })
+    }
+
+    #[pyo3(signature = (aesthetics))]
+    /// Collect one unified legend per named aesthetic across the
+    /// subplots (chainable). Every subplot must carry an identical scale
+    /// for each gathered aesthetic — limits, breaks, labels, palette and
+    /// trained range must match exactly; mismatching scales are an
+    /// error, never normalized.
+    fn gather_scales(&self, aesthetics: Vec<String>) -> PyResult<Self> {
+        let mut spec = self.spec.clone();
+        for name in &aesthetics {
+            let aes = Aesthetic::parse(name).ok_or_else(|| {
+                PyValueError::new_err(format!(
+                    "unknown aesthetic {name:?}; gather fill, color, size, alpha, shape or linetype"
+                ))
+            })?;
+            if aes.is_position() {
+                return Err(PyValueError::new_err(format!(
+                    "cannot gather {name}: position scales are the per-panel axes; gather non-position scales like fill or color"
+                )));
+            }
+            if !spec.gather.contains(&aes) {
+                spec.gather.push(aes);
+            }
+        }
+        Ok(PyFigure { spec })
+    }
+
+    fn save(&self, py: Python<'_>, path: String, width: u32, height: u32) -> PyResult<()> {
+        let spec = self.spec.clone();
+        let is_svg = path.ends_with(".svg");
+        let path2 = path.clone();
+        let bytes = py
+            .detach(move || -> Result<Vec<u8>, GogError> {
+                if is_svg {
+                    Ok(render_figure_svg(&spec, width, height)?.into_bytes())
+                } else {
+                    render_figure_png(&spec, width, height)
+                }
+            })
+            .map_err(PyErr::from)?;
+        std::fs::write(&path2, bytes).map_err(|e| PyIOError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
+    fn png<'py>(&self, py: Python<'py>, width: u32, height: u32) -> PyResult<Bound<'py, PyBytes>> {
+        let spec = self.spec.clone();
+        let bytes = py
+            .detach(move || render_figure_png(&spec, width, height))
+            .map_err(PyErr::from)?;
+        Ok(PyBytes::new(py, &bytes))
+    }
+
+    fn svg(&self, py: Python<'_>, width: u32, height: u32) -> PyResult<String> {
+        let spec = self.spec.clone();
+        py.detach(move || render_figure_svg(&spec, width, height))
+            .map_err(PyErr::from)
+    }
+
+    /// Render the figure, write it to a temp file and open it in the
+    /// system browser (for non-Jupyter use).
+    fn show(&self, py: Python<'_>) -> PyResult<()> {
+        let bytes: Vec<u8> = self.png(py, 900, 600)?.as_bytes().to_vec();
+        let dir = std::env::temp_dir().join("gog-show");
+        std::fs::create_dir_all(&dir).map_err(|e| PyIOError::new_err(e.to_string()))?;
+        let path = dir.join(format!("figure-{}.png", std::process::id()));
+        std::fs::write(&path, bytes).map_err(|e| PyIOError::new_err(e.to_string()))?;
+        if let Ok(webbrowser) = py.import("webbrowser") {
+            let url = format!("file://{}", path.display());
+            let _ = webbrowser.call_method1("open", (url,));
+        } else {
+            eprintln!("figure written to {}", path.display());
+        }
+        Ok(())
+    }
+
+    /// Jupyter display hook: PNG bytes.
+    fn _repr_png_<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
+        self.png(py, 900, 600)
+    }
+
+    /// Jupyter display hook: SVG markup.
+    fn _repr_svg_(&self, py: Python<'_>) -> PyResult<String> {
+        self.svg(py, 900, 600)
+    }
+
+    /// Jupyter display hook: inline SVG markup (marimo checks this first).
+    fn _repr_html_(&self, py: Python<'_>) -> PyResult<String> {
+        self.svg(py, 900, 600)
+    }
+
+    #[pyo3(signature = (include=None, exclude=None))]
+    /// Rich-display mime bundle: SVG and PNG renditions at the default
+    /// figure size, filtered by `include`/`exclude` lists of mime
+    /// strings; falls back to `text/plain` when nothing survives.
+    fn _repr_mimebundle_<'py>(
+        &self,
+        py: Python<'py>,
+        include: Option<Vec<String>>,
+        exclude: Option<Vec<String>>,
+    ) -> PyResult<Bound<'py, PyDict>> {
+        let wanted = |mime: &str| {
+            let inc = include
+                .as_ref()
+                .map(|v| v.iter().any(|m| m.starts_with(mime)))
+                .unwrap_or(true);
+            let exc = exclude
+                .as_ref()
+                .map(|v| !v.iter().any(|m| m.starts_with(mime)))
+                .unwrap_or(true);
+            inc && exc
+        };
+        let bundle = PyDict::new(py);
+        if wanted("image/svg+xml") {
+            bundle.set_item("image/svg+xml", self.svg(py, 900, 600)?)?;
+        }
+        if wanted("image/png") {
+            bundle.set_item("image/png", self.png(py, 900, 600)?)?;
+        }
+        if bundle.len() == 0 {
+            bundle.set_item("text/plain", "gog.figure".to_string())?;
+        }
+        Ok(bundle)
+    }
+}
+
 /// Rust-accelerated core of `gog`: the composable `Plot` spec, aesthetic
-/// mappings (`aes`), and after-stat markers.
+/// mappings (`aes`), after-stat markers, and composed figures.
 #[pymodule]
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyPlot>()?;
     m.add_class::<PyAes>()?;
     m.add_class::<PyAfterStat>()?;
+    m.add_class::<PyFigure>()?;
     m.add_function(wrap_pyfunction!(after_stat, m)?)?;
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     Ok(())

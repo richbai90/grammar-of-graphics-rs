@@ -33,7 +33,19 @@ for the semantics.
   coordinates alike.
 - **Images**: image annotations spanning data-space rectangles
   (`annotate_image`), drawn under every layer in each panel, embedded
-  directly in SVG output.
+  directly in SVG output; imshow-style rasters —
+  `ggplot(two_d_array).geom_raster()` and true-color
+  `geom_raster(image=rgb)` — with pixel-grid axes, `origin=` handling,
+  and offscreen-rasterized SVG so image-sized grids stay small.
+- **Color schemes**: named scientific colormaps (matplotlib's
+  viridis/magma/plasma/inferno/cividis plus 40 Crameri maps, via the
+  prismatica crate) through `scale_fill_cmap`/`scale_color_cmap` and
+  `colorbar(scheme=)`; the colorbar itself is configurable
+  (`position=`, dual-unit `height=`/`width=`).
+- **Figure composition**: `figure([p1, p2, p3], ncol=, widths=,
+  title=)` arranges independent plots on one canvas, each re-laid-out
+  at its grid cell; `gather_scales("fill")` collects one unified legend
+  across subplots (refusing mismatching scales instead of normalizing).
 - **Positions**: identity, stack (incl. stack-aware axis training),
   dodge, jitter.
 - **Facets**: `facet_wrap` and `facet_grid` (level-count layout, grid
@@ -117,6 +129,9 @@ ggplot(grid, aes(x="col", y="row", fill="v")).geom_raster()
 ggplot(image).geom_raster()          # 2-D grayscale → fill-scale heatmap
 ggplot().geom_raster(image=rgb)      # 3-D H×W×3 array → true-color image
 ggplot().geom_raster(image=image, origin="upper")
+
+# Composition: independent plots on one canvas (a subplot is a full Plot)
+figure([p_blue, p_green, p_red], ncol=3, title="channels").gather_scales("fill")
 ```
 
 Every chain method returns a new cheap clone, so partial specs stay

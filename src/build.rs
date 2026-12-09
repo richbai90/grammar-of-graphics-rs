@@ -167,6 +167,15 @@ pub enum Legend {
     },
 }
 
+impl Legend {
+    /// The aesthetic this legend documents.
+    pub fn aesthetic(&self) -> Aesthetic {
+        match self {
+            Legend::Discrete { aesthetic, .. } | Legend::Continuous { aesthetic, .. } => *aesthetic,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct LegendEntry {
     pub label: String,

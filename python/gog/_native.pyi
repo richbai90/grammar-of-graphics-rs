@@ -21,6 +21,61 @@ class AfterStat:
 
     def __repr__(self) -> str: ...
 
+def figure(
+    plots: Sequence[Plot],
+    ncol: int | None = None,
+    nrow: int | None = None,
+    widths: Sequence[float] | None = None,
+    heights: Sequence[float] | None = None,
+    title: str | None = None,
+) -> Figure:
+    """Compose independent plots onto one canvas: each subplot is a full
+    `Plot` re-laid-out at its grid cell. `ncol`/`nrow` shape the grid
+    (default: one row); `widths`/`heights` are relative weights per
+    column/row; `title` labels the figure."""
+
+class Figure:
+    """A composed figure: independent plots arranged in a grid (see
+    `figure`)."""
+
+    def __init__(
+        self,
+        plots: Sequence[Plot],
+        ncol: int | None = None,
+        nrow: int | None = None,
+        widths: Sequence[float] | None = None,
+        heights: Sequence[float] | None = None,
+        title: str | None = None,
+    ) -> None: ...
+
+    def save(self, path: str, width: int = 900, height: int = 600) -> None:
+        """Render and write to `path`: a `.svg` suffix writes SVG,
+        anything else writes PNG."""
+
+    def png(self, width: int = 900, height: int = 600) -> bytes:
+        """Render to PNG bytes."""
+
+    def svg(self, width: int = 900, height: int = 600) -> str:
+        """Render to an SVG string."""
+
+    def show(self) -> None:
+        """Write a temp PNG and open it in the system browser."""
+
+    def gather_scales(self, aesthetics: Sequence[str]) -> Figure:
+        """Collect one unified legend per named aesthetic across the
+        subplots; every subplot must carry an identical scale (limits,
+        breaks, labels, palette and trained range) or the figure errors
+        instead of normalizing."""
+
+    def _repr_png_(self) -> bytes: ...
+    def _repr_svg_(self) -> str: ...
+    def _repr_html_(self) -> str: ...
+    def _repr_mimebundle_(
+        self,
+        include: Sequence[str] | None = None,
+        exclude: Sequence[str] | None = None,
+    ) -> dict[str, Any]: ...
+
 def after_stat(name: str) -> AfterStat:
     """Reference a statistic-computed variable in an aesthetic mapping
     (paper §6.1), e.g. ``aes(y=after_stat("count"))``.

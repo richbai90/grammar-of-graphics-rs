@@ -11,7 +11,7 @@ from pathlib import Path
 
 from gog import _native
 
-from gog import after_stat, aes, ggplot
+from gog import after_stat, aes, figure, ggplot
 
 DF = {"x": [1, 2, 3, 4], "y": [2.0, 1.5, 3.3, 3.0], "g": ["a", "a", "b", "b"]}
 
@@ -538,6 +538,59 @@ class TestColorbar(unittest.TestCase):
             self._svg(height=0)
         with self.assertRaises(ValueError):
             self._svg(width=-5)
+
+
+class TestFigure(unittest.TestCase):
+    """figure() composition and gather_scales()."""
+
+    def _plots(self):
+        return [
+            ggplot([[v, v], [v, v]]).geom_raster().scale_y_reverse()
+            for v in (0, 128, 255)
+        ]
+
+    def test_three_plots_side_by_side(self):
+        svg = figure(self._plots(), ncol=3).svg(900, 400)
+        self.assertTrue(svg.startswith("<svg"))
+        self.assertEqual(svg.count('<g transform="translate('), 3)
+
+    def test_grid_wrap_and_title(self):
+        plots = self._plots() + [ggplot([[1]]).geom_raster()]
+        svg = figure(plots, ncol=2, title="grid").svg(700, 600)
+        self.assertIn("grid", svg)
+        self.assertEqual(svg.count('<g transform="translate('), 4)
+
+    def test_gather_scales_unifies_legend(self):
+        # Identical data and scales on all subplots: one shared colorbar
+        # instead of three per-subplot legends.
+        img = [[0, 64], [128, 255]]
+        plots = [ggplot(img).geom_raster().scale_y_reverse() for _ in range(3)]
+        fig = figure(plots, ncol=3).gather_scales("fill")
+        svg = fig.svg(900, 400)
+        self.assertEqual(svg.count("value"), 1)
+
+    def test_gather_scales_rejects_mismatch(self):
+        # Different trained ranges: refuse instead of normalizing.
+        plots = [
+            ggplot([[0, 255]]).geom_raster(),
+            ggplot([[0, 100]]).geom_raster(),
+        ]
+        with self.assertRaises(ValueError) as ctx:
+            figure(plots, ncol=2).gather_scales("fill").svg(600, 300)
+        self.assertIn("differs from subplot 1", str(ctx.exception))
+
+    def test_gather_scales_rejects_missing(self):
+        plots = [
+            ggplot([[0, 1]]).geom_raster(),
+            ggplot({"x": [1], "y": [1]}, aes(x="x", y="y")).geom_point(),
+        ]
+        with self.assertRaises(ValueError) as ctx:
+            figure(plots, ncol=2).gather_scales("fill").svg(600, 300)
+        self.assertIn("no fill scale", str(ctx.exception))
+
+    def test_gather_scales_rejects_position(self):
+        with self.assertRaises(ValueError):
+            figure(self._plots()).gather_scales("x")
 
 
 if __name__ == "__main__":

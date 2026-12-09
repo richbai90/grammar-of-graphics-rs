@@ -33,10 +33,12 @@ from gog._native import AfterStat, __version__
 
 __all__ = [
     "AfterStat",
+    "Figure",
     "Plot",
     "__version__",
     "aes",
     "after_stat",
+    "figure",
     "ggplot",
 ]
 
@@ -82,6 +84,18 @@ def after_stat(name: str) -> AfterStat:
         ``geom_histogram`` computes.
     """
     return _native.after_stat(name)
+
+
+def _display_notebook(obj: "Plot | Figure") -> None:
+    """Notebook display for plots and figures: IPython's `display` when
+    available (Jupyter), otherwise render to a temp file and open a
+    browser."""
+    try:
+        from IPython.display import display as ipython_display  # type: ignore[import-not-found]
+    except ImportError:
+        obj.show()
+        return
+    ipython_display(obj)
 
 
 def ggplot(data: Any | None = None, mapping: "_native.aes | None" = None) -> "Plot":
@@ -657,12 +671,146 @@ class Plot:
         Uses :func:`IPython.display.display` when IPython is importable
         (Jupyter), falling back to `show` (temp file + browser).
         """
-        try:
-            from IPython.display import display as ipython_display  # type: ignore[import-not-found]
-        except ImportError:
-            self.show()
-            return
-        ipython_display(self)
+        _display_notebook(self)
+
+    def _repr_png_(self) -> bytes:
+        """Jupyter display hook: PNG bytes."""
+        return self._inner._repr_png_()
+
+    def _repr_svg_(self) -> str:
+        """Jupyter display hook: SVG markup."""
+        return self._inner._repr_svg_()
+
+    def _repr_html_(self) -> str:
+        """Jupyter display hook: inline SVG markup (marimo checks this
+        first)."""
+        return self._inner._repr_html_()
+
+    def _repr_mimebundle_(
+        self,
+        include: "Sequence[str] | None" = None,
+        exclude: "Sequence[str] | None" = None,
+        **kwargs: Any,
+    ) -> "dict[str, Any]":
+        """Rich-display mime bundle: SVG and PNG renditions, filtered
+        by ``include``/``exclude``; falls back to ``text/plain`` when
+        nothing survives the filter."""
+        return self._inner._repr_mimebundle_(
+            list(include) if include is not None else None,
+            list(exclude) if exclude is not None else None,
+        )
+
+
+def figure(
+    plots: "Sequence[Plot]",
+    ncol: "int | None" = None,
+    nrow: "int | None" = None,
+    widths: "Sequence[float] | None" = None,
+    heights: "Sequence[float] | None" = None,
+    title: "str | None" = None,
+) -> "Figure":
+    """Compose independent plots onto one canvas.
+
+    A subplot is a complete :class:`Plot` — its own data, layers,
+    scales and legends; composition sits one level above the grammar
+    (where facets partition one graph, a figure juxtaposes finished
+    graphs). Each subplot is re-laid-out at its cell size, so text stays
+    crisp and every axis keeps its own range.
+
+    Args:
+        plots: The subplots, in row-major order.
+        ncol: Columns per row (default: all plots in one row).
+        nrow: Rows (default: derived from ``ncol`` and the plot count).
+        widths: Relative column widths (default: equal); one value per
+            column.
+        heights: Relative row heights (default: equal); one value per
+            row.
+        title: Figure title drawn above the grid.
+
+    Returns:
+        A :class:`Figure` with `save`/`png`/`svg` and the notebook
+        display hooks.
+    """
+    return Figure._from_inner(
+        _native.Figure(
+            [p._inner for p in plots],
+            ncol=ncol,
+            nrow=nrow,
+            widths=widths,
+            heights=heights,
+            title=title,
+        )
+    )
+
+
+class Figure:
+    """A composed figure: independent plots arranged in a grid.
+
+    Created by :func:`figure`; renders through the same output surface
+    as :class:`Plot` (`save`, `png`, `svg`, notebook repr hooks).
+    """
+
+    __slots__ = ("_inner",)
+
+    _inner: "_native.Figure"
+
+    @classmethod
+    def _from_inner(cls, inner: "_native.Figure") -> "Figure":
+        figure = cls.__new__(cls)
+        figure._inner = inner
+        return figure
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        """Figures are created by :func:`figure`, not directly."""
+        raise TypeError("use gog.figure(plots, ...) to create a Figure")
+
+    def __repr__(self) -> str:
+        """One-line summary of the figure."""
+        return repr(self._inner)
+
+    def gather_scales(self, *aesthetics: str) -> "Figure":
+        """Collect one unified legend per named aesthetic across the
+        subplots.
+
+        Every subplot must carry an identical scale for each gathered
+        aesthetic — limits, breaks, labels, palette and trained range
+        must match exactly; mismatching scales are an error, never
+        normalized. The unified legends render in a single column on the
+        right of the canvas.
+
+        Args:
+            *aesthetics: Non-position aesthetic names, e.g.
+                ``"fill"``, ``"color"``.
+        """
+        return Figure._from_inner(self._inner.gather_scales(list(aesthetics)))
+
+    def save(self, path: str, width: int = 900, height: int = 600) -> None:
+        """Render and write to ``path``: a ``.svg`` suffix writes SVG,
+        anything else writes PNG. ``width=``/``height=`` set the canvas
+        size in pixels."""
+        return self._inner.save(path, width, height)
+
+    def png(self, width: int = 900, height: int = 600) -> bytes:
+        """Render to PNG bytes (the GIL is released during
+        rendering)."""
+        return self._inner.png(width, height)
+
+    def svg(self, width: int = 900, height: int = 600) -> str:
+        """Render to an SVG string."""
+        return self._inner.svg(width, height)
+
+    def show(self) -> None:
+        """Render the figure, write it to a temp file and open it in the
+        system browser (for non-Jupyter use)."""
+        return self._inner.show()
+
+    def display(self) -> None:
+        """Display the figure in the current notebook or console.
+
+        Uses :func:`IPython.display.display` when IPython is importable
+        (Jupyter), falling back to `show` (temp file + browser).
+        """
+        _display_notebook(self)
 
     def _repr_png_(self) -> bytes:
         """Jupyter display hook: PNG bytes."""

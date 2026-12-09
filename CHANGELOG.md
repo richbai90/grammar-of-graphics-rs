@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Figure composition
+- `figure([p1, p2, p3], ncol=, nrow=, widths=, heights=, title=)` composes
+  independent plots onto one canvas. A subplot is a complete `Plot` —
+  composition sits one level above the grammar (facets partition one
+  graph; a figure juxtaposes finished graphs). Each subplot is
+  re-laid-out at its grid cell, so text stays crisp and every axis keeps
+  its own range. Subplot build errors are prefixed with the subplot
+  number.
+- `Figure.gather_scales(*aesthetics)` collects one unified legend per
+  named non-position aesthetic: every subplot must carry an identical
+  scale (limits, breaks, labels, palette and trained range) —
+  mismatching scales error instead of being normalized. Gathered
+  legends render in a single column on the right of the canvas.
+- The `Figure` type carries the same output surface as `Plot`
+  (`save`/`png`/`svg`/`show`/`display` and the notebook repr hooks).
+
 Native ndarray input and imshow-style raster rendering.
 
 ### Data input
