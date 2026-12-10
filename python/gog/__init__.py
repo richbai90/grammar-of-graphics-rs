@@ -734,6 +734,8 @@ def figure(
     widths: "Sequence[float] | None" = None,
     heights: "Sequence[float] | None" = None,
     title: "str | None" = None,
+    width: "int | None" = None,
+    height: "int | None" = None,
 ) -> "Figure":
     """Compose independent plots onto one canvas.
 
@@ -752,6 +754,10 @@ def figure(
         heights: Relative row heights (default: equal); one value per
             row.
         title: Figure title drawn above the grid.
+        width: Canvas width in px (default 900).
+        height: Canvas height in px (default 600). The output methods
+            (`save`/`png`/`svg`) and the notebook repr hooks render at
+            this size unless overridden per call.
 
     Returns:
         A :class:`Figure` with `save`/`png`/`svg` and the notebook
@@ -765,6 +771,8 @@ def figure(
             widths=widths,
             heights=heights,
             title=title,
+            width=width,
+            height=height,
         )
     )
 
@@ -810,18 +818,23 @@ class Figure:
         """
         return Figure._from_inner(self._inner.gather_scales(list(aesthetics)))
 
-    def save(self, path: str, width: int = 900, height: int = 600) -> None:
+    def save(
+        self,
+        path: str,
+        width: "int | None" = None,
+        height: "int | None" = None,
+    ) -> None:
         """Render and write to ``path``: a ``.svg`` suffix writes SVG,
-        anything else writes PNG. ``width=``/``height=`` set the canvas
-        size in pixels."""
+        anything else writes PNG. ``width=``/``height=`` override the
+        figure's configured canvas size."""
         return self._inner.save(path, width, height)
 
-    def png(self, width: int = 900, height: int = 600) -> bytes:
+    def png(self, width: "int | None" = None, height: "int | None" = None) -> bytes:
         """Render to PNG bytes (the GIL is released during
         rendering)."""
         return self._inner.png(width, height)
 
-    def svg(self, width: int = 900, height: int = 600) -> str:
+    def svg(self, width: "int | None" = None, height: "int | None" = None) -> str:
         """Render to an SVG string."""
         return self._inner.svg(width, height)
 

@@ -162,6 +162,11 @@ pub enum Legend {
         /// Multi-stop ramp for named color schemes; empty = linear
         /// low..high interpolation.
         stops: Vec<(f64, crate::scale::Rgba)>,
+        /// Data-space domain endpoints (the numbers behind the labels),
+        /// kept for tolerance-aware legend comparison when figures
+        /// gather scales.
+        min_val: f64,
+        max_val: f64,
         min_label: String,
         max_label: String,
     },
@@ -2035,8 +2040,10 @@ fn build_legends(
                     }
                 };
                 let (lo, hi) = scale.range();
-                let min_label = crate::scale::format_number(scale.transform.inverse(lo));
-                let max_label = crate::scale::format_number(scale.transform.inverse(hi));
+                let min_val = scale.transform.inverse(lo);
+                let max_val = scale.transform.inverse(hi);
+                let min_label = crate::scale::format_number(min_val);
+                let max_label = crate::scale::format_number(max_val);
                 legends.push(Legend::Continuous {
                     aesthetic: aes,
                     title,
@@ -2044,6 +2051,8 @@ fn build_legends(
                     low,
                     high,
                     stops,
+                    min_val,
+                    max_val,
                     min_label,
                     max_label,
                 });

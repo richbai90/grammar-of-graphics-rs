@@ -588,9 +588,46 @@ class TestFigure(unittest.TestCase):
             figure(plots, ncol=2).gather_scales("fill").svg(600, 300)
         self.assertIn("no fill scale", str(ctx.exception))
 
+    def test_gather_scales_tolerates_floating_point_noise(self):
+        # Trained ranges that differ only by floating point noise count
+        # as equivalent (the user's exact case: 0.0 vs 5.55e-17 vs
+        # -1.11e-16 at the low end).
+        datasets = [
+            [np.float64(0.0), np.float64(1.0)],
+            [np.float64(5.551115123125783e-17), np.float64(1.0)],
+            [np.float64(-1.1102230246251565e-16), np.float64(1.0)],
+        ]
+        plots = [ggplot([list(v)]).geom_raster() for v in datasets]
+        fig = figure(plots, ncol=3).gather_scales("fill")
+        svg = fig.svg(900, 400)
+        self.assertEqual(svg.count("value"), 1)
+
+    def test_gather_scales_rejects_real_mismatch(self):
+        # A genuinely different range still errors.
+        plots = [
+            ggplot([[0, 1]]).geom_raster(),
+            ggplot([[0, 2]]).geom_raster(),
+        ]
+        with self.assertRaises(ValueError) as ctx:
+            figure(plots, ncol=2).gather_scales("fill").svg(600, 300)
+        self.assertIn("differs from subplot 1", str(ctx.exception))
+
     def test_gather_scales_rejects_position(self):
         with self.assertRaises(ValueError):
             figure(self._plots()).gather_scales("x")
+
+    def test_figure_dimensions(self):
+        plots = self._plots()[:2]
+        svg = figure(plots, ncol=2, width=600, height=300).svg()
+        self.assertIn('width="600"', svg.split(">")[0])
+        self.assertIn('height="300"', svg.split(">")[0])
+        # repr hooks render at the configured size
+        self.assertIn('width="600"', figure(plots, width=600)._repr_html_())
+        # explicit override wins
+        small = figure(plots, width=600).svg(400, 200)
+        self.assertIn('width="400"', small.split(">")[0])
+        with self.assertRaises(ValueError):
+            figure(plots, width=0)
 
     def test_gather_scales_with_matching_limits(self):
         # Different data ranges but identical explicit limits: the scales

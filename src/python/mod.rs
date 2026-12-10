@@ -1954,10 +1954,25 @@ pub struct PyFigure {
     spec: FigureSpec,
 }
 
+impl PyFigure {
+    /// Canvas for this render: the configured figure size, overridden
+    /// per call when `width`/`height` are given.
+    fn render_spec(&self, width: Option<u32>, height: Option<u32>) -> FigureSpec {
+        let mut spec = self.spec.clone();
+        if let Some(w) = width {
+            spec.width = w;
+        }
+        if let Some(h) = height {
+            spec.height = h;
+        }
+        spec
+    }
+}
+
 #[pymethods]
 impl PyFigure {
     #[new]
-    #[pyo3(signature = (plots, ncol=None, nrow=None, widths=None, heights=None, title=None))]
+    #[pyo3(signature = (plots, ncol=None, nrow=None, widths=None, heights=None, title=None, width=None, height=None))]
     fn new(
         plots: Vec<PyRef<'_, PyPlot>>,
         ncol: Option<usize>,
@@ -1965,9 +1980,17 @@ impl PyFigure {
         widths: Option<Vec<f64>>,
         heights: Option<Vec<f64>>,
         title: Option<String>,
+        width: Option<u32>,
+        height: Option<u32>,
     ) -> PyResult<Self> {
         if plots.is_empty() {
             return Err(PyValueError::new_err("figure needs at least one plot"));
+        }
+        if let Some(0) = width {
+            return Err(PyValueError::new_err("figure width must be positive"));
+        }
+        if let Some(0) = height {
+            return Err(PyValueError::new_err("figure height must be positive"));
         }
         Ok(PyFigure {
             spec: FigureSpec {
@@ -1976,8 +1999,10 @@ impl PyFigure {
                 nrow,
                 widths: widths.unwrap_or_default(),
                 heights: heights.unwrap_or_default(),
+                gather: Vec::new(),
                 title,
-                ..FigureSpec::default()
+                width: width.unwrap_or(900),
+                height: height.unwrap_or(600),
             },
         })
     }
@@ -2008,16 +2033,23 @@ impl PyFigure {
         Ok(PyFigure { spec })
     }
 
-    fn save(&self, py: Python<'_>, path: String, width: u32, height: u32) -> PyResult<()> {
-        let spec = self.spec.clone();
+    #[pyo3(signature = (path, width=None, height=None))]
+    fn save(
+        &self,
+        py: Python<'_>,
+        path: String,
+        width: Option<u32>,
+        height: Option<u32>,
+    ) -> PyResult<()> {
+        let spec = self.render_spec(width, height);
         let is_svg = path.ends_with(".svg");
         let path2 = path.clone();
         let bytes = py
             .detach(move || -> Result<Vec<u8>, GogError> {
                 if is_svg {
-                    Ok(render_figure_svg(&spec, width, height)?.into_bytes())
+                    Ok(render_figure_svg(&spec, spec.width, spec.height)?.into_bytes())
                 } else {
-                    render_figure_png(&spec, width, height)
+                    render_figure_png(&spec, spec.width, spec.height)
                 }
             })
             .map_err(PyErr::from)?;
@@ -2025,24 +2057,31 @@ impl PyFigure {
         Ok(())
     }
 
-    fn png<'py>(&self, py: Python<'py>, width: u32, height: u32) -> PyResult<Bound<'py, PyBytes>> {
-        let spec = self.spec.clone();
+    #[pyo3(signature = (width=None, height=None))]
+    fn png<'py>(
+        &self,
+        py: Python<'py>,
+        width: Option<u32>,
+        height: Option<u32>,
+    ) -> PyResult<Bound<'py, PyBytes>> {
+        let spec = self.render_spec(width, height);
         let bytes = py
-            .detach(move || render_figure_png(&spec, width, height))
+            .detach(move || render_figure_png(&spec, spec.width, spec.height))
             .map_err(PyErr::from)?;
         Ok(PyBytes::new(py, &bytes))
     }
 
-    fn svg(&self, py: Python<'_>, width: u32, height: u32) -> PyResult<String> {
-        let spec = self.spec.clone();
-        py.detach(move || render_figure_svg(&spec, width, height))
+    #[pyo3(signature = (width=None, height=None))]
+    fn svg(&self, py: Python<'_>, width: Option<u32>, height: Option<u32>) -> PyResult<String> {
+        let spec = self.render_spec(width, height);
+        py.detach(move || render_figure_svg(&spec, spec.width, spec.height))
             .map_err(PyErr::from)
     }
 
     /// Render the figure, write it to a temp file and open it in the
     /// system browser (for non-Jupyter use).
     fn show(&self, py: Python<'_>) -> PyResult<()> {
-        let bytes: Vec<u8> = self.png(py, 900, 600)?.as_bytes().to_vec();
+        let bytes: Vec<u8> = self.png(py, None, None)?.as_bytes().to_vec();
         let dir = std::env::temp_dir().join("gog-show");
         std::fs::create_dir_all(&dir).map_err(|e| PyIOError::new_err(e.to_string()))?;
         let path = dir.join(format!("figure-{}.png", std::process::id()));
@@ -2058,22 +2097,22 @@ impl PyFigure {
 
     /// Jupyter display hook: PNG bytes.
     fn _repr_png_<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
-        self.png(py, 900, 600)
+        self.png(py, None, None)
     }
 
     /// Jupyter display hook: SVG markup.
     fn _repr_svg_(&self, py: Python<'_>) -> PyResult<String> {
-        self.svg(py, 900, 600)
+        self.svg(py, None, None)
     }
 
     /// Jupyter display hook: inline SVG markup (marimo checks this first).
     fn _repr_html_(&self, py: Python<'_>) -> PyResult<String> {
-        self.svg(py, 900, 600)
+        self.svg(py, None, None)
     }
 
     #[pyo3(signature = (include=None, exclude=None))]
-    /// Rich-display mime bundle: SVG and PNG renditions at the default
-    /// figure size, filtered by `include`/`exclude` lists of mime
+    /// Rich-display mime bundle: SVG and PNG renditions at the figure's
+    /// configured size, filtered by `include`/`exclude` lists of mime
     /// strings; falls back to `text/plain` when nothing survives.
     fn _repr_mimebundle_<'py>(
         &self,
@@ -2094,10 +2133,10 @@ impl PyFigure {
         };
         let bundle = PyDict::new(py);
         if wanted("image/svg+xml") {
-            bundle.set_item("image/svg+xml", self.svg(py, 900, 600)?)?;
+            bundle.set_item("image/svg+xml", self.svg(py, None, None)?)?;
         }
         if wanted("image/png") {
-            bundle.set_item("image/png", self.png(py, 900, 600)?)?;
+            bundle.set_item("image/png", self.png(py, None, None)?)?;
         }
         if bundle.len() == 0 {
             bundle.set_item("text/plain", "gog.figure".to_string())?;

@@ -28,6 +28,8 @@ def figure(
     widths: Sequence[float] | None = None,
     heights: Sequence[float] | None = None,
     title: str | None = None,
+    width: int | None = None,
+    height: int | None = None,
 ) -> Figure:
     """Compose independent plots onto one canvas: each subplot is a full
     `Plot` re-laid-out at its grid cell. `ncol`/`nrow` shape the grid
@@ -46,16 +48,24 @@ class Figure:
         widths: Sequence[float] | None = None,
         heights: Sequence[float] | None = None,
         title: str | None = None,
+        width: int | None = None,
+        height: int | None = None,
     ) -> None: ...
 
-    def save(self, path: str, width: int = 900, height: int = 600) -> None:
+    def save(
+        self,
+        path: str,
+        width: int | None = None,
+        height: int | None = None,
+    ) -> None:
         """Render and write to `path`: a `.svg` suffix writes SVG,
-        anything else writes PNG."""
+        anything else writes PNG; width/height default to the figure's
+        configured canvas size."""
 
-    def png(self, width: int = 900, height: int = 600) -> bytes:
+    def png(self, width: int | None = None, height: int | None = None) -> bytes:
         """Render to PNG bytes."""
 
-    def svg(self, width: int = 900, height: int = 600) -> str:
+    def svg(self, width: int | None = None, height: int | None = None) -> str:
         """Render to an SVG string."""
 
     def show(self) -> None:
