@@ -1377,6 +1377,35 @@ impl PyPlot {
         self.with_cmap(py, Aesthetic::Color, &name)
     }
 
+    #[pyo3(signature = (limits=None, breaks=None, labels=None, name=None))]
+    /// Configure the fill scale: `limits=(lo, hi)` in data space (e.g.
+    /// matching value ranges across figure subplots so their scales can
+    /// be gathered), `breaks=`/`labels=` customize the legend, `name=`
+    /// sets the legend title.
+    fn scale_fill_continuous(
+        &self,
+        py: Python<'_>,
+        limits: Option<&Bound<'_, PyAny>>,
+        breaks: Option<&Bound<'_, PyAny>>,
+        labels: Option<&Bound<'_, PyAny>>,
+        name: Option<String>,
+    ) -> PyResult<Py<PyPlot>> {
+        self.config_position(py, Aesthetic::Fill, limits, breaks, labels, name)
+    }
+
+    #[pyo3(signature = (limits=None, breaks=None, labels=None, name=None))]
+    /// Configure the color scale (see `scale_fill_continuous`).
+    fn scale_color_continuous(
+        &self,
+        py: Python<'_>,
+        limits: Option<&Bound<'_, PyAny>>,
+        breaks: Option<&Bound<'_, PyAny>>,
+        labels: Option<&Bound<'_, PyAny>>,
+        name: Option<String>,
+    ) -> PyResult<Py<PyPlot>> {
+        self.config_position(py, Aesthetic::Color, limits, breaks, labels, name)
+    }
+
     // -- Labels -------------------------------------------------------------
 
     /// Set the x axis title.

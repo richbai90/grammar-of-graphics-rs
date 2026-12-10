@@ -592,6 +592,18 @@ class TestFigure(unittest.TestCase):
         with self.assertRaises(ValueError):
             figure(self._plots()).gather_scales("x")
 
+    def test_gather_scales_with_matching_limits(self):
+        # Different data ranges but identical explicit limits: the scales
+        # match and the figure draws one shared colorbar.
+        plots = [
+            ggplot([[0, 30]]).geom_raster().scale_fill_continuous(limits=(0, 255)),
+            ggplot([[0, 120]]).geom_raster().scale_fill_continuous(limits=(0, 255)),
+            ggplot([[0, 200]]).geom_raster().scale_fill_continuous(limits=(0, 255)),
+        ]
+        fig = figure(plots, ncol=3).gather_scales("fill")
+        svg = fig.svg(900, 400)
+        self.assertEqual(svg.count("value"), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

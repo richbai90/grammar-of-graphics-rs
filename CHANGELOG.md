@@ -17,6 +17,16 @@
   legends render in a single column on the right of the canvas.
 - The `Figure` type carries the same output surface as `Plot`
   (`save`/`png`/`svg`/`show`/`display` and the notebook repr hooks).
+- Fixed: the composed SVG emitted malformed `translate(x,y` transforms,
+  so notebook renderers dropped them and every subplot drew on top of
+  each other at the origin.
+- `scale_fill_continuous(limits=, breaks=, labels=, name=)` and
+  `scale_color_continuous(...)`: configure non-position continuous
+  scales — data-space limits let figure subplots with different value
+  ranges produce identical scales so `gather_scales` accepts them.
+- Fixed: axis tick/title bands shrink when empty (e.g. `breaks=[]`,
+  `ylab("")`), so narrow canvases — figure subplot cells in particular —
+  give the reclaimed space to the panel instead of clipping it.
 
 Native ndarray input and imshow-style raster rendering.
 

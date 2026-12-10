@@ -226,7 +226,28 @@ fn compute_layout(built: &BuiltPlot) -> Vec<PanelRect> {
     } else {
         0
     };
-    let left = (MARGIN + AXIS_TICK_W + AXIS_TITLE_W) as i32
+    // Axis reservations shrink when there is nothing to draw (empty
+    // breaks or blank titles), so narrow canvases keep their panels
+    // readable — critical for figure subplot cells.
+    let x_ticks = built
+        .scales
+        .get(Aesthetic::X)
+        .map(|s| !guide_breaks(s).is_empty())
+        .unwrap_or(false);
+    let y_ticks = built
+        .scales
+        .get(Aesthetic::Y)
+        .map(|s| !guide_breaks(s).is_empty())
+        .unwrap_or(false);
+    let non_empty = |l: &Option<String>| l.as_deref().is_some_and(|t| !t.is_empty());
+    let tick_slot = 8;
+    let left = (MARGIN
+        + if y_ticks { AXIS_TICK_W } else { tick_slot }
+        + if non_empty(&built.labels.y) {
+            AXIS_TITLE_W
+        } else {
+            tick_slot
+        }) as i32
         + if built.legend.scheme == crate::build::LegendScheme::Left {
             legend_w as i32
         } else {
@@ -240,7 +261,14 @@ fn compute_layout(built: &BuiltPlot) -> Vec<PanelRect> {
             legend_w as i32
         };
     let top = MARGIN as i32 + title_h as i32;
-    let bottom = built.height as i32 - MARGIN as i32 - AXIS_LABEL_H as i32 - AXIS_TITLE_H as i32;
+    let bottom = built.height as i32
+        - MARGIN as i32
+        - if x_ticks { AXIS_LABEL_H } else { tick_slot } as i32
+        - if non_empty(&built.labels.x) {
+            AXIS_TITLE_H
+        } else {
+            tick_slot
+        } as i32;
 
     let grid_w = (right - left).max(50) as u32;
     // Strip labels take room above the panel rows.

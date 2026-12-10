@@ -261,6 +261,25 @@ class Plot:
         """Configure the y scale: data-space limits, explicit breaks and
         labels, axis title."""
 
+    def scale_fill_continuous(
+        self,
+        limits: tuple[float, float] | None = None,
+        breaks: Sequence[float] | None = None,
+        labels: Sequence[str] | None = None,
+        name: str | None = None,
+    ) -> Plot:
+        """Configure the fill scale: data-space limits, legend breaks and
+        labels, legend title."""
+
+    def scale_color_continuous(
+        self,
+        limits: tuple[float, float] | None = None,
+        breaks: Sequence[float] | None = None,
+        labels: Sequence[str] | None = None,
+        name: str | None = None,
+    ) -> Plot:
+        """Configure the color scale (see `scale_fill_continuous`)."""
+
     def scale_color_manual(self, values: Mapping[str, _Color]) -> Plot:
         """Map discrete levels to colors by name, e.g.
         ``{"a": "red", "b": "#00FF00", "c": "grey50"}``."""

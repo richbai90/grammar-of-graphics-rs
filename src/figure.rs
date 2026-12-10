@@ -269,7 +269,7 @@ pub fn render_figure_svg(spec: &FigureSpec, width: u32, height: u32) -> GogResul
     for (b, cell) in built.iter().zip(&cells) {
         let svg = render_svg(b)?;
         body.push_str(&format!(
-            r#"<g transform="translate({},{}">{}</g>"#,
+            r#"<g transform="translate({},{})">{}</g>"#,
             cell.x,
             cell.y,
             svg_inner(&svg)?
@@ -282,7 +282,7 @@ pub fn render_figure_svg(spec: &FigureSpec, width: u32, height: u32) -> GogResul
         let carrier = legend_carrier(collected, LEGEND_MIN_W, col_h);
         let svg = render_svg(&carrier)?;
         body.push_str(&format!(
-            r#"<g transform="translate({},{}">{}</g>"#,
+            r#"<g transform="translate({},{})">{}</g>"#,
             col_x,
             col_y,
             svg_inner(&svg)?

@@ -479,6 +479,32 @@ class Plot:
             self._inner.scale_y_continuous(limits, breaks, labels, name)
         )
 
+    def scale_fill_continuous(
+        self,
+        limits: "tuple[float, float] | None" = None,
+        breaks: "Sequence[float] | None" = None,
+        labels: "Sequence[str] | None" = None,
+        name: "str | None" = None,
+    ) -> "Plot":
+        """Configure the fill scale: data-space ``limits`` (e.g. matching
+        value ranges across figure subplots so their scales can be
+        gathered), legend ``breaks``/``labels``, and legend ``name``."""
+        return Plot._from_inner(
+            self._inner.scale_fill_continuous(limits, breaks, labels, name)
+        )
+
+    def scale_color_continuous(
+        self,
+        limits: "tuple[float, float] | None" = None,
+        breaks: "Sequence[float] | None" = None,
+        labels: "Sequence[str] | None" = None,
+        name: "str | None" = None,
+    ) -> "Plot":
+        """Configure the color scale (see :meth:`scale_fill_continuous`)."""
+        return Plot._from_inner(
+            self._inner.scale_color_continuous(limits, breaks, labels, name)
+        )
+
     def scale_color_manual(self, values: "dict[str, str]") -> "Plot":
         """Map discrete color levels by name, e.g.
         ``{"a": "red", "b": "#00FF00", "c": "grey50"}`` — keyed entries
