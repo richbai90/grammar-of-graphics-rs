@@ -19,9 +19,17 @@ from gog import (
     aes,
     available_palettes,
     available_schemes,
+    available_schemes_by_kind,
     figure,
     ggplot,
     theme,
+)
+from gog.colors import (
+    categorical,
+    continuous,
+    cyclic,
+    divergent,
+    multi_sequential,
 )
 
 DF = {"x": [1, 2, 3, 4], "y": [2.0, 1.5, 3.3, 3.0], "g": ["a", "a", "b", "b"]}
@@ -709,6 +717,102 @@ class TestFullPaletteRegistry(unittest.TestCase):
         msg = str(ctx.exception)
         self.assertIn("batlow", msg)
         self.assertIn("CET-C1", msg)
+
+
+class TestColorEnums(unittest.TestCase):
+    """gog.colors: typed scheme enums generated from the registry — every
+    member resolves through the native lookup, the ramp enums partition the
+    continuous registry exactly, and the scale entry points route by type
+    with clear errors for mismatches."""
+
+    _RAMPS = (continuous, divergent, cyclic, multi_sequential)
+
+    def test_every_member_resolves_in_the_native_lookup(self):
+        # The drift guard: if the registry changes, this fails until
+        # `python -m gog._gen_colors` regenerates the module.
+        schemes = set(available_schemes())
+        for enum_class in self._RAMPS:
+            for member in enum_class:
+                self.assertIn(member.value, schemes)
+        palettes = set(available_palettes())
+        for member in categorical:
+            self.assertIn(member.value, palettes)
+
+    def test_ramp_enums_partition_the_registry(self):
+        members = [member.value for enum_class in self._RAMPS for member in enum_class]
+        self.assertEqual(len(members), len(set(members)), "a name in two enums")
+        # The ramp enums cover every continuous colormap except the
+        # registry's `qualitative` group, whose names all also appear as
+        # discrete palettes (`categorical` covers them).
+        qualitative = set(available_schemes_by_kind()["qualitative"])
+        self.assertTrue(qualitative <= set(available_palettes()))
+        self.assertEqual(
+            set(members) | qualitative,
+            set(available_schemes()),
+        )
+
+    def test_members_are_strings_with_the_registry_value(self):
+        self.assertEqual(continuous.viridis, "viridis")
+        self.assertEqual(continuous.viridis.value, "viridis")
+        self.assertEqual(str(divergent.RdBu), "RdBu")
+        # Separator-normalized member names mirror the canonical name.
+        self.assertEqual(cyclic.CET_C1.value, "CET-C1")
+
+    def test_cmap_scale_accepts_enum_members(self):
+        # The member routes to the same ramp as its string equivalent
+        # (same viridis endpoint anchors the string-based colorbar test).
+        p = (
+            ggplot([[0, 128], [255, 64]])
+            .geom_raster()
+            .scale_fill_cmap(continuous.viridis)
+        )
+        svg = p.svg(300, 300)
+        self.assertIn("#440256", svg)
+        self.assertIn("#FDE725", svg)
+
+    def test_divergent_member_on_color_scale(self):
+        p = (
+            ggplot(DF, aes(x="x", y="y", color="y"))
+            .geom_point()
+            .scale_color_cmap(divergent.RdBu)
+        )
+        self.assertTrue(p.svg(300, 300).startswith("<svg"))
+
+    def test_colorbar_accepts_enum_scheme(self):
+        svg = (
+            ggplot([[0, 128], [255, 64]])
+            .geom_raster()
+            .colorbar(scheme=continuous.viridis)
+            .svg(300, 300)
+        )
+        self.assertIn("#440256", svg)
+
+    def test_brewer_accepts_categorical_member(self):
+        p = (
+            ggplot(DF, aes(x="g", fill="g"))
+            .geom_bar()
+            .scale_fill_brewer(categorical.Set1)
+        )
+        svg = p.svg(300, 300)
+        # Set1's first color (the same anchor the string-based test uses).
+        self.assertIn("#E41A1C", svg)
+
+    def test_categorical_rejected_by_cmap_path(self):
+        p = ggplot([[0, 128], [255, 64]]).geom_raster()
+        with self.assertRaises(TypeError) as ctx:
+            p.scale_fill_cmap(categorical.Set1)
+        self.assertIn("brewer", str(ctx.exception))
+
+    def test_colormap_rejected_by_brewer_path(self):
+        p = ggplot(DF, aes(x="g", fill="g")).geom_bar()
+        with self.assertRaises(TypeError) as ctx:
+            p.scale_fill_brewer(continuous.viridis)
+        self.assertIn("cmap", str(ctx.exception))
+
+    def test_non_string_scheme_rejected(self):
+        p = ggplot([[0, 128], [255, 64]]).geom_raster()
+        with self.assertRaises(TypeError):
+            p.scale_fill_cmap(3.5)
 
 
 class TestFigure(unittest.TestCase):

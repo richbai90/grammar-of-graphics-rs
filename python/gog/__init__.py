@@ -46,6 +46,8 @@ from typing import Any, Sequence
 from gog import _native
 from gog._native import AfterStat, LineType, Position, Shape, Theme, __version__
 
+from . import colors
+
 __all__ = [
     "AfterStat",
     "Figure",
@@ -59,12 +61,57 @@ __all__ = [
     "after_stat",
     "available_palettes",
     "available_schemes",
+    "available_schemes_by_kind",
+    "colors",
     "figure",
     "ggplot",
     "theme",
 ]
 
 __version__ = __version__
+
+
+def _cmap_scheme(
+    name: "str | colors.Ramp", caller: str
+) -> str:
+    """Coerce a continuous-cmap scheme argument to its registry string:
+    `gog.colors` enum members pass through by value, plain strings are
+    taken as-is, and a categorical palette is rejected with a hint toward
+    the brewer entry points."""
+    if isinstance(name, colors.Scheme):
+        if isinstance(name, colors.categorical):
+            raise TypeError(
+                f"{caller} takes a continuous colormap (gog.colors.continuous/"
+                "divergent/cyclic/multi_sequential or a registry name); "
+                f"{name.value!r} is a categorical palette — use "
+                "scale_color_brewer/scale_fill_brewer"
+            )
+        return name.value
+    if isinstance(name, str):
+        return name
+    raise TypeError(
+        f"{caller} scheme must be a string or a gog.colors enum member, "
+        f"got {type(name).__name__}"
+    )
+
+
+def _palette_name(name: "str | colors.Scheme", caller: str) -> str:
+    """Coerce a qualitative-palette argument to its registry string: only
+    `gog.colors.categorical` members (or plain strings) are accepted."""
+    if isinstance(name, colors.Scheme):
+        if not isinstance(name, colors.categorical):
+            raise TypeError(
+                f"{caller} takes a qualitative palette (gog.colors.categorical "
+                f"or a registry name); {name.value!r} is a continuous colormap "
+                "— use scale_color_cmap/scale_fill_cmap"
+            )
+        return name.value
+    if isinstance(name, str):
+        return name
+    raise TypeError(
+        f"{caller} palette must be a string or a gog.colors.categorical "
+        f"member, got {type(name).__name__}"
+    )
 
 
 def aes(
@@ -129,7 +176,9 @@ def available_schemes() -> "list[str]":
     ``batlowK``, ...), CET, CMOcean, ColorBrewer, CMasher, NCAR,
     CARTOColors, Moreland and D3 — sorted case-insensitively. Lookups
     accept any casing and ignore ``_``/``-`` (``"BatlowK"``,
-    ``"bat_low"`` and ``"batlow"`` all resolve).
+    ``"bat_low"`` and ``"batlow"`` all resolve). Prefer the typed
+    vocabulary in :mod:`gog.colors` (``continuous``, ``divergent``,
+    ``cyclic``, ...) over raw strings.
 
     Examples:
         >>> "viridis" in available_schemes()
@@ -146,13 +195,33 @@ def available_palettes() -> "list[str]":
     ``Set1``/``Set2``/``Set3``/``Dark2``/``Paired``/``Pastel1``/
     ``Pastel2``/``Accent``, D3's ``Tableau10``, CARTOColors'
     qualitative sets and more, sorted case-insensitively. Lookups
-    accept any casing and ignore ``_``/``-``.
+    accept any casing and ignore ``_``/``-``. Prefer the typed
+    vocabulary in :mod:`gog.colors` (``categorical``) over raw strings.
 
     Examples:
         >>> "Set1" in available_palettes()
         True
     """
     return list(_native.available_palettes())
+
+
+def available_schemes_by_kind() -> "dict[str, list[str]]":
+    """Group every continuous color scheme name by the registry's own
+    classification: keys are ``"sequential"``, ``"diverging"``,
+    ``"cyclic"``, ``"multi_sequential"`` and ``"qualitative"``, values are
+    the names sorted case-insensitively. The groups partition
+    :func:`available_schemes` exactly.
+
+    This is the metadata behind the :mod:`gog.colors` enums; the
+    ``qualitative`` group is the one continuous-registry group not exposed
+    as an enum, because all of its names also appear in
+    :func:`available_palettes` (``gog.colors.categorical``).
+
+    Examples:
+        >>> "viridis" in available_schemes_by_kind()["sequential"]
+        True
+    """
+    return dict(_native.available_schemes_by_kind())
 
 
 class _Unset:
@@ -797,7 +866,7 @@ class Plot:
     def colorbar(
         self,
         position: "str | None" = None,
-        scheme: "str | None" = None,
+        scheme: "str | colors.Ramp | None" = None,
         height: "float | None" = None,
         width: "float | None" = None,
     ) -> "Plot":
@@ -812,9 +881,10 @@ class Plot:
                 aesthetic — any of the 300+ built-in colormaps
                 (``"viridis"``, ``"magma"``, ``"plasma"``, ``"inferno"``,
                 ``"cividis"``, ``"batlow"``, ``"mako"``, ``"rocket"``,
-                …). Names are case-insensitive. Equivalent to
-                :meth:`scale_fill_cmap`; see :func:`available_schemes`
-                for the full list.
+                …), or a :mod:`gog.colors` enum member
+                (``colors.continuous.viridis``). Names are
+                case-insensitive. Equivalent to :meth:`scale_fill_cmap`;
+                see :func:`available_schemes` for the full list.
             height: Bar height as a fraction of the total figure height
                 when ≤ 1.0 (default 1.0 — the full panel height), or
                 absolute px when > 1.0. The bar is centered on the panel
@@ -822,37 +892,59 @@ class Plot:
             width: Bar width as a fraction of the total figure width when
                 ≤ 1.0, or absolute px when > 1.0 (truncated; default 18).
         """
+        if scheme is not None:
+            scheme = _cmap_scheme(scheme, "colorbar")
         return Plot._from_inner(
             self._inner.colorbar(
                 position=position, scheme=scheme, height=height, width=width
             )
         )
 
-    def scale_fill_cmap(self, name: str) -> "Plot":
+    def scale_fill_cmap(
+        self, name: "str | colors.Ramp"
+    ) -> "Plot":
         """Map the fill aesthetic through a named scientific color
         scheme: any of the registry's colormaps — ``"viridis"``,
         ``"magma"``, ``"plasma"``, ``"inferno"``, ``"cividis"``,
         ``"batlow"``, ``"mako"``, ``"rocket"``, ... (300+ built-in; see
-        :func:`available_schemes`; case-insensitive)."""
-        return Plot._from_inner(self._inner.scale_fill_cmap(name))
+        :func:`available_schemes`; case-insensitive). Typed members from
+        :mod:`gog.colors` are accepted instead of strings:
+        ``scale_fill_cmap(colors.continuous.algae)``."""
+        return Plot._from_inner(
+            self._inner.scale_fill_cmap(_cmap_scheme(name, "scale_fill_cmap"))
+        )
 
-    def scale_color_cmap(self, name: str) -> "Plot":
+    def scale_color_cmap(
+        self, name: "str | colors.Ramp"
+    ) -> "Plot":
         """Map the color aesthetic through a named scientific color
         scheme (see :meth:`scale_fill_cmap`)."""
-        return Plot._from_inner(self._inner.scale_color_cmap(name))
+        return Plot._from_inner(
+            self._inner.scale_color_cmap(_cmap_scheme(name, "scale_color_cmap"))
+        )
 
-    def scale_fill_brewer(self, name: str) -> "Plot":
+    def scale_fill_brewer(
+        self, name: "str | colors.categorical"
+    ) -> "Plot":
         """Map the fill aesthetic through a named qualitative palette —
         ColorBrewer's ``"Set1"``, ``"Set2"``, ``"Set3"``, ``"Dark2"``,
         ``"Paired"``, ``"Accent"``, D3's ``"Tableau10"`` and more
         (see :func:`available_palettes`). Levels cycle through the fixed
-        colors when there are more categories than palette entries."""
-        return Plot._from_inner(self._inner.scale_fill_brewer(name))
+        colors when there are more categories than palette entries.
+        Typed members from :mod:`gog.colors` are accepted instead of
+        strings: ``scale_fill_brewer(colors.categorical.Set1)``."""
+        return Plot._from_inner(
+            self._inner.scale_fill_brewer(_palette_name(name, "scale_fill_brewer"))
+        )
 
-    def scale_color_brewer(self, name: str) -> "Plot":
+    def scale_color_brewer(
+        self, name: "str | colors.categorical"
+    ) -> "Plot":
         """Map the color aesthetic through a named qualitative palette
         (see :meth:`scale_fill_brewer`)."""
-        return Plot._from_inner(self._inner.scale_color_brewer(name))
+        return Plot._from_inner(
+            self._inner.scale_color_brewer(_palette_name(name, "scale_color_brewer"))
+        )
 
     def scale_colour_manual(
         self, values: "dict[str, str | Sequence[float]]"

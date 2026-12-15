@@ -232,6 +232,14 @@ def available_palettes() -> list[str]:
     with `scale_color_brewer`/`scale_fill_brewer`.
     """
 
+def available_schemes_by_kind() -> dict[str, list[str]]:
+    """Every continuous colormap name grouped by the registry's own
+    classification: keys are `sequential`, `diverging`, `cyclic`,
+    `multi_sequential` and `qualitative`, values are the scheme names
+    sorted case-insensitively. The groups partition `available_schemes()`
+    exactly.
+    """
+
 class aes:
     """An aesthetic mapping: positional args fill x then y; keyword args
     name aesthetics directly (x, y, color, fill, shape, size, alpha,

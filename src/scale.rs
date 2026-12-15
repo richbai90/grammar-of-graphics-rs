@@ -196,6 +196,40 @@ impl Palette {
         names
     }
 
+    /// Every continuous colormap name grouped by the registry's own
+    /// classification (`ColormapKind`): sequential,
+    /// diverging, cyclic, multi_sequential, qualitative. Within each group
+    /// names are sorted case-insensitively, and the groups always partition
+    /// [`Self::available_schemes`] exactly. This is the metadata behind the
+    /// Python `gog.colors` enums (`continuous`, `divergent`, `cyclic`, ...).
+    pub fn schemes_by_kind() -> Vec<(&'static str, Vec<&'static str>)> {
+        let mut groups: Vec<(&'static str, Vec<&'static str>)> = vec![
+            ("sequential", Vec::new()),
+            ("diverging", Vec::new()),
+            ("cyclic", Vec::new()),
+            ("multi_sequential", Vec::new()),
+            ("qualitative", Vec::new()),
+            ("other", Vec::new()),
+        ];
+        for cm in prismatica::all_colormaps() {
+            let idx = match cm.meta.kind {
+                prismatica::ColormapKind::Sequential => 0,
+                prismatica::ColormapKind::Diverging => 1,
+                prismatica::ColormapKind::Cyclic => 2,
+                prismatica::ColormapKind::MultiSequential => 3,
+                prismatica::ColormapKind::Qualitative => 4,
+                _ => 5,
+            };
+            groups[idx].1.push(cm.meta.name);
+        }
+        // Drop empty groups so callers never see registry gaps.
+        groups.retain(|(_, names)| !names.is_empty());
+        for (_, names) in &mut groups {
+            names.sort_by_key(|n| n.to_lowercase());
+        }
+        groups
+    }
+
     /// Discrete color for level `i` (named `level`) out of `n` levels.
     /// Manual palettes match by level name, falling back to position.
     pub fn color_at_index(&self, i: usize, n: usize, level: &str) -> GogResult<Rgba> {
@@ -1441,6 +1475,39 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(err.contains("Set1") && err.contains("Tableau10"));
+    }
+
+    #[test]
+    fn schemes_by_kind_partition_the_registry() {
+        // The groups are an exact partition of the scheme list: every name
+        // appears exactly once across the groups, nothing extra, nothing
+        // missing (this is the metadata the Python `gog.colors` enums are
+        // generated from).
+        let groups = Palette::schemes_by_kind();
+        assert!(groups.len() >= 4, "core kinds present: {:?}", groups);
+        assert!(!groups.iter().any(|(k, _)| *k == "other"));
+        let mut all: Vec<&str> = groups.iter().flat_map(|(_, n)| n.iter().copied()).collect();
+        all.sort_by_key(|n| n.to_lowercase());
+        assert_eq!(all, Palette::available_schemes());
+        // Within-group ordering matches the enumeration's contract.
+        for (_, names) in &groups {
+            assert!(
+                names
+                    .windows(2)
+                    .all(|w| w[0].to_lowercase() <= w[1].to_lowercase()),
+                "group sorted case-insensitively"
+            );
+        }
+        // Kind anchors from the registry's own metadata (Moreland's
+        // coolwarm is canonically named `smooth-cool-warm`).
+        let has =
+            |key: &str, name: &str| groups.iter().any(|(k, n)| *k == key && n.contains(&name));
+        assert!(has("sequential", "viridis") && has("sequential", "batlow"));
+        assert!(has("diverging", "RdBu") && has("diverging", "smooth-cool-warm"));
+        assert!(has("cyclic", "twilight") && has("cyclic", "romaO"));
+        assert!(has("multi_sequential", "oleron"));
+        // Cyclic/qualitative names never leak into the sequential group.
+        assert!(!has("sequential", "twilight") && !has("sequential", "romaO"));
     }
 
     #[test]

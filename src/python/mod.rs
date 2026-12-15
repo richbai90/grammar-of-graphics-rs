@@ -7,6 +7,7 @@
 //!     .scale_x_log10()
 //!     .save("out.png"))
 //! ```
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use arrow_array::ffi_stream::{ArrowArrayStreamReader, FFI_ArrowArrayStream};
@@ -392,6 +393,16 @@ pub fn available_palettes() -> Vec<String> {
         .into_iter()
         .map(str::to_string)
         .collect()
+}
+
+/// Every continuous colormap name grouped by the registry's own
+/// classification: keys are `sequential`, `diverging`, `cyclic`,
+/// `multi_sequential` and `qualitative`, values are the scheme names sorted
+/// case-insensitively. The groups partition `available_schemes()` exactly
+/// and back the `gog.colors` enums.
+#[pyfunction]
+pub fn available_schemes_by_kind() -> BTreeMap<&'static str, Vec<&'static str>> {
+    Palette::schemes_by_kind().into_iter().collect()
 }
 
 /// An aesthetic mapping built by `aes()`: positional arguments fill
@@ -3030,6 +3041,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(after_stat, m)?)?;
     m.add_function(wrap_pyfunction!(available_schemes, m)?)?;
     m.add_function(wrap_pyfunction!(available_palettes, m)?)?;
+    m.add_function(wrap_pyfunction!(available_schemes_by_kind, m)?)?;
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     Ok(())
 }

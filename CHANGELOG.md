@@ -10,6 +10,26 @@
   clusters at the edge of a dense cloud. All six marker shapes are now
   rasterized with the same geometry as the vector path.
 
+### Color scheme enums (`gog.colors`)
+- New `gog.colors` submodule: the color-scale vocabulary as typed enums
+  instead of magic strings, generated from the prismatica registry's own
+  classification (`ColormapKind`). `continuous`, `divergent`, `cyclic` and
+  `multi_sequential` hold the continuous colormaps
+  (`scale_color_cmap(colors.divergent.RdBu)`), and `categorical` the 70
+  qualitative palettes (`scale_color_brewer(categorical.Set1)`).
+  `scale_color_cmap`/`scale_fill_cmap`, `scale_fill_brewer`/
+  `scale_color_brewer` and `colorbar(scheme=)` accept enum members or plain
+  strings, and reject a mismatched kind with a hint toward the right entry
+  point (a categorical palette in `scale_color_cmap` suggests the brewer
+  scales). Members mirror canonical registry names (hyphens become
+  underscores: `cyclic.CET_C1`) and subclass `str`, so
+  `continuous.viridis == "viridis"`; strings keep working everywhere.
+- `available_schemes_by_kind()` exposes the registry classification
+  (sequential / diverging / cyclic / multi_sequential / qualitative) behind
+  the enums, and `gog._native` gained the same function. The checked-in
+  `python/gog/colors.py` is regenerated with `python -m gog._gen_colors`;
+  a test sweep keeps it in sync with the registry.
+
 ### Closed-set aesthetics as enums
 - Marker shapes and linetypes are now validated enums instead of raw
   strings end to end (`MarkerShape`/`LineType` in the Rust core, the
