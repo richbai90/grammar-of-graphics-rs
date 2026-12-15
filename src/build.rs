@@ -543,7 +543,9 @@ fn validate_mapping(
                 }
             }
             AesSpec::AfterStat(name) => {
-                if !stat.computed_variables().contains(&name.as_str()) {
+                // "percent" is a reserved pseudo-variable resolved at
+                // mapping time from the fill/color value, never by the stat.
+                if name != "percent" && !stat.computed_variables().contains(&name.as_str()) {
                     return Err(GogError::Spec(format!(
                         "stat {} does not compute variable {name:?} (mapped to {aes})",
                         stat.name()
@@ -905,6 +907,44 @@ fn resolve_column<'a>(out: &'a Data, mapping: &Mapping, aes: Aesthetic) -> Optio
     }
 }
 
+/// True when the label aesthetic resolves the reserved `percent`
+/// after-stat pseudo-variable (`after_stat("percent")` / `..percent..`).
+fn label_is_percent(mapping: &Mapping) -> bool {
+    matches!(
+        mapping.get(Aesthetic::Label),
+        Some(AesSpec::AfterStat(name)) if name == "percent"
+    )
+}
+
+/// Formatted-number cell label: shortest round-trip decimal (the axis
+/// label convention). Missing/non-finite values render nothing.
+fn numeric_label(v: f64) -> String {
+    if v.is_finite() {
+        crate::scale::format_number(v)
+    } else {
+        String::new()
+    }
+}
+
+/// `after_stat("percent")` formatting: the value scaled by 100 and
+/// rounded to one decimal place — compact enough to read inside a matrix
+/// cell, and free of float noise (0.075 → "7.5%", not
+/// "7.500000000000001%"). A whole number drops the trailing ".0"
+/// ("85%", never "-0%"). Non-finite values render nothing.
+fn percent_label(v: f64) -> String {
+    let scaled = (v * 1000.0).round() / 10.0;
+    if !scaled.is_finite() {
+        return String::new();
+    }
+    let scaled = if scaled == 0.0 { 0.0 } else { scaled }; // strip "-0"
+    let text = if (scaled * 10.0).round() % 10.0 == 0.0 {
+        crate::scale::format_number(scaled)
+    } else {
+        format!("{scaled:.1}")
+    };
+    format!("{text}%")
+}
+
 /// True if row `i` has a usable value for `aes` (missing values drop the
 /// row, matching the default behavior of the reference implementation).
 /// Precomputed tables for the hot mapping path: dense row codes per
@@ -1099,10 +1139,33 @@ fn map_data(
     // Labels.
     if let Some(AesSpec::Const(Value::Str(s))) = work.mapping.get(Aesthetic::Label) {
         md.label = vec![s.clone(); n];
-    } else if let Some(col) = resolve_column(out, &work.mapping, Aesthetic::Label) {
+    } else if label_is_percent(&work.mapping) {
+        // after_stat("percent") / ..percent..: the fill (or color) value
+        // rendered as a percentage — confidence-matrix and interval cell
+        // labels (0.075 → "7.5%").
+        let source = resolve_column(out, &work.mapping, Aesthetic::Fill)
+            .or_else(|| resolve_column(out, &work.mapping, Aesthetic::Color));
         md.label = (0..n)
-            .map(|i| col.as_str(i).unwrap_or("").to_string())
+            .map(|i| {
+                source
+                    .and_then(|c| c.as_f64(i))
+                    .map(percent_label)
+                    .unwrap_or_default()
+            })
             .collect();
+    } else if let Some(col) = resolve_column(out, &work.mapping, Aesthetic::Label) {
+        // Matrix cells annotate their numeric values as formatted numbers
+        // (correlation/confidence displays); other geoms keep string labels.
+        if work.layer.geom.kind == crate::geom::GeomKind::Matrix && col.dtype() == DType::Continuous
+        {
+            md.label = (0..n)
+                .map(|i| col.as_f64(i).map(numeric_label).unwrap_or_default())
+                .collect();
+        } else {
+            md.label = (0..n)
+                .map(|i| col.as_str(i).unwrap_or("").to_string())
+                .collect();
+        }
     }
 
     // Image sources (file paths) for the image geom: identity pass-through;
@@ -2749,6 +2812,138 @@ mod tests {
         };
         let built = build(&spec).unwrap();
         assert_eq!(built.images.len(), 1);
+    }
+
+    #[test]
+    fn matrix_cells_fill_slots() {
+        // Matrix cells are contiguous (full slot) like raster cells.
+        let built = build(&tile_spec(GeomKind::Matrix, matrix_data())).unwrap();
+        let md = built.layers[0].panels[0].as_ref().unwrap();
+        assert_eq!(md.rects.len(), 4);
+        let slot = 1.0 / (2.0 * 2.2); // 2 levels, discrete expansion 0.6 per side
+        for r in &md.rects {
+            assert!((r.x1 - r.x0 - slot).abs() < 1e-12);
+            assert!((r.y1 - r.y0 - slot).abs() < 1e-12);
+        }
+    }
+
+    fn matrix_percent_spec(mapping: Mapping) -> PlotSpec {
+        let data = Data::from_columns(vec![
+            ("x".into(), Column::float(vec![0.0, 1.0])),
+            ("y".into(), Column::float(vec![0.0, 0.0])),
+            ("conf".into(), Column::float(vec![0.075, 0.85])),
+        ])
+        .unwrap();
+        PlotSpec {
+            data: Arc::new(data),
+            mapping,
+            layers: vec![Layer::new(Geom::new(GeomKind::Matrix))],
+            ..PlotSpec::default()
+        }
+    }
+
+    #[test]
+    fn percent_after_stat_labels_fill_value() {
+        // after_stat("percent") renders the fill value × 100, with float
+        // noise rounded away (0.075 → "7.5%", not "7.500000000000001%").
+        let mut mapping = Mapping::new();
+        mapping.set(Aesthetic::X, "x");
+        mapping.set(Aesthetic::Y, "y");
+        mapping.set(Aesthetic::Fill, "conf");
+        mapping.set(Aesthetic::Label, AesSpec::AfterStat("percent".into()));
+        let built = build(&matrix_percent_spec(mapping)).unwrap();
+        let md = built.layers[0].panels[0].as_ref().unwrap();
+        assert_eq!(md.label, vec!["7.5%", "85%"]);
+    }
+
+    #[test]
+    fn percent_after_stat_dot_syntax_and_zero_negative() {
+        // ..percent.. is the ..name.. spelling of the same after-stat;
+        // 0 and negatives normalize (no "-0%", sign kept for negatives).
+        let data = Data::from_columns(vec![
+            ("x".into(), Column::float(vec![0.0, 1.0, 2.0])),
+            ("y".into(), Column::float(vec![0.0, 0.0, 0.0])),
+            ("conf".into(), Column::float(vec![0.0, -0.25, 1.0 / 3.0])),
+        ])
+        .unwrap();
+        let mut mapping = Mapping::new();
+        mapping.set(Aesthetic::X, "x");
+        mapping.set(Aesthetic::Y, "y");
+        mapping.set(Aesthetic::Fill, "conf");
+        mapping.set(Aesthetic::Label, AesSpec::parse("..percent.."));
+        let spec = PlotSpec {
+            data: Arc::new(data),
+            mapping,
+            layers: vec![Layer::new(Geom::new(GeomKind::Matrix))],
+            ..PlotSpec::default()
+        };
+        let built = build(&spec).unwrap();
+        let md = built.layers[0].panels[0].as_ref().unwrap();
+        assert_eq!(md.label, vec!["0%", "-25%", "33.3%"]);
+    }
+
+    #[test]
+    fn percent_after_stat_non_finite_renders_nothing() {
+        let data = Data::from_columns(vec![
+            ("x".into(), Column::float(vec![0.0, 1.0])),
+            ("y".into(), Column::float(vec![0.0, 0.0])),
+            ("conf".into(), Column::float(vec![f64::NAN, 0.5])),
+        ])
+        .unwrap();
+        let mut mapping = Mapping::new();
+        mapping.set(Aesthetic::X, "x");
+        mapping.set(Aesthetic::Y, "y");
+        mapping.set(Aesthetic::Fill, "conf");
+        mapping.set(Aesthetic::Label, AesSpec::AfterStat("percent".into()));
+        let spec = PlotSpec {
+            data: Arc::new(data),
+            mapping,
+            layers: vec![Layer::new(Geom::new(GeomKind::Matrix))],
+            ..PlotSpec::default()
+        };
+        let built = build(&spec).unwrap();
+        let md = built.layers[0].panels[0].as_ref().unwrap();
+        assert_eq!(md.label, vec!["", "50%"]);
+    }
+
+    #[test]
+    fn matrix_numeric_labels_format_values() {
+        // aes(label="v") on a numeric column: matrix cells annotate the
+        // formatted value; tile cells keep string labels (empty here).
+        let built = {
+            let mut mapping = Mapping::new();
+            mapping.set(Aesthetic::X, "gx");
+            mapping.set(Aesthetic::Y, "gy");
+            mapping.set(Aesthetic::Fill, "v");
+            mapping.set(Aesthetic::Label, "v");
+            let spec = PlotSpec {
+                data: Arc::new(matrix_data()),
+                mapping,
+                layers: vec![Layer::new(Geom::new(GeomKind::Matrix))],
+                ..PlotSpec::default()
+            };
+            build(&spec).unwrap()
+        };
+        let md = built.layers[0].panels[0].as_ref().unwrap();
+        assert_eq!(md.label, vec!["1", "2", "3", "4"]);
+
+        // The tile geom keeps the historical behavior: numeric label
+        // columns render nothing.
+        let built = {
+            let mut mapping = Mapping::new();
+            mapping.set(Aesthetic::X, "gx");
+            mapping.set(Aesthetic::Y, "gy");
+            mapping.set(Aesthetic::Label, "v");
+            let spec = PlotSpec {
+                data: Arc::new(matrix_data()),
+                mapping,
+                layers: vec![Layer::new(Geom::new(GeomKind::Tile))],
+                ..PlotSpec::default()
+            };
+            build(&spec).unwrap()
+        };
+        let md = built.layers[0].panels[0].as_ref().unwrap();
+        assert_eq!(md.label, vec!["", "", "", ""]);
     }
 
     #[test]

@@ -114,6 +114,20 @@ def _palette_name(name: "str | colors.Scheme", caller: str) -> str:
     )
 
 
+def _scheme_name(name: "str | colors.Scheme", caller: str) -> str:
+    """Coerce a registry scheme argument to its string: `gog.colors`
+    members pass through by value (continuous and categorical alike —
+    the scheme entry points take both), plain strings as-is."""
+    if isinstance(name, colors.Scheme):
+        return name.value
+    if isinstance(name, str):
+        return name
+    raise TypeError(
+        f"{caller} scheme must be a string or a gog.colors enum member, "
+        f"got {type(name).__name__}"
+    )
+
+
 def aes(
     *args: "str | int | float | bool | AfterStat",
     **kwargs: "str | int | float | bool | AfterStat | Sequence[float]",
@@ -265,6 +279,13 @@ _TOML_THEME_KEYS = frozenset(
         "strip_text_size",
         "legend_title_size",
         "legend_text_size",
+        "axis_line_size",
+        "axis_tick_size",
+        "axis_tick_length",
+        "tick_label_margin",
+        "plot_margin",
+        "panel_spacing",
+        "grid_size",
         "background",
         "panel_bg",
         "grid",
@@ -327,6 +348,13 @@ def theme(
     strip_text_size: "float | None" = None,
     legend_title_size: "float | None" = None,
     legend_text_size: "float | None" = None,
+    axis_line_size: "float | None" = None,
+    axis_tick_size: "float | None" = None,
+    axis_tick_length: "float | None" = None,
+    tick_label_margin: "float | None" = None,
+    plot_margin: "float | None" = None,
+    panel_spacing: "float | None" = None,
+    grid_size: "float | None" = None,
     background: "str | Sequence[float] | None" = _UNSET,
     panel_bg: "str | Sequence[float] | None" = _UNSET,
     grid: "str | Sequence[float] | None" = _UNSET,
@@ -374,6 +402,18 @@ def theme(
         legend_title_size: Legend title override in px (``1.0 × base``).
         legend_text_size: Legend entry text override in px (``0.9 ×
             base``).
+        axis_line_size: Axis bar (spine) thickness override in px;
+            ``0`` removes the bars (default 1 px, density-scaled).
+        axis_tick_size: Tick mark thickness override in px; ``0``
+            removes the marks (default 2 px).
+        axis_tick_length: Tick mark length override in px (default 4).
+        tick_label_margin: Gap between the panel edge and the tick
+            labels in px (default 6).
+        plot_margin: Outer padding around the whole plot in px
+            (default 18).
+        panel_spacing: Gap between facet panels in px (default 12).
+        grid_size: Gridline thickness override in px; ``0`` removes the
+            gridlines (default 1 px, density-scaled).
         background: Canvas color behind the margins and axis chrome
             (default white) — a color spec (``#RRGGBB``/``#RRGGBBAA``,
             ``greyNN``, common names), an RGBA value (3–4 numbers:
@@ -403,6 +443,13 @@ def theme(
             "strip_text_size": strip_text_size,
             "legend_title_size": legend_title_size,
             "legend_text_size": legend_text_size,
+            "axis_line_size": axis_line_size,
+            "axis_tick_size": axis_tick_size,
+            "axis_tick_length": axis_tick_length,
+            "tick_label_margin": tick_label_margin,
+            "plot_margin": plot_margin,
+            "panel_spacing": panel_spacing,
+            "grid_size": grid_size,
             "background": background,
             "panel_bg": panel_bg,
             "grid": grid,
@@ -631,6 +678,29 @@ class Plot:
                 or ``"lower"`` (row 0 at the bottom).
         """
         return Plot._from_inner(self._inner.geom_raster(image=image, origin=origin, **kwargs))
+
+    def geom_matrix(
+        self,
+        labels: "Any | None" = None,
+        **kwargs: Any,
+    ) -> "Plot":
+        """Add a matrix layer: contiguous full-slot cells for confidence
+        matrices, cross-correlations and other gridded value displays
+        (rows on y, columns on x, value on the fill/color scale).
+
+        With image-style plot data (columns ``x``, ``y``, ``value`` —
+        e.g. ``ggplot(matrix_2d)``), the mapping is applied
+        automatically.
+
+        Args:
+            labels: ``True`` annotates each cell with its fill
+                variable's value, ``"percent"`` with the percentage
+                form — the reserved ``after_stat("percent")`` reference,
+                which any ``aes(label=...)`` can use directly
+                (``0.075`` → ``"7.5%"``); ``False``/``None`` draws no
+                cell annotations.
+        """
+        return Plot._from_inner(self._inner.geom_matrix(labels=labels, **kwargs))
 
     def geom_image(
         self,
@@ -946,6 +1016,32 @@ class Plot:
             self._inner.scale_color_brewer(_palette_name(name, "scale_color_brewer"))
         )
 
+    def scale_fill_scheme(
+        self, name: "str | colors.Scheme"
+    ) -> "Plot":
+        """Map the fill aesthetic through a named scheme from the full
+        registry: continuous colormaps (``"viridis"``, ``"batlow"``,
+        ``"RdBu"``, ...; see :func:`available_schemes`) become
+        multi-stop ramps and qualitative palettes (``"Set1"``,
+        ``"Tableau10"``, ...; see :func:`available_palettes`) become
+        fixed categorical colors (cycled for excess levels). The domain
+        kind stays data-driven, so a ramp on discrete data samples
+        evenly and a palette on continuous data steps through its
+        colors. Typed members from :mod:`gog.colors` are accepted
+        instead of strings."""
+        return Plot._from_inner(
+            self._inner.scale_fill_scheme(_scheme_name(name, "scale_fill_scheme"))
+        )
+
+    def scale_color_scheme(
+        self, name: "str | colors.Scheme"
+    ) -> "Plot":
+        """Map the color aesthetic through a named scheme (see
+        :meth:`scale_fill_scheme`)."""
+        return Plot._from_inner(
+            self._inner.scale_color_scheme(_scheme_name(name, "scale_color_scheme"))
+        )
+
     def scale_colour_manual(
         self, values: "dict[str, str | Sequence[float]]"
     ) -> "Plot":
@@ -1072,6 +1168,13 @@ class Plot:
         strip_text_size: "float | None" = None,
         legend_title_size: "float | None" = None,
         legend_text_size: "float | None" = None,
+        axis_line_size: "float | None" = None,
+        axis_tick_size: "float | None" = None,
+        axis_tick_length: "float | None" = None,
+        tick_label_margin: "float | None" = None,
+        plot_margin: "float | None" = None,
+        panel_spacing: "float | None" = None,
+        grid_size: "float | None" = None,
         background: "str | Sequence[float] | None" = _UNSET,
         panel_bg: "str | Sequence[float] | None" = _UNSET,
         grid: "str | Sequence[float] | None" = _UNSET,
@@ -1081,12 +1184,15 @@ class Plot:
 
         One ``base_size=`` derives every font size and layout metric
         (see :func:`gog.theme` for the full semantics); per-element
-        overrides in px win over the derived sizes; chrome colors
-        (``background=``, ``panel_bg=``, ``grid=``, ``text=``) accept
-        color specs (hex like ``#RRGGBB``, ``greyNN``, common names),
-        RGBA values (3–4 numbers), or ``None`` to blank the element
-        (``theme(grid=None)`` removes the gridlines); unspecified
-        fields keep their current values.
+        overrides in px win over the derived sizes; the structural
+        sizes set chrome geometry in px (``axis_line_size=``,
+        ``axis_tick_size=``, ``axis_tick_length=``, ``tick_label_margin=``,
+        ``plot_margin=``, ``panel_spacing=``, ``grid_size=``); chrome
+        colors (``background=``, ``panel_bg=``, ``grid=``, ``text=``)
+        accept color specs (hex like ``#RRGGBB``, ``greyNN``, common
+        names), RGBA values (3–4 numbers), or ``None`` to blank the
+        element (``theme(grid=None)`` removes the gridlines);
+        unspecified fields keep their current values.
 
         ``source=`` (first positional argument) may be a path to a flat
         TOML theme file whose keys match this method's arguments — the
@@ -1107,6 +1213,13 @@ class Plot:
                     strip_text_size=strip_text_size,
                     legend_title_size=legend_title_size,
                     legend_text_size=legend_text_size,
+                    axis_line_size=axis_line_size,
+                    axis_tick_size=axis_tick_size,
+                    axis_tick_length=axis_tick_length,
+                    tick_label_margin=tick_label_margin,
+                    plot_margin=plot_margin,
+                    panel_spacing=panel_spacing,
+                    grid_size=grid_size,
                     **_theme_kwargs(colors),
                 )
             )
@@ -1123,6 +1236,13 @@ class Plot:
             strip_text_size=strip_text_size,
             legend_title_size=legend_title_size,
             legend_text_size=legend_text_size,
+            axis_line_size=axis_line_size,
+            axis_tick_size=axis_tick_size,
+            axis_tick_length=axis_tick_length,
+            tick_label_margin=tick_label_margin,
+            plot_margin=plot_margin,
+            panel_spacing=panel_spacing,
+            grid_size=grid_size,
             background=background,
             panel_bg=panel_bg,
             grid=grid,
@@ -1138,6 +1258,13 @@ class Plot:
                 strip_text_size=resolved.strip_text_size,
                 legend_title_size=resolved.legend_title_size,
                 legend_text_size=resolved.legend_text_size,
+                axis_line_size=resolved.axis_line_size,
+                axis_tick_size=resolved.axis_tick_size,
+                axis_tick_length=resolved.axis_tick_length,
+                tick_label_margin=resolved.tick_label_margin,
+                plot_margin=resolved.plot_margin,
+                panel_spacing=resolved.panel_spacing,
+                grid_size=resolved.grid_size,
                 background=resolved.background,
                 panel_bg=resolved.panel_bg,
                 grid=resolved.grid,

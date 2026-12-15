@@ -33,6 +33,13 @@ pub enum GeomKind {
     /// Image stamps: draw the image named by the `image` aesthetic (a
     /// file path) centered at (x, y), sized by `size` in pixels.
     Image,
+    /// Matrix cells for confidence matrices, cross-correlations and
+    /// other gridded value displays: full-slot rectangles (no gaps) with
+    /// optional cell annotations via the `label` aesthetic — numeric
+    /// label columns render as formatted numbers, and the reserved
+    /// `after_stat("percent")` reference renders the fill/color value as
+    /// a percentage.
+    Matrix,
 }
 
 impl GeomKind {
@@ -51,6 +58,7 @@ impl GeomKind {
             GeomKind::Ribbon => StatKind::Identity,
             GeomKind::Tile | GeomKind::Raster => StatKind::Identity,
             GeomKind::Image => StatKind::Identity,
+            GeomKind::Matrix => StatKind::Identity,
         }
     }
 
@@ -67,10 +75,11 @@ impl GeomKind {
         )
     }
 
-    /// True for the rectangle-cell geoms (tile/raster): centered cells from
-    /// stat extents, slot widths or grid spacing, not baseline intervals.
+    /// True for the rectangle-cell geoms (tile/raster/matrix): centered
+    /// cells from stat extents, slot widths or grid spacing, not baseline
+    /// intervals.
     pub fn is_tile(self) -> bool {
-        matches!(self, GeomKind::Tile | GeomKind::Raster)
+        matches!(self, GeomKind::Tile | GeomKind::Raster | GeomKind::Matrix)
     }
 
     pub fn is_0d(self) -> bool {
@@ -96,6 +105,7 @@ impl GeomKind {
             GeomKind::Tile => "tile",
             GeomKind::Raster => "raster",
             GeomKind::Image => "image",
+            GeomKind::Matrix => "matrix",
         }
     }
 
@@ -178,6 +188,17 @@ impl GeomKind {
                 Aesthetic::Alpha,
                 Aesthetic::Group,
             ],
+            // Matrix cells can be annotated: the label aesthetic renders
+            // each cell's value inside it.
+            GeomKind::Matrix => &[
+                Aesthetic::X,
+                Aesthetic::Y,
+                Aesthetic::Fill,
+                Aesthetic::Color,
+                Aesthetic::Alpha,
+                Aesthetic::Label,
+                Aesthetic::Group,
+            ],
             GeomKind::Image => &[
                 Aesthetic::X,
                 Aesthetic::Y,
@@ -205,7 +226,9 @@ impl Geom {
         Geom {
             kind,
             width: match kind {
-                GeomKind::Histogram | GeomKind::Bar | GeomKind::Raster => 1.0,
+                // Contiguous cells: histogram bars, rasters and matrices
+                // fill their slot; other geoms keep a small gap.
+                GeomKind::Histogram | GeomKind::Bar | GeomKind::Raster | GeomKind::Matrix => 1.0,
                 _ => 0.9,
             },
         }
@@ -279,5 +302,18 @@ mod tests {
                 .contains(&Aesthetic::Image),
             true
         );
+    }
+
+    #[test]
+    fn matrix_kind_defaults() {
+        let m = Geom::new(GeomKind::Matrix);
+        assert_eq!(m.width, 1.0); // contiguous cells, like raster
+        assert!(GeomKind::Matrix.is_tile());
+        assert_eq!(GeomKind::Matrix.default_stat(), StatKind::Identity);
+        assert_eq!(GeomKind::Matrix.name(), "matrix");
+        let supported = GeomKind::Matrix.supported();
+        assert!(supported.contains(&Aesthetic::Label));
+        assert!(supported.contains(&Aesthetic::Fill));
+        assert!(!GeomKind::Matrix.is_interval());
     }
 }

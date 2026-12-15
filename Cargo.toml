@@ -54,6 +54,13 @@ svg2pdf = { version = "0.13.0", default-features = false, features = [
     "image",
     "text",
 ] }
+# Transparent-canvas PNG rasterization: a blanked theme background needs
+# an alpha channel, which plotters' RGB bitmap backend cannot represent,
+# so the plot is rendered through its SVG (which carries the
+# transparency) and rasterized with the same resvg/tiny-skia stack
+# svg2pdf already vendors. Versions follow Cargo.lock to share the build.
+resvg = "0.45.1"
+tiny-skia = "0.11.4"
 # plotters-svg ships without default features: its `image` feature is what
 # makes SVGBackend::blit_bitmap embed images directly instead of falling
 # back to per-pixel draw_pixel (which produces gigantic SVG documents).

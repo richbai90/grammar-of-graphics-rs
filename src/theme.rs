@@ -71,6 +71,29 @@ pub struct ThemeSpec {
     pub legend_title_size: Option<f64>,
     /// Legend entry text size; `None` derives `0.9 × base` (11 px @ 12).
     pub legend_text_size: Option<f64>,
+    /// Axis bar (spine) thickness in px at the 96 dpi reference density;
+    /// `0` removes the bars. `None` keeps the historical 1 px stroke
+    /// (density-scaled at render time).
+    pub axis_line_size: Option<f64>,
+    /// Axis tick mark thickness in px; `0` removes the tick marks.
+    /// `None` keeps the historical 2 px stroke (density-scaled at render
+    /// time).
+    pub axis_tick_size: Option<f64>,
+    /// Axis tick mark length in px; `0` removes the tick marks. `None`
+    /// keeps the historical 4 px.
+    pub axis_tick_length: Option<f64>,
+    /// Gap between the panel edge and the tick labels in px (default
+    /// 6). Also shifts the axis titles and grows the axis band
+    /// reservations by the difference from the default.
+    pub tick_label_margin: Option<f64>,
+    /// Outer padding around the whole plot — the empty border between
+    /// the axes/labels/title and the canvas edge — in px (default 18).
+    pub plot_margin: Option<f64>,
+    /// Gap between faceted panels in px (default 12).
+    pub panel_spacing: Option<f64>,
+    /// Grid line thickness in px; `0` removes the gridlines. `None`
+    /// keeps the historical 1 px stroke (density-scaled at render time).
+    pub grid_size: Option<f64>,
     /// Canvas color behind the margins and axis chrome; `None` keeps
     /// the historical white.
     pub background: Option<ChromeColor>,
@@ -95,6 +118,13 @@ impl Default for ThemeSpec {
             strip_text_size: None,
             legend_title_size: None,
             legend_text_size: None,
+            axis_line_size: None,
+            axis_tick_size: None,
+            axis_tick_length: None,
+            tick_label_margin: None,
+            plot_margin: None,
+            panel_spacing: None,
+            grid_size: None,
             background: None,
             panel_bg: None,
             grid: None,
@@ -199,32 +229,60 @@ impl ThemeSpec {
         ChromeColor::resolve(self.text.as_ref(), TEXT_COLOR)
     }
 
+    /// One layout metric in px: the explicit absolute-px override, else
+    /// the historical constant scaled by the base factor (floored at 1
+    /// like the historical constants).
+    fn metric(override_px: Option<f64>, historical: f64, factor: f64) -> u32 {
+        match override_px {
+            Some(v) => v.round().max(0.0) as u32,
+            None => scaled_px(historical, factor),
+        }
+    }
+
     /// Layout metrics scaled from the historical constants by
     /// `base_size / 12`.
     pub fn metrics(&self) -> Metrics {
         let s = (self.base_size / BASE_REF).max(0.25);
         Metrics {
-            margin: scaled_px(18.0, s),
+            margin: Self::metric(self.plot_margin, 18.0, s),
             title_h: scaled_px(34.0, s),
             axis_label_h: scaled_px(26.0, s),
             axis_title_h: scaled_px(30.0, s),
             axis_tick_w: scaled_px(46.0, s),
             axis_title_w: scaled_px(36.0, s),
             strip_h: scaled_px(20.0, s),
-            panel_gap: scaled_px(12.0, s),
+            panel_gap: Self::metric(self.panel_spacing, 12.0, s),
             legend_min_w: scaled_px(150.0, s),
             gap: scaled_px(12.0, s),
         }
     }
 
     /// Check the spec is renderable: `base_size` must be finite and
-    /// positive, and every chrome color must parse.
+    /// positive, every chrome color must parse, and the structural size
+    /// overrides (when set) must be finite and non-negative.
     pub fn validate(&self) -> GogResult<()> {
         if !self.base_size.is_finite() || self.base_size <= 0.0 {
             return Err(GogError::Spec(format!(
                 "theme base_size must be a positive number, got {base_size}",
                 base_size = self.base_size
             )));
+        }
+        for (field, value) in [
+            ("axis_line_size", self.axis_line_size),
+            ("axis_tick_size", self.axis_tick_size),
+            ("axis_tick_length", self.axis_tick_length),
+            ("tick_label_margin", self.tick_label_margin),
+            ("plot_margin", self.plot_margin),
+            ("panel_spacing", self.panel_spacing),
+            ("grid_size", self.grid_size),
+        ] {
+            if let Some(v) = value
+                && (!v.is_finite() || v < 0.0)
+            {
+                return Err(GogError::Spec(format!(
+                    "theme {field} must be a non-negative number, got {v}"
+                )));
+            }
         }
         for (field, value) in [
             ("background", &self.background),
@@ -253,6 +311,13 @@ impl ThemeSpec {
             strip_text_size: self.strip_text_size.map(|v| v * factor),
             legend_title_size: self.legend_title_size.map(|v| v * factor),
             legend_text_size: self.legend_text_size.map(|v| v * factor),
+            axis_line_size: self.axis_line_size.map(|v| v * factor),
+            axis_tick_size: self.axis_tick_size.map(|v| v * factor),
+            axis_tick_length: self.axis_tick_length.map(|v| v * factor),
+            tick_label_margin: self.tick_label_margin.map(|v| v * factor),
+            plot_margin: self.plot_margin.map(|v| v * factor),
+            panel_spacing: self.panel_spacing.map(|v| v * factor),
+            grid_size: self.grid_size.map(|v| v * factor),
             background: self.background.clone(),
             panel_bg: self.panel_bg.clone(),
             grid: self.grid.clone(),
@@ -381,6 +446,82 @@ mod tests {
         assert_eq!(s.family, "serif");
         assert_eq!(s.title_size, Some(18.0 * 300.0 / 96.0));
         assert_eq!(s.axis_title_size, None);
+    }
+
+    #[test]
+    fn axis_line_size_override_and_scale() {
+        let mut t = ThemeSpec::default();
+        assert_eq!(t.axis_line_size, None);
+        t.axis_line_size = Some(2.5);
+        // Overrides are design px: density scaling multiplies them.
+        assert_eq!(t.scaled(2.0).axis_line_size, Some(5.0));
+        // Zero survives scaling: removal stays removal.
+        t.axis_line_size = Some(0.0);
+        assert_eq!(t.scaled(3.0).axis_line_size, Some(0.0));
+    }
+
+    #[test]
+    fn validate_rejects_bad_structural_sizes() {
+        for field in [
+            "axis_line_size",
+            "axis_tick_size",
+            "axis_tick_length",
+            "tick_label_margin",
+            "plot_margin",
+            "panel_spacing",
+            "grid_size",
+        ] {
+            for bad in [-1.0, f64::NAN, f64::INFINITY] {
+                let mut t = ThemeSpec::default();
+                match field {
+                    "axis_line_size" => t.axis_line_size = Some(bad),
+                    "axis_tick_size" => t.axis_tick_size = Some(bad),
+                    "axis_tick_length" => t.axis_tick_length = Some(bad),
+                    "tick_label_margin" => t.tick_label_margin = Some(bad),
+                    "plot_margin" => t.plot_margin = Some(bad),
+                    "panel_spacing" => t.panel_spacing = Some(bad),
+                    "grid_size" => t.grid_size = Some(bad),
+                    _ => unreachable!(),
+                }
+                let err = t.validate().unwrap_err().to_string();
+                assert!(
+                    err.contains(field),
+                    "validate must name the field {field}: {err}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn structural_size_overrides_flow_into_metrics_and_scale() {
+        let mut t = ThemeSpec {
+            plot_margin: Some(0.0),
+            panel_spacing: Some(24.0),
+            ..ThemeSpec::default()
+        };
+        // Absolute px overrides: 0 is honored (floored historical
+        // constants stay ≥ 1 only for the derived values).
+        assert_eq!(t.metrics().margin, 0);
+        assert_eq!(t.metrics().panel_gap, 24);
+        // Defaults are untouched by the other overrides.
+        t.plot_margin = None;
+        t.panel_spacing = None;
+        let d = ThemeSpec::default();
+        assert_eq!(t.metrics(), d.metrics());
+        // Overrides are design px: density scaling multiplies them.
+        t.axis_tick_size = Some(2.0);
+        t.axis_tick_length = Some(4.0);
+        t.tick_label_margin = Some(8.0);
+        t.grid_size = Some(1.0);
+        t.plot_margin = Some(9.0);
+        t.panel_spacing = Some(3.0);
+        let s = t.scaled(2.0);
+        assert_eq!(s.axis_tick_size, Some(4.0));
+        assert_eq!(s.axis_tick_length, Some(8.0));
+        assert_eq!(s.tick_label_margin, Some(16.0));
+        assert_eq!(s.plot_margin, Some(18.0));
+        assert_eq!(s.panel_spacing, Some(6.0));
+        assert_eq!(s.grid_size, Some(2.0));
     }
 
     #[test]

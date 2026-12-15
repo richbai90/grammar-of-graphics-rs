@@ -951,6 +951,50 @@ fn apply_image_scales(spec: &mut PlotSpec, w: usize, h: usize, upper: bool) {
     });
 }
 
+/// Interpret `geom_matrix(labels=...)`: `True` labels cells with the fill
+/// (or color) variable, `"percent"` uses the reserved percentage
+/// after-stat, and `False`/`None` leaves the mapping untouched.
+fn resolve_matrix_labels(
+    labels: Option<&Bound<'_, PyAny>>,
+    mapping: &mut Mapping,
+    plot_mapping: &Mapping,
+) -> PyResult<()> {
+    let Some(labels) = labels else {
+        return Ok(());
+    };
+    if let Ok(flag) = labels.extract::<bool>() {
+        if !flag {
+            return Ok(());
+        }
+        // True: annotate each cell with its fill (fallback color) value.
+        let source = mapping
+            .get(Aesthetic::Fill)
+            .or_else(|| plot_mapping.get(Aesthetic::Fill))
+            .or_else(|| mapping.get(Aesthetic::Color))
+            .or_else(|| plot_mapping.get(Aesthetic::Color))
+            .cloned();
+        let Some(source) = source else {
+            return Err(PyValueError::new_err(
+                "geom_matrix(labels=True) needs a fill (or color) aesthetic to annotate",
+            ));
+        };
+        mapping.set(Aesthetic::Label, source);
+        return Ok(());
+    }
+    if let Ok(text) = labels.extract::<String>() {
+        if text.eq_ignore_ascii_case("percent") {
+            mapping.set(Aesthetic::Label, AesSpec::AfterStat("percent".into()));
+            return Ok(());
+        }
+        return Err(PyValueError::new_err(format!(
+            "geom_matrix labels= must be True, False or \"percent\", got {text:?}"
+        )));
+    }
+    Err(PyTypeError::new_err(
+        "geom_matrix labels= must be True, False, None or the string \"percent\"",
+    ))
+}
+
 /// An array-like passed to `geom_raster(image=...)`: a 2-D value array
 /// becomes long-format raster data; an H×W×3/4 array becomes PNG bytes
 /// for the true-color annotation path.
@@ -1059,6 +1103,13 @@ fn apply_theme_opts(
     strip_text_size: Option<f64>,
     legend_title_size: Option<f64>,
     legend_text_size: Option<f64>,
+    axis_line_size: Option<f64>,
+    axis_tick_size: Option<f64>,
+    axis_tick_length: Option<f64>,
+    tick_label_margin: Option<f64>,
+    plot_margin: Option<f64>,
+    panel_spacing: Option<f64>,
+    grid_size: Option<f64>,
     background: Option<ChromeColor>,
     panel_bg: Option<ChromeColor>,
     grid: Option<ChromeColor>,
@@ -1087,6 +1138,27 @@ fn apply_theme_opts(
     }
     if legend_text_size.is_some() {
         theme.legend_text_size = legend_text_size;
+    }
+    if axis_line_size.is_some() {
+        theme.axis_line_size = axis_line_size;
+    }
+    if axis_tick_size.is_some() {
+        theme.axis_tick_size = axis_tick_size;
+    }
+    if axis_tick_length.is_some() {
+        theme.axis_tick_length = axis_tick_length;
+    }
+    if tick_label_margin.is_some() {
+        theme.tick_label_margin = tick_label_margin;
+    }
+    if plot_margin.is_some() {
+        theme.plot_margin = plot_margin;
+    }
+    if panel_spacing.is_some() {
+        theme.panel_spacing = panel_spacing;
+    }
+    if grid_size.is_some() {
+        theme.grid_size = grid_size;
     }
     for (color, slot) in [
         (&background, &mut theme.background),
@@ -1122,12 +1194,19 @@ impl PyTheme {
         strip_text_size=None,
         legend_title_size=None,
         legend_text_size=None,
+        axis_line_size=None,
+        axis_tick_size=None,
+        axis_tick_length=None,
+        tick_label_margin=None,
+        plot_margin=None,
+        panel_spacing=None,
+        grid_size=None,
         background=None,
         panel_bg=None,
         grid=None,
         text=None,
     ))]
-    #[doc = "Create a theme: `base_size=` derives all sizes (default 12 px @ 96 dpi); per-element overrides (`title_size=`, `axis_title_size=`, `axis_text_size=`, `strip_text_size=`, `legend_title_size=`, `legend_text_size=`) are px values that win over the derived sizes; `family=` sets the font family. Chrome colors (`background=` canvas, `panel_bg=` panel fill, `grid=` gridlines, `text=` chrome text) are color specs (hex like `#RRGGBB`/`#RRGGBBAA`, `greyNN`, a common color name, or an RGBA value — a 3/4-number sequence with floats in 0..=1 or ints in 0..=255); `None` (or the string \"none\") blanks the element (no gridlines, transparent panel/canvas, invisible text)."]
+    #[doc = "Create a theme: `base_size=` derives all sizes (default 12 px @ 96 dpi); per-element overrides (`title_size=`, `axis_title_size=`, `axis_text_size=`, `strip_text_size=`, `legend_title_size=`, `legend_text_size=`) are px values that win over the derived sizes; the structural sizes set chrome geometry in px — `axis_line_size=` axis bar (spine) thickness (0 removes the bars), `axis_tick_size=`/`axis_tick_length=` tick mark thickness/length (0 removes the marks), `tick_label_margin=` gap between the panel edge and the tick labels, `plot_margin=` outer padding around the whole plot, `panel_spacing=` gap between facet panels, `grid_size=` gridline thickness (0 removes the gridlines); `family=` sets the font family. Chrome colors (`background=` canvas, `panel_bg=` panel fill, `grid=` gridlines, `text=` chrome text) are color specs (hex like `#RRGGBB`/`#RRGGBBAA`, `greyNN`, a common color name, or an RGBA value — a 3/4-number sequence with floats in 0..=1 or ints in 0..=255); `None` (or the string \"none\") blanks the element (no gridlines, transparent panel/canvas, invisible text)."]
     #[allow(clippy::too_many_arguments)]
     fn new(
         base_size: Option<f64>,
@@ -1138,6 +1217,13 @@ impl PyTheme {
         strip_text_size: Option<f64>,
         legend_title_size: Option<f64>,
         legend_text_size: Option<f64>,
+        axis_line_size: Option<f64>,
+        axis_tick_size: Option<f64>,
+        axis_tick_length: Option<f64>,
+        tick_label_margin: Option<f64>,
+        plot_margin: Option<f64>,
+        panel_spacing: Option<f64>,
+        grid_size: Option<f64>,
         background: Option<&Bound<'_, PyAny>>,
         panel_bg: Option<&Bound<'_, PyAny>>,
         grid: Option<&Bound<'_, PyAny>>,
@@ -1154,6 +1240,13 @@ impl PyTheme {
             strip_text_size,
             legend_title_size,
             legend_text_size,
+            axis_line_size,
+            axis_tick_size,
+            axis_tick_length,
+            tick_label_margin,
+            plot_margin,
+            panel_spacing,
+            grid_size,
             chrome_opt("background", background)?,
             chrome_opt("panel_bg", panel_bg)?,
             chrome_opt("grid", grid)?,
@@ -1201,6 +1294,48 @@ impl PyTheme {
     #[getter]
     fn legend_text_size(&self) -> Option<f64> {
         self.spec.legend_text_size
+    }
+
+    /// The axis bar (spine) thickness override in px (None = derived).
+    #[getter]
+    fn axis_line_size(&self) -> Option<f64> {
+        self.spec.axis_line_size
+    }
+
+    /// The tick mark thickness override in px (None = historical 2 px).
+    #[getter]
+    fn axis_tick_size(&self) -> Option<f64> {
+        self.spec.axis_tick_size
+    }
+
+    /// The tick mark length override in px (None = historical 4 px).
+    #[getter]
+    fn axis_tick_length(&self) -> Option<f64> {
+        self.spec.axis_tick_length
+    }
+
+    /// The panel-edge-to-tick-label gap override in px (None = 6 px).
+    #[getter]
+    fn tick_label_margin(&self) -> Option<f64> {
+        self.spec.tick_label_margin
+    }
+
+    /// The outer plot padding override in px (None = derived margin).
+    #[getter]
+    fn plot_margin(&self) -> Option<f64> {
+        self.spec.plot_margin
+    }
+
+    /// The facet panel gap override in px (None = 12 px).
+    #[getter]
+    fn panel_spacing(&self) -> Option<f64> {
+        self.spec.panel_spacing
+    }
+
+    /// The gridline thickness override in px (None = historical 1 px).
+    #[getter]
+    fn grid_size(&self) -> Option<f64> {
+        self.spec.grid_size
     }
 
     #[getter]
@@ -1569,6 +1704,84 @@ impl PyPlot {
         spec.layers.push(layer);
         if let Some((h, w)) = image_dims {
             apply_image_scales(&mut spec, w, h, upper);
+        }
+        Py::new(py, PyPlot { spec })
+    }
+
+    #[pyo3(signature = (labels=None, **kwargs))]
+    /// Add a matrix layer: contiguous full-slot cells for confidence
+    /// matrices, cross-correlations and other gridded value displays
+    /// (rows on y, columns on x, value on the fill/color scale).
+    ///
+    /// With image-style plot data (columns `x`, `y`, `value` — e.g.
+    /// `ggplot(matrix_2d)`), the mapping is applied automatically. Pass
+    /// `labels=True` to annotate each cell with its fill variable's
+    /// value, or `labels="percent"` for the percentage form — the
+    /// reserved `after_stat("percent")` reference, which any
+    /// `aes(label=...)` can use directly (0.075 → "7.5%").
+    fn geom_matrix(
+        &self,
+        py: Python<'_>,
+        labels: Option<&Bound<'_, PyAny>>,
+        kwargs: Option<&Bound<'_, PyDict>>,
+    ) -> PyResult<Py<PyPlot>> {
+        let mut spec = self.spec.clone();
+        let (mut mapping, mut params) = kwargs_to_layer(py, kwargs)?;
+        let mut layer = Layer::new(Geom::new(GeomKind::Matrix));
+        // Image-style data (columns x/y/value — e.g. ggplot(matrix_2d))
+        // with no position mapping: map and frame it automatically with
+        // natural y orientation (row 0 at the bottom, unlike raster's
+        // imshow flip).
+        let mut image_dims = None;
+        if mapping.get(Aesthetic::X).is_none()
+            && mapping.get(Aesthetic::Y).is_none()
+            && params.data.is_none()
+            && self.spec.data.column("x").is_some()
+            && self.spec.data.column("y").is_some()
+            && self.spec.data.column("value").is_some()
+            && let Some((h, w)) = data_dims(&self.spec.data)
+        {
+            mapping.set(Aesthetic::X, "x");
+            mapping.set(Aesthetic::Y, "y");
+            if mapping.get(Aesthetic::Fill).is_none() {
+                mapping.set(Aesthetic::Fill, "value");
+            }
+            image_dims = Some((h, w));
+        }
+        resolve_matrix_labels(labels, &mut mapping, &self.spec.mapping)?;
+        layer.mapping = mapping;
+        layer.position = params.position;
+        layer.data = params.data.take();
+        if let Some(w) = params.width {
+            layer.geom.width = w.clamp(0.0, 1.0);
+        }
+        layer.stat_params = params_to_stat(&params);
+        // Fail at chain time with guidance instead of a cryptic
+        // "missing x aesthetic" at render time. Position aesthetics may
+        // come from the layer kwargs or the plot-default aes().
+        let has_x =
+            layer.mapping.get(Aesthetic::X).is_some() || spec.mapping.get(Aesthetic::X).is_some();
+        let has_y =
+            layer.mapping.get(Aesthetic::Y).is_some() || spec.mapping.get(Aesthetic::Y).is_some();
+        if !has_x && !has_y {
+            let message = if spec.data.is_empty() {
+                "geom_matrix needs x and y aesthetics or image-shaped data (columns x/y/value — \
+                 e.g. ggplot(two_d_array)); this plot has no data (ggplot() was called without \
+                 data)"
+                    .to_string()
+            } else {
+                let columns: Vec<&str> = spec.data.names().iter().map(String::as_str).collect();
+                format!(
+                    "geom_matrix needs x and y aesthetics or image-shaped data (columns x/y/value \
+                     — e.g. ggplot(two_d_array)); this plot's data has columns [{}]",
+                    columns.join(", ")
+                )
+            };
+            return Err(PyValueError::new_err(message));
+        }
+        spec.layers.push(layer);
+        if let Some((h, w)) = image_dims {
+            apply_image_scales(&mut spec, w, h, false);
         }
         Py::new(py, PyPlot { spec })
     }
@@ -1955,6 +2168,26 @@ impl PyPlot {
     }
 
     #[pyo3(signature = (name))]
+    /// Map the fill aesthetic through a named scheme from the full
+    /// registry: continuous colormaps (viridis, batlow, RdBu, ...; see
+    /// `gog.available_schemes()`) become multi-stop ramps and
+    /// qualitative palettes (Set1, Tableau10, ...; see
+    /// `gog.available_palettes()`) become fixed categorical colors
+    /// (cycled for excess levels). The domain kind stays data-driven,
+    /// so a ramp on discrete data samples evenly and a palette on
+    /// continuous data steps through its colors.
+    fn scale_fill_scheme(&self, py: Python<'_>, name: String) -> PyResult<Py<PyPlot>> {
+        self.with_cmap(py, Aesthetic::Fill, &name)
+    }
+
+    #[pyo3(signature = (name))]
+    /// Map the color aesthetic through a named scheme (see
+    /// `scale_fill_scheme`).
+    fn scale_color_scheme(&self, py: Python<'_>, name: String) -> PyResult<Py<PyPlot>> {
+        self.with_cmap(py, Aesthetic::Color, &name)
+    }
+
+    #[pyo3(signature = (name))]
     /// Map the fill aesthetic through a named qualitative palette
     /// (ColorBrewer Set1/Set2/Dark2/..., D3 Tableau10; see
     /// `gog.available_palettes()`), cycling colors for excess levels.
@@ -2179,6 +2412,13 @@ impl PyPlot {
         strip_text_size=None,
         legend_title_size=None,
         legend_text_size=None,
+        axis_line_size=None,
+        axis_tick_size=None,
+        axis_tick_length=None,
+        tick_label_margin=None,
+        plot_margin=None,
+        panel_spacing=None,
+        grid_size=None,
         background=None,
         panel_bg=None,
         grid=None,
@@ -2187,9 +2427,16 @@ impl PyPlot {
     #[allow(clippy::too_many_arguments)]
     /// Set the plot theme (chainable): one `base_size=` derives every font
     /// size and layout metric; per-element overrides in px win over the
-    /// derived sizes; chrome colors (`background=`, `panel_bg=`, `grid=`,
-    /// `text=`) are color specs (hex, `greyNN`, or common names); other
-    /// unspecified fields keep their current values.
+    /// derived sizes; the structural sizes set chrome geometry in px —
+    /// `axis_line_size=` axis bar (spine) thickness (0 removes the bars),
+    /// `axis_tick_size=`/`axis_tick_length=` tick mark thickness/length (0
+    /// removes the marks), `tick_label_margin=` gap between the panel edge
+    /// and the tick labels, `plot_margin=` outer padding around the whole
+    /// plot, `panel_spacing=` gap between facet panels, `grid_size=`
+    /// gridline thickness (0 removes the gridlines); chrome colors
+    /// (`background=`, `panel_bg=`, `grid=`, `text=`) are color specs
+    /// (hex, `greyNN`, or common names); other unspecified fields keep
+    /// their current values.
     fn theme(
         &self,
         py: Python<'_>,
@@ -2201,6 +2448,13 @@ impl PyPlot {
         strip_text_size: Option<f64>,
         legend_title_size: Option<f64>,
         legend_text_size: Option<f64>,
+        axis_line_size: Option<f64>,
+        axis_tick_size: Option<f64>,
+        axis_tick_length: Option<f64>,
+        tick_label_margin: Option<f64>,
+        plot_margin: Option<f64>,
+        panel_spacing: Option<f64>,
+        grid_size: Option<f64>,
         background: Option<&Bound<'_, PyAny>>,
         panel_bg: Option<&Bound<'_, PyAny>>,
         grid: Option<&Bound<'_, PyAny>>,
@@ -2217,6 +2471,13 @@ impl PyPlot {
             strip_text_size,
             legend_title_size,
             legend_text_size,
+            axis_line_size,
+            axis_tick_size,
+            axis_tick_length,
+            tick_label_margin,
+            plot_margin,
+            panel_spacing,
+            grid_size,
             chrome_opt("background", background)?,
             chrome_opt("panel_bg", panel_bg)?,
             chrome_opt("grid", grid)?,
@@ -2530,7 +2791,7 @@ impl PyPlot {
     /// data-driven, as with `with_cmap`.
     fn with_brewer(&self, py: Python<'_>, aes: Aesthetic, name: &str) -> PyResult<Py<PyPlot>> {
         let palette = Palette::named_palette(name)
-            .ok_or_else(|| PyValueError::new_err(crate::scale::unknown_palette(name)))?;
+            .ok_or_else(|| PyValueError::new_err(crate::scale::unknown_scheme(name)))?;
         let mut spec = self.spec.clone();
         with_scale(&mut spec, aes, |s| s.palette = palette.clone());
         Py::new(py, PyPlot { spec })
@@ -2670,7 +2931,12 @@ impl PyPlot {
             None => None,
         };
         with_scale(&mut spec, aes, |s| {
-            s.limits = lim;
+            // Omitted limits keep whatever the scale already carries:
+            // geom_matrix's auto-mapped path pins cell-grid limits that a
+            // later breaks-only scale call must not wipe.
+            if let Some(lim) = lim {
+                s.limits = Some(lim);
+            }
             s.breaks = breaks.clone();
             s.labels = labels.clone();
             if let Some(n) = &name {

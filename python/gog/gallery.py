@@ -196,6 +196,28 @@ def heatmap_tour(dirpath: Path) -> None:
     dirpath.joinpath("tour_raster_image.svg").write_text(imshow.svg(420, 400))
 
 
+def matrix_tour(dirpath: Path) -> None:
+    """geom_matrix: a cross-correlation matrix with percentage labels."""
+    random.seed(11)
+    names = ["A", "B", "C", "D", "E"]
+    corr: Data = {"x": [], "y": [], "corr": []}
+    for i, cx in enumerate(names):
+        for j, cy in enumerate(names):
+            corr["x"].append(cx)
+            corr["y"].append(cy)
+            if i == j:
+                corr["corr"].append(1.0)
+            else:
+                corr["corr"].append(random.uniform(-0.4, 0.95))
+    mat = (
+        ggplot(corr, aes(x="x", y="y", fill="corr"))
+        .geom_matrix(labels="percent")
+        .scale_fill_continuous(name="r")
+        .ggtitle("geom_matrix - cross-correlation with percent labels")
+    )
+    dirpath.joinpath("tour_matrix_correlation.svg").write_text(mat.svg(520, 420))
+
+
 def compose_tour(dirpath: Path) -> None:
     """Composition: independent subplots on one canvas with a unified
     legend (figure + gather_scales). The channels share one value range
@@ -248,6 +270,7 @@ def main() -> None:
     fig12(out)
     stat_tour(out)
     heatmap_tour(out)
+    matrix_tour(out)
     compose_tour(out)
     print(f"gallery written to {out}/")
 

@@ -13,7 +13,7 @@ use crate::coord::Coord;
 use crate::error::{GogError, GogResult};
 use crate::facet::Facet;
 use crate::mapping::Aesthetic;
-use crate::render::{encode_png, render_png_at, render_svg};
+use crate::render::{canvas_is_transparent, encode_png, rasterize_png, render_png_at, render_svg};
 use crate::theme::{Metrics, ThemeSpec};
 
 /// Reference density: a dpi of 96 reproduces today's output exactly.
@@ -364,20 +364,34 @@ fn effective_sub_theme(
 /// Render the figure to an SVG document: one `<g translate>` per subplot,
 /// each subplot re-laid-out at its cell size so text stays crisp. With
 /// `physical` the root carries pt units plus a px viewBox.
-pub fn render_figure_svg(
-    spec: &FigureSpec,
-    width: u32,
-    height: u32,
-    physical: bool,
-) -> GogResult<String> {
+/// The shared figure prelude: the scaled chrome theme, layout cells, the
+/// built subplots (dims, themes and stroke scales already scaled) and
+/// the legends gathered out of them. The SVG composition and the PNG
+/// assembly both derive from one set of parts so the outputs stay in
+/// sync.
+struct FigureParts {
+    chrome: ThemeSpec,
+    m: Metrics,
+    cells: Vec<CellRect>,
+    title_h: u32,
+    built: Vec<BuiltPlot>,
+    collected: Vec<Legend>,
+}
+
+/// Build [`FigureParts`] at `scale` (the dpi density; 1.0 for vector
+/// output): dims are final, every subplot is laid out at its cell size,
+/// themed and built, and the gathered legends are removed from them.
+fn figure_parts(spec: &FigureSpec, width: u32, height: u32, scale: f64) -> GogResult<FigureParts> {
     let fig = FigureSpec {
         width,
         height,
         ..spec.clone()
     };
-    let chrome = fig.chrome_theme();
+    // Chrome (and legend column): the figure theme or the default,
+    // scaled for the density.
+    let chrome = spec.theme.clone().unwrap_or_default().scaled(scale);
     let m = chrome.metrics();
-    let cells = fig.layout()?;
+    let cells = fig.layout_with(m)?;
     let title_h = if fig.title.is_some() {
         m.title_h
     } else {
@@ -388,13 +402,36 @@ pub fn render_figure_svg(
         let mut sub = plot.clone();
         sub.width = cell.w;
         sub.height = cell.h;
-        sub.theme = effective_sub_theme(&fig.theme, &plot.theme, 1.0);
-        let b = build(&sub).map_err(|e| GogError::Spec(format!("subplot {}: {e}", i + 1)))?;
+        sub.theme = effective_sub_theme(&spec.theme, &plot.theme, scale);
+        let mut b = build(&sub).map_err(|e| GogError::Spec(format!("subplot {}: {e}", i + 1)))?;
+        b.stroke_scale = scale;
         built.push(b);
     }
     let collected = gather_legends(&mut built, &fig.gather)?;
+    Ok(FigureParts {
+        chrome,
+        m,
+        cells,
+        title_h,
+        built,
+        collected,
+    })
+}
+
+/// Compose the built subplots, the gathered legend column and the figure
+/// title into one SVG document (`physical` tags the root with pt print
+/// units).
+fn compose_figure_svg(
+    parts: FigureParts,
+    spec: &FigureSpec,
+    width: u32,
+    height: u32,
+    physical: bool,
+) -> GogResult<String> {
+    let m = parts.m;
+    let title_h = parts.title_h;
     let mut body = String::with_capacity(256 * 1024);
-    for (b, cell) in built.iter().zip(&cells) {
+    for (b, cell) in parts.built.iter().zip(&parts.cells) {
         let svg = render_svg(b, false)?;
         body.push_str(&format!(
             r#"<g transform="translate({},{})">{}</g>"#,
@@ -403,11 +440,11 @@ pub fn render_figure_svg(
             svg_inner(&svg)?
         ));
     }
-    if !collected.is_empty() {
+    if !parts.collected.is_empty() {
         let col_x = width.saturating_sub(m.margin + m.legend_min_w);
         let col_y = m.margin + title_h;
         let col_h = height.saturating_sub(m.margin + title_h + m.margin).max(40);
-        let carrier = legend_carrier(collected, m.legend_min_w, col_h, chrome.clone());
+        let carrier = legend_carrier(parts.collected, m.legend_min_w, col_h, parts.chrome.clone());
         let svg = render_svg(&carrier, false)?;
         body.push_str(&format!(
             r#"<g transform="translate({},{})">{}</g>"#,
@@ -416,28 +453,37 @@ pub fn render_figure_svg(
             svg_inner(&svg)?
         ));
     }
-    if let Some(title) = &fig.title {
+    if let Some(title) = &spec.title {
         let x = width / 2;
         let y = m.margin + 4;
         body.push_str(&format!(
             r##"<text x="{x}" y="{y}" text-anchor="middle" font-family="{}" font-size="{}" opacity="1" fill="#000000" stroke="none">{}</text>"##,
-            chrome.family,
-            chrome.figure_title_size(),
+            parts.chrome.family,
+            parts.chrome.figure_title_size(),
             escape_xml(title)
         ));
     }
-    let root = if physical {
-        format!(
+    if physical {
+        Ok(format!(
             r#"<svg width="{wpt}pt" height="{hpt}pt" viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg">{body}</svg>"#,
             wpt = pt_size(width),
             hpt = pt_size(height),
-        )
+        ))
     } else {
-        format!(
+        Ok(format!(
             r#"<svg width="{width}" height="{height}" xmlns="http://www.w3.org/2000/svg">{body}</svg>"#
-        )
-    };
-    Ok(root)
+        ))
+    }
+}
+
+pub fn render_figure_svg(
+    spec: &FigureSpec,
+    width: u32,
+    height: u32,
+    physical: bool,
+) -> GogResult<String> {
+    let parts = figure_parts(spec, width, height, 1.0)?;
+    compose_figure_svg(parts, spec, width, height, physical)
 }
 
 /// Render the figure to PNG bytes at `dpi` raster density: figure dims,
@@ -456,44 +502,27 @@ pub fn render_figure_png(
     let scale = dpi as f64 / REF_DPI;
     let w = scale_dim(width.max(1), scale)?;
     let h = scale_dim(height.max(1), scale)?;
-    let fig = FigureSpec {
-        width: w,
-        height: h,
-        ..spec.clone()
-    };
-    // Chrome (and legend column): the figure theme or the default,
-    // scaled for the density.
-    let chrome = spec.theme.clone().unwrap_or_default().scaled(scale);
-    let m = chrome.metrics();
-    let cells = fig.layout_with(m)?;
-    let title_h = if fig.title.is_some() {
-        m.title_h
-    } else {
-        m.margin / 2
-    };
-    let mut canvas = vec![255u8; w as usize * h as usize * 3];
-    let mut built = Vec::with_capacity(fig.plots.len());
-    for (i, (plot, cell)) in fig.plots.iter().zip(&cells).enumerate() {
-        let mut sub = plot.clone();
-        sub.width = cell.w;
-        sub.height = cell.h;
-        sub.theme = effective_sub_theme(&spec.theme, &plot.theme, scale);
-        let mut b = build(&sub).map_err(|e| GogError::Spec(format!("subplot {}: {e}", i + 1)))?;
-        b.stroke_scale = scale;
-        built.push(b);
+    let parts = figure_parts(spec, w, h, scale)?;
+    // A blanked figure canvas renders through the composed SVG — the
+    // same document the notebook display shows — because the composite
+    // bitmap pipeline below paints an opaque white sheet and the RGB
+    // blits cannot carry subplot transparency.
+    if canvas_is_transparent(&parts.chrome) {
+        let svg = compose_figure_svg(parts, spec, w, h, false)?;
+        return rasterize_png(&svg, w, h, dpi);
     }
-    let collected = gather_legends(&mut built, &fig.gather)?;
-    for (b, cell) in built.iter().zip(&cells) {
+    let mut canvas = vec![255u8; w as usize * h as usize * 3];
+    for (b, cell) in parts.built.iter().zip(&parts.cells) {
         let png = render_png_at(b, dpi)?;
         let img = image::load_from_memory(&png)
-            .map(|i| i.to_rgb8())
+            .map(|i| i.to_rgba8())
             .map_err(|e| GogError::Render(format!("subplot decode: {e}")))?;
         if img.width() != cell.w || img.height() != cell.h {
             return Err(GogError::Render(
                 "subplot rendered at unexpected size".into(),
             ));
         }
-        blit_rgb(
+        blit_rgba(
             &mut canvas,
             w as usize,
             img.as_raw(),
@@ -502,35 +531,45 @@ pub fn render_figure_png(
             cell.w as usize,
         );
     }
-    if !collected.is_empty() {
-        let col_x = w.saturating_sub(m.margin + m.legend_min_w);
-        let col_y = m.margin + title_h;
-        let col_h = h.saturating_sub(m.margin + title_h + m.margin).max(40);
-        let carrier = legend_carrier(collected, m.legend_min_w, col_h, chrome.clone());
+    if !parts.collected.is_empty() {
+        let col_x = w.saturating_sub(parts.m.margin + parts.m.legend_min_w);
+        let col_y = parts.m.margin + parts.title_h;
+        let col_h = h
+            .saturating_sub(parts.m.margin + parts.title_h + parts.m.margin)
+            .max(40);
+        let carrier = legend_carrier(
+            parts.collected,
+            parts.m.legend_min_w,
+            col_h,
+            parts.chrome.clone(),
+        );
         let png = render_png_at(&carrier, dpi)?;
         let img = image::load_from_memory(&png)
-            .map(|i| i.to_rgb8())
+            .map(|i| i.to_rgba8())
             .map_err(|e| GogError::Render(format!("legend decode: {e}")))?;
-        blit_rgb(
+        blit_rgba(
             &mut canvas,
             w as usize,
             img.as_raw(),
             col_x as usize,
             col_y as usize,
-            m.legend_min_w as usize,
+            parts.m.legend_min_w as usize,
         );
     }
-    if let Some(title) = &fig.title {
+    if let Some(title) = &spec.title {
         let mut buf = std::mem::take(&mut canvas);
         {
             let root =
                 BitMapBackend::with_buffer(&mut buf, (w.max(1), h.max(1))).into_drawing_area();
-            let style = (chrome.family.as_str(), chrome.figure_title_size())
+            let style = (
+                parts.chrome.family.as_str(),
+                parts.chrome.figure_title_size(),
+            )
                 .into_text_style(&root)
                 .color(&BLACK);
             root.draw(&Text::new(
                 title.clone(),
-                ((w as i32) / 2, m.margin as i32 + 10),
+                ((w as i32) / 2, parts.m.margin as i32 + 10),
                 style,
             ))
             .map_err(|e| GogError::Render(format!("figure title: {e}")))?;
@@ -546,13 +585,27 @@ fn escape_xml(text: &str) -> String {
         .replace('>', "&gt;")
 }
 
-/// Copy an RGB raster into the figure canvas at a top-left offset.
-fn blit_rgb(canvas: &mut [u8], canvas_w: usize, rgb: &[u8], x: usize, y: usize, w: usize) {
-    let h = rgb.len() / (w * 3);
+/// Composite an RGBA raster over the opaque figure canvas at a top-left
+/// offset: a subplot with a blanked canvas renders with transparent
+/// margins (alpha 0 shows the canvas beneath) and its content composites
+/// with straight alpha.
+fn blit_rgba(canvas: &mut [u8], canvas_w: usize, rgba: &[u8], x: usize, y: usize, w: usize) {
+    let h = rgba.len() / (w * 4);
     for row in 0..h {
-        let src = row * w * 3;
-        let dst = ((y + row) * canvas_w + x) * 3;
-        canvas[dst..dst + w * 3].copy_from_slice(&rgb[src..src + w * 3]);
+        for col in 0..w {
+            let s = (row * w + col) * 4;
+            let a = rgba[s + 3] as u16;
+            let d = ((y + row) * canvas_w + x + col) * 3;
+            if a == 255 {
+                canvas[d..d + 3].copy_from_slice(&rgba[s..s + 3]);
+            } else if a > 0 {
+                let ia = 255 - a;
+                for c in 0..3 {
+                    canvas[d + c] =
+                        ((rgba[s + c] as u16 * a + canvas[d + c] as u16 * ia + 127) / 255) as u8;
+                }
+            }
+        }
     }
 }
 
@@ -737,6 +790,71 @@ mod tests {
             i += 12 + len;
         }
         assert_eq!(phys, Some((11811, 1)));
+    }
+
+    #[test]
+    fn figure_png_blank_canvas_renders_transparent() {
+        // A blanked figure background composites through the figure SVG,
+        // so the whole sheet carries real alpha.
+        let fig = FigureSpec {
+            plots: vec![titled_scatter_spec(450, 300); 2],
+            title: Some("Fig".into()),
+            theme: Some(ThemeSpec {
+                background: Some(crate::theme::ChromeColor::Blank),
+                ..ThemeSpec::default()
+            }),
+            ..FigureSpec::default()
+        };
+        let png = render_figure_png(&fig, 900, 600, 96).unwrap();
+        let color_type = image::load_from_memory(&png).unwrap().color();
+        assert_eq!(color_type, image::ColorType::Rgba8, "alpha channel");
+        let img = image::load_from_memory(&png).unwrap().to_rgba8();
+        let (w, h) = (img.width(), img.height());
+        let p = img.get_pixel(1, 1).0;
+        assert_eq!(p[3], 0, "figure margin is transparent");
+        // Chrome text still draws dark: the figure title sits centered
+        // at the top of the canvas (glyph cores rasterize near-opaque).
+        let mut opaque_dark = 0;
+        for x in (w / 3)..(2 * w / 3) {
+            for y in 0..(h / 10) {
+                let p = img.get_pixel(x, y).0;
+                if p[3] > 200 && p[0] < 120 && p[1] < 120 && p[2] < 120 {
+                    opaque_dark += 1;
+                }
+            }
+        }
+        assert!(opaque_dark > 0, "figure title text is visible");
+    }
+
+    #[test]
+    fn figure_png_transparent_subplot_composites_over_white() {
+        // A subplot with a blanked canvas/panel renders transparent;
+        // composited onto the default white figure canvas its empty
+        // regions must show white — not the black an alpha-dropping
+        // decode would produce.
+        let mut transparent = titled_scatter_spec(450, 300);
+        transparent.theme = ThemeSpec {
+            background: Some(crate::theme::ChromeColor::Blank),
+            panel_bg: Some(crate::theme::ChromeColor::Blank),
+            ..ThemeSpec::default()
+        };
+        let fig = FigureSpec {
+            plots: vec![transparent, titled_scatter_spec(450, 300)],
+            ..FigureSpec::default()
+        };
+        let png = render_figure_png(&fig, 900, 600, 96).unwrap();
+        let img = image::load_from_memory(&png).unwrap().to_rgb8();
+        let h = img.height();
+        // The outer margin of the white figure canvas.
+        let p = img.get_pixel(1, 1).0;
+        assert!(p[0] > 250, "figure margin stays white");
+        // The first subplot's bottom-left corner (inside its cell, in
+        // its blanked canvas' margin band) composites to white.
+        let p = img.get_pixel(10, h - 10).0;
+        assert!(
+            p[0] > 250 && p[1] > 250 && p[2] > 250,
+            "transparent subplot region shows the white figure canvas, got {p:?}"
+        );
     }
 
     #[test]

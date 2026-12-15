@@ -5,9 +5,13 @@ Five enums, generated from the prismatica registry's own classification:
 
 - :class:`continuous` / :class:`divergent` / :class:`cyclic` /
   :class:`multi_sequential` — continuous color ramps, accepted by
-  ``scale_color_cmap``/``scale_fill_cmap`` and ``colorbar(scheme=)``;
-- :class:`categorical` — qualitative palettes, accepted by
-  ``scale_color_brewer``/``scale_fill_brewer``.
+  ``scale_color_scheme``/``scale_fill_scheme`` and ``colorbar(scheme=)``
+  as multi-stop gradients;
+- :class:`categorical` — qualitative palettes, accepted by the same
+  scale methods as fixed categorical colors. The kind only selects the
+  palette variant: the domain (discrete vs continuous) stays
+  data-driven, so a ramp samples evenly across levels and a palette
+  steps through its colors.
 
 Members mirror the canonical registry names (hyphens become underscores:
 ``cyclic.CET_C1``); the string value is the exact name the native lookup
@@ -21,13 +25,13 @@ Example::
 
     (ggplot(df, aes(x="x", y="y", color="g"))
         .geom_point()
-        .scale_color_brewer(categorical.Set1))
+        .scale_color_scheme(categorical.Set1))
     (ggplot(df, aes(x="x", y="y", fill="z"))
         .geom_tile()
-        .scale_fill_cmap(continuous.algae))
+        .scale_fill_scheme(continuous.algae))
     (ggplot(df, aes(x="a", y="b", color="signed"))
         .geom_point()
-        .scale_color_cmap(divergent.RdBu))
+        .scale_color_scheme(divergent.RdBu))
 
 Regenerate with ``python -m gog._gen_colors`` after the native registry
 changes; the test sweep in ``tests/test_python_api.py`` keeps the file in
@@ -443,9 +447,8 @@ class categorical(Scheme):
     YlOrBr = "YlOrBr"
     YlOrRd = "YlOrRd"
 
-# Continuous-cmap path: every enum whose members route through the
-# continuous registry lookup — accepted by `scale_color_cmap`,
-# `scale_fill_cmap` and `colorbar(scheme=)`.
+# Continuous-ramp enums: usable with `scale_color_scheme`,
+# `scale_fill_scheme` and `colorbar(scheme=)` as gradients.
 Ramp = Union[continuous, divergent, cyclic, multi_sequential]
 
 __all__ = [

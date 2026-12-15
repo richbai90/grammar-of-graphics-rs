@@ -39,7 +39,8 @@ for the semantics.
   and offscreen-rasterized SVG so image-sized grids stay small.
 - **Color schemes**: named scientific colormaps (matplotlib's
   viridis/magma/plasma/inferno/cividis plus 40 Crameri maps, via the
-  prismatica crate) through `scale_fill_cmap`/`scale_color_cmap` and
+  prismatica crate) and qualitative palettes (ColorBrewer Set1, D3
+  Tableau10) through `scale_fill_scheme`/`scale_color_scheme` and
   `colorbar(scheme=)`; the colorbar itself is configurable
   (`position=`, dual-unit `height=`/`width=`).
 - **Figure composition**: `figure([p1, p2, p3], ncol=, widths=,
@@ -124,6 +125,9 @@ ggplot(df, aes(x="price", y=after_stat("density"))).geom_histogram(bin_width=500
 # 2d-binned heatmap (Table 7's bin2d) and a matrix raster
 ggplot(df, aes(x="x", y="y", fill=after_stat("count"))).stat_bin2d(bins=16)
 ggplot(grid, aes(x="col", y="row", fill="v")).geom_raster()
+
+# Confidence/correlation matrices with contrast-colored cell labels
+ggplot(corr).geom_matrix(labels="percent")   # 0.075 → "7.5%" in each cell
 
 # Images: an ndarray renders like plt.imshow (row 0 at top, pixel axes)
 ggplot(image).geom_raster()          # 2-D grayscale → fill-scale heatmap

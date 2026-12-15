@@ -558,6 +558,146 @@ class TestNdarrayInput(unittest.TestCase):
             ggplot({"x": [[1, 2], [3, 4]]})
 
 
+class TestGeomMatrix(unittest.TestCase):
+    """geom_matrix: confidence matrices, cross-correlations and labels."""
+
+    CORR = {
+        "x": ["a", "a", "a", "b", "b", "b", "c", "c", "c"],
+        "y": ["u", "v", "w", "u", "v", "w", "u", "v", "w"],
+        "conf": [0.075, 0.85, 0.5, 0.3, 1.0, 0.0, -0.25, 0.6, 0.9],
+    }
+
+    @staticmethod
+    def _texts(svg: str) -> str:
+        """All SVG text content with tags stripped (cell labels, axis
+        labels, legend titles)."""
+        return re.sub(r"<[^>]*>", "", svg)
+
+    def test_geom_matrix_renders_cells(self):
+        p = ggplot(self.CORR, aes(x="x", y="y", fill="conf")).geom_matrix()
+        svg = p.svg(400, 300)
+        self.assertTrue(svg.startswith("<svg"))
+        self.assertIn("<rect", svg)
+        texts = self._texts(svg)
+        for level in ("a", "b", "c", "u", "v", "w"):
+            self.assertIn(f"\n{level}\n", texts)
+
+    def test_geom_matrix_2d_array_auto_map(self):
+        # ggplot(matrix_2d) auto-maps x/y/value like geom_raster.
+        svg = ggplot([[1.0, 0.85], [0.85, 1.0]]).geom_matrix().svg(300, 250)
+        self.assertTrue(svg.startswith("<svg"))
+        self.assertIn("<rect", svg)
+
+    def test_geom_matrix_labels_true(self):
+        p = ggplot(self.CORR, aes(x="x", y="y", fill="conf")).geom_matrix(labels=True)
+        texts = self._texts(p.svg(400, 300))
+        # Formatted fill values appear as cell annotations.
+        self.assertIn("0.85", texts)
+        self.assertIn("0.075", texts)
+
+    def test_geom_matrix_labels_percent(self):
+        p = ggplot(self.CORR, aes(x="x", y="y", fill="conf")).geom_matrix(labels="percent")
+        texts = self._texts(p.svg(400, 300))
+        # Percentages: 0.075 → 7.5%, -0.25 → -25%, 0 → 0% (no "-0%").
+        self.assertIn("7.5%", texts)
+        self.assertIn("-25%", texts)
+        self.assertIn("\n0%\n", texts)
+        self.assertNotIn("-0%", texts)
+
+    def test_geom_matrix_labels_false_disables(self):
+        p = ggplot(self.CORR, aes(x="x", y="y", fill="conf")).geom_matrix(labels=False)
+        self.assertNotIn("0.85", self._texts(p.svg(400, 300)))
+
+    def test_geom_matrix_aes_label_after_stat_percent(self):
+        # The reserved after-stat is usable through aes() directly.
+        p = ggplot(
+            self.CORR, aes(x="x", y="y", fill="conf", label=after_stat("percent"))
+        ).geom_matrix()
+        self.assertIn("7.5%", self._texts(p.svg(400, 300)))
+
+    def test_geom_matrix_aes_label_numeric_column(self):
+        # A plain numeric label column annotates formatted values.
+        p = ggplot(self.CORR, aes(x="x", y="y", fill="conf", label="conf")).geom_matrix()
+        self.assertIn("0.85", self._texts(p.svg(400, 300)))
+
+    def test_geom_matrix_labels_true_requires_fill(self):
+        with self.assertRaises(ValueError) as ctx:
+            ggplot(self.CORR, aes(x="x", y="y")).geom_matrix(labels=True)
+        self.assertIn("fill", str(ctx.exception))
+
+    def test_geom_matrix_labels_rejects_unknown_text(self):
+        with self.assertRaises(ValueError) as ctx:
+            ggplot(self.CORR, aes(x="x", y="y", fill="conf")).geom_matrix(labels="bogus")
+        self.assertIn("percent", str(ctx.exception))
+
+    def test_geom_matrix_labels_rejects_number(self):
+        with self.assertRaises(TypeError):
+            ggplot(self.CORR, aes(x="x", y="y", fill="conf")).geom_matrix(labels=3)
+
+    def test_geom_matrix_percent_dot_syntax(self):
+        # ..percent.. is the ..name.. spelling of the same after-stat.
+        p = ggplot(
+            self.CORR, aes(x="x", y="y", fill="conf", label="..percent..")
+        ).geom_matrix()
+        self.assertIn("85%", self._texts(p.svg(400, 300)))
+
+    def test_geom_matrix_layer_data_override(self):
+        # Per-layer data (Minard-style) with layer-kwarg mappings works
+        # like any other geom.
+        p = ggplot().geom_matrix(data=self.CORR, x="x", y="y", fill="conf")
+        self.assertTrue(p.svg(400, 300).startswith("<svg"))
+
+    def test_geom_matrix_labels_centered_with_axis_scales(self):
+        # Regression: a breaks-only scale_x/y_continuous call used to wipe
+        # the cell-grid pinning geom_matrix applies to the position scales,
+        # so with expand=(0, 0) the retrained [0, 1] domain put cell centers
+        # on the panel edges — labels shifted into the corners (visible
+        # with scale_y_reverse + breaks=[0, 1]). Omitted limits must keep
+        # the pinned cell-grid limits.
+        matrix = [[0.2, 0.4], [0.6, 0.8]]
+        p = (
+            ggplot(matrix, aes(label=after_stat("percent"), fill="value"))
+            .geom_matrix()
+            .colorbar(position="none")
+            .scale_fill_continuous(limits=[0, 1])
+            .scale_x_continuous(breaks=[0, 1])
+            .scale_y_continuous(breaks=[0, 1])
+            .scale_y_reverse()
+        )
+        svg = p.svg(400, 300)
+        cells = []
+        for m in re.finditer(r"<rect ([^>]+)/>", svg):
+            attrs = dict(re.findall(r'(\w+)="([^"]*)"', m.group(1)))
+            w, h = float(attrs["width"]), float(attrs["height"])
+            fill = attrs.get("fill", "")
+            if w > 5 and h > 5 and fill.startswith("#") and fill not in ("#FFFFFF", "#EBF0F5"):
+                cells.append((float(attrs["x"]), float(attrs["y"]), w, h))
+        self.assertEqual(len(cells), 4, svg)
+        labels = []
+        for m in re.finditer(r"<text ([^>]*)>([^<]*)</text>", svg):
+            attrs = dict(re.findall(r'(\w+)="([^"]*)"', m.group(1)))
+            text = m.group(2).strip()
+            if "%" in text:
+                labels.append((float(attrs["x"]), float(attrs["y"]), text))
+        self.assertEqual(
+            sorted(text for _, _, text in labels), ["20%", "40%", "60%", "80%"], svg
+        )
+        for x, y, text in labels:
+            inside = [
+                (cx, cy, cw, ch)
+                for cx, cy, cw, ch in cells
+                if cx < x < cx + cw and cy < y < cy + ch
+            ]
+            self.assertTrue(inside, f"label {text} at ({x}, {y}) not inside any cell")
+            cx, cy, cw, ch = inside[0]
+            self.assertLess(
+                abs(x - (cx + cw / 2)), cw / 4, f"label {text} not centered in its cell"
+            )
+            self.assertLess(
+                abs(y - (cy + ch / 2)), ch / 4, f"label {text} not centered in its cell"
+            )
+
+
 class TestColorbar(unittest.TestCase):
     """colorbar() position, color scheme, height and width options."""
 
@@ -610,8 +750,8 @@ class TestColorbar(unittest.TestCase):
         self.assertIn("#440256", svg)
         self.assertIn("#FDE725", svg)
 
-    def test_scheme_via_scale_fill_cmap(self):
-        p = ggplot([[0, 128], [255, 64]]).geom_raster().scale_fill_cmap("magma")
+    def test_scheme_via_scale_fill_scheme(self):
+        p = ggplot([[0, 128], [255, 64]]).geom_raster().scale_fill_scheme("magma")
         svg = p.svg(300, 300)
         # Magma endpoints: near-black bottom, pale top.
         self.assertIn("#010005", svg)
@@ -621,7 +761,7 @@ class TestColorbar(unittest.TestCase):
         # Crameri maps resolve, and case/underscore variants normalize.
         self.assertTrue(self._svg(scheme="Batlow").startswith("<svg"))
         self.assertTrue(
-            ggplot([[0, 128], [255, 64]]).geom_raster().scale_fill_cmap("bat_low")
+            ggplot([[0, 128], [255, 64]]).geom_raster().scale_fill_scheme("bat_low")
             .svg(300, 300)
             .startswith("<svg")
         )
@@ -646,7 +786,7 @@ class TestColorbar(unittest.TestCase):
 
 class TestFullPaletteRegistry(unittest.TestCase):
     """The full prismatica registry: 300+ schemes, 70 qualitative
-    palettes, enumeration and brewer scales."""
+    palettes, enumeration and categorical scales."""
 
     def test_available_schemes_full_registry(self):
         schemes = available_schemes()
@@ -666,32 +806,36 @@ class TestFullPaletteRegistry(unittest.TestCase):
         svg = (
             ggplot([[0, 128], [255, 64]])
             .geom_raster()
-            .scale_fill_cmap("BatlowK")
+            .scale_fill_scheme("BatlowK")
             .svg(300, 300)
         )
         self.assertTrue(svg.startswith("<svg"))
         self.assertTrue(
-            ggplot([[0, 128], [255, 64]]).geom_raster().scale_fill_cmap("roma-o")
+            ggplot([[0, 128], [255, 64]]).geom_raster().scale_fill_scheme("roma-o")
             .svg(300, 300)
             .startswith("<svg")
         )
 
-    def test_brewer_scale_renders_categorical(self):
+    def test_scheme_scale_renders_qualitative_palette(self):
         p = (
             ggplot(DF, aes(x="x", y="y", color="g"))
             .geom_point()
-            .scale_color_brewer("Set1")
+            .scale_color_scheme("Set1")
         )
         svg = p.svg(300, 300)
         self.assertTrue(svg.startswith("<svg"))
         # Set1's first color is the matplotlib-red #E41A1C.
         self.assertIn("#E41A1C", svg)
 
-    def test_brewer_fill_raster(self):
-        p = ggplot([[0, 128], [255, 64]]).geom_raster().scale_fill_brewer("Tableau10")
+    def test_scheme_fill_raster(self):
+        p = (
+            ggplot([[0, 128], [255, 64]])
+            .geom_raster()
+            .scale_fill_scheme("Tableau10")
+        )
         self.assertTrue(p.svg(300, 300).startswith("<svg"))
 
-    def test_brewer_palette_cycles_for_excess_levels(self):
+    def test_qualitative_palette_cycles_for_excess_levels(self):
         # 12 levels over Tableau10's 10 colors: still renders.
         data = {
             "x": list(range(12)),
@@ -701,19 +845,21 @@ class TestFullPaletteRegistry(unittest.TestCase):
         p = (
             ggplot(data, aes(x="x", y="y", color="g"))
             .geom_point()
-            .scale_color_brewer("tableau10")
+            .scale_color_scheme("tableau10")
         )
         self.assertTrue(p.svg(400, 300).startswith("<svg"))
 
-    def test_unknown_brewer_palette_lists_registry(self):
+    def test_unknown_scheme_lists_both_registries(self):
         with self.assertRaises(ValueError) as ctx:
-            ggplot(DF, aes(x="x", y="y", color="g")).scale_color_brewer("nope")
-        self.assertIn("Set1", str(ctx.exception))
-        self.assertIn("Tableau10", str(ctx.exception))
+            ggplot(DF, aes(x="x", y="y", color="g")).scale_color_scheme("nope")
+        msg = str(ctx.exception)
+        self.assertIn("Set1", msg)
+        self.assertIn("Tableau10", msg)
+        self.assertIn("viridis", msg)
 
     def test_unknown_scheme_error_lists_full_registry(self):
         with self.assertRaises(ValueError) as ctx:
-            ggplot([[0, 128], [255, 64]]).geom_raster().scale_fill_cmap("jet")
+            ggplot([[0, 128], [255, 64]]).geom_raster().scale_fill_scheme("jet")
         msg = str(ctx.exception)
         self.assertIn("batlow", msg)
         self.assertIn("CET-C1", msg)
@@ -722,8 +868,8 @@ class TestFullPaletteRegistry(unittest.TestCase):
 class TestColorEnums(unittest.TestCase):
     """gog.colors: typed scheme enums generated from the registry — every
     member resolves through the native lookup, the ramp enums partition the
-    continuous registry exactly, and the scale entry points route by type
-    with clear errors for mismatches."""
+    continuous registry exactly, and the unified scale entry point accepts
+    every kind (the kind selects the palette variant, not validity)."""
 
     _RAMPS = (continuous, divergent, cyclic, multi_sequential)
 
@@ -758,13 +904,13 @@ class TestColorEnums(unittest.TestCase):
         # Separator-normalized member names mirror the canonical name.
         self.assertEqual(cyclic.CET_C1.value, "CET-C1")
 
-    def test_cmap_scale_accepts_enum_members(self):
+    def test_scheme_scale_accepts_enum_members(self):
         # The member routes to the same ramp as its string equivalent
         # (same viridis endpoint anchors the string-based colorbar test).
         p = (
             ggplot([[0, 128], [255, 64]])
             .geom_raster()
-            .scale_fill_cmap(continuous.viridis)
+            .scale_fill_scheme(continuous.viridis)
         )
         svg = p.svg(300, 300)
         self.assertIn("#440256", svg)
@@ -774,7 +920,7 @@ class TestColorEnums(unittest.TestCase):
         p = (
             ggplot(DF, aes(x="x", y="y", color="y"))
             .geom_point()
-            .scale_color_cmap(divergent.RdBu)
+            .scale_color_scheme(divergent.RdBu)
         )
         self.assertTrue(p.svg(300, 300).startswith("<svg"))
 
@@ -787,32 +933,43 @@ class TestColorEnums(unittest.TestCase):
         )
         self.assertIn("#440256", svg)
 
-    def test_brewer_accepts_categorical_member(self):
+    def test_scheme_accepts_categorical_member(self):
         p = (
             ggplot(DF, aes(x="g", fill="g"))
             .geom_bar()
-            .scale_fill_brewer(categorical.Set1)
+            .scale_fill_scheme(categorical.Set1)
         )
         svg = p.svg(300, 300)
         # Set1's first color (the same anchor the string-based test uses).
         self.assertIn("#E41A1C", svg)
 
-    def test_categorical_rejected_by_cmap_path(self):
-        p = ggplot([[0, 128], [255, 64]]).geom_raster()
-        with self.assertRaises(TypeError) as ctx:
-            p.scale_fill_cmap(categorical.Set1)
-        self.assertIn("brewer", str(ctx.exception))
+    def test_ramp_on_discrete_domain_samples_evenly(self):
+        # The unified entry point lets a continuous colormap drive a
+        # discrete domain: levels sample the ramp evenly (ggplot2's
+        # viridis_d), so two levels land on opposite ramp ends.
+        p = (
+            ggplot(DF, aes(x="g", fill="g"))
+            .geom_bar()
+            .scale_fill_scheme(continuous.viridis)
+        )
+        svg = p.svg(300, 300)
+        self.assertIn("#440256", svg)
+        self.assertIn("#FDE725", svg)
 
-    def test_colormap_rejected_by_brewer_path(self):
-        p = ggplot(DF, aes(x="g", fill="g")).geom_bar()
-        with self.assertRaises(TypeError) as ctx:
-            p.scale_fill_brewer(continuous.viridis)
-        self.assertIn("cmap", str(ctx.exception))
+    def test_palette_on_continuous_domain_steps_through_colors(self):
+        # And a qualitative palette on a continuous domain steps through
+        # its fixed colors (matplotlib ListedColormap semantics).
+        p = (
+            ggplot([[0, 128], [255, 64]])
+            .geom_raster()
+            .scale_fill_scheme(categorical.Set1)
+        )
+        self.assertTrue(p.svg(300, 300).startswith("<svg"))
 
     def test_non_string_scheme_rejected(self):
         p = ggplot([[0, 128], [255, 64]]).geom_raster()
         with self.assertRaises(TypeError):
-            p.scale_fill_cmap(3.5)
+            p.scale_fill_scheme(3.5)
 
 
 class TestFigure(unittest.TestCase):
@@ -1274,6 +1431,158 @@ class TestChromeAndTomlTheme(unittest.TestCase):
         self.assertIsNotNone(y_line, "y axis line missing")
         # No canvas rect (transparent background).
         self.assertFalse(re.search(r'<rect x="0" y="0" width="600"', svg))
+
+    @staticmethod
+    def _axis_bars(svg: str) -> "list[tuple[int, int]]":
+        """The axis bars (spines) in an SVG: (width, height) of every
+        long thin black rect — tick marks are short, gridlines white."""
+        bars = []
+        for m in re.finditer(r"<rect ([^>]+)/>", svg):
+            attrs = dict(re.findall(r'(\w+)="([^"]*)"', m.group(1)))
+            if attrs.get("fill") != "#000000":
+                continue
+            w, h = float(attrs["width"]), float(attrs["height"])
+            if (h <= 8 and w >= 50) or (w <= 8 and h >= 50):
+                bars.append((int(w), int(h)))
+        return bars
+
+    def test_axis_line_size_removes_and_thickens(self):
+        # The axis bars (spines) default to 1px; theme(axis_line_size=)
+        # sets the thickness — 0 removes them entirely.
+        p = ggplot(DF, aes(x="x", y="y")).geom_point()
+        default = self._axis_bars(p.svg(400, 300))
+        self.assertTrue(
+            any((h == 1 and w >= 50) or (w == 1 and h >= 50) for w, h in default),
+            f"default bars must be 1px: {default}",
+        )
+        self.assertEqual(
+            self._axis_bars(
+                ggplot(DF, aes(x="x", y="y")).geom_point().theme(axis_line_size=0).svg(400, 300)
+            ),
+            [],
+            "axis_line_size=0 must remove the axis bars",
+        )
+        thick = self._axis_bars(
+            ggplot(DF, aes(x="x", y="y"))
+            .geom_point()
+            .theme(axis_line_size=3)
+            .svg(400, 300)
+        )
+        self.assertTrue(
+            any((h == 3 and w >= 50) or (w == 3 and h >= 50) for w, h in thick),
+            f"axis_line_size=3 must draw 3px bars: {thick}",
+        )
+        # Zero is a number, not "unspecified": it survives chaining after
+        # an earlier theme call.
+        chained = (
+            ggplot(DF, aes(x="x", y="y"))
+            .geom_point()
+            .theme(base_size=14)
+            .theme(axis_line_size=0)
+            .svg(400, 300)
+        )
+        self.assertEqual(self._axis_bars(chained), [])
+        with self.assertRaises(ValueError):
+            ggplot(DF, aes(x="x", y="y")).geom_point().theme(axis_line_size=-1).svg(400, 300)
+
+    def test_axis_line_size_toml(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = self._toml_theme(d, "axis_line_size = 0\n")
+            self.assertEqual(theme(path).axis_line_size, 0)
+            svg = ggplot(DF, aes(x="x", y="y")).geom_point().theme(path).svg(400, 300)
+            self.assertEqual(self._axis_bars(svg), [])
+
+    @staticmethod
+    def _ticks(svg: str) -> "list[tuple[int, int]]":
+        """Filled black tick marks: small black rects (bars are long,
+        gridlines are white strokes)."""
+        ticks = []
+        for m in re.finditer(r"<rect ([^>]+)/>", svg):
+            attrs = dict(re.findall(r'(\w+)="([^"]*)"', m.group(1)))
+            if attrs.get("fill") != "#000000":
+                continue
+            w, h = int(float(attrs["width"])), int(float(attrs["height"]))
+            if w <= 8 and h <= 8:
+                ticks.append((w, h))
+        return ticks
+
+    @staticmethod
+    def _panel_rect(svg: str) -> "tuple[int, int, int, int]":
+        """The panel background rect (x, y, width, height)."""
+        for m in re.finditer(r"<rect ([^>]+)/>", svg):
+            attrs = dict(re.findall(r'(\w+)="([^"]*)"', m.group(1)))
+            if attrs.get("fill") != "#EBF0F5":
+                continue
+            w, h = float(attrs["width"]), float(attrs["height"])
+            if w > 100 and h > 100:
+                return (
+                    int(float(attrs["x"])),
+                    int(float(attrs["y"])),
+                    int(w),
+                    int(h),
+                )
+        return (0, 0, 0, 0)
+
+    def test_theme_tick_and_layout_sizes(self):
+        p = ggplot(DF, aes(x="x", y="y")).geom_point()
+        # Default tick marks exist (2px thick, 4px long).
+        self.assertTrue(self._ticks(p.svg(400, 300)))
+        # Zero tick thickness or length removes the marks.
+        self.assertEqual(self._ticks(p.theme(axis_tick_size=0).svg(400, 300)), [])
+        self.assertEqual(self._ticks(p.theme(axis_tick_length=0).svg(400, 300)), [])
+        # A 5px tick thickness renders 5px-thick marks.
+        thick = self._ticks(p.theme(axis_tick_size=5).svg(400, 300))
+        self.assertTrue(
+            any((w, h) in ((5, 4), (4, 5)) for w, h in thick),
+            f"axis_tick_size=5 must draw 5px-thick marks: {thick}",
+        )
+        # grid_size=0 removes the gridlines like grid=None.
+        self.assertNotIn('stroke="#FFFFFF"', p.theme(grid_size=0).svg(400, 300))
+        self.assertIn('stroke="#FFFFFF"', p.theme(grid_size=2).svg(400, 300))
+        # Getters round-trip.
+        t = theme(
+            axis_tick_size=3,
+            axis_tick_length=5,
+            tick_label_margin=10,
+            plot_margin=30,
+            panel_spacing=20,
+            grid_size=2,
+        )
+        self.assertEqual(
+            (
+                t.axis_tick_size,
+                t.axis_tick_length,
+                t.tick_label_margin,
+                t.plot_margin,
+                t.panel_spacing,
+                t.grid_size,
+            ),
+            (3, 5, 10, 30, 20, 2),
+        )
+        # Negative values are rejected.
+        for bad in ("plot_margin", "axis_tick_size", "tick_label_margin"):
+            with self.assertRaises(ValueError):
+                p.theme(**{bad: -1}).svg(400, 300)
+
+    def test_theme_plot_margin_and_tick_label_margin_layout(self):
+        base = ggplot(DF, aes(x="x", y="y")).geom_point()
+        panel = self._panel_rect(base.svg(400, 300))
+        # Bigger outer padding shrinks the panel on both axes.
+        padded = self._panel_rect(
+            ggplot(DF, aes(x="x", y="y")).geom_point().theme(plot_margin=40).svg(400, 300)
+        )
+        self.assertLess(padded[2], panel[2])
+        self.assertGreater(padded[0], panel[0])
+        # A wider tick label margin grows both axis bands by the delta
+        # from the 6px default: the panel loses 14px on both axes.
+        shifted = self._panel_rect(
+            ggplot(DF, aes(x="x", y="y"))
+            .geom_point()
+            .theme(tick_label_margin=20)
+            .svg(400, 300)
+        )
+        self.assertEqual(shifted[2], panel[2] - 14)
+        self.assertEqual(shifted[3], panel[3] - 14)
 
     def _toml_theme(self, d: str, body: str) -> str:
         path = os.path.join(d, "theme.toml")

@@ -81,6 +81,13 @@ class Theme:
         strip_text_size: float | None = None,
         legend_title_size: float | None = None,
         legend_text_size: float | None = None,
+        axis_line_size: float | None = None,
+        axis_tick_size: float | None = None,
+        axis_tick_length: float | None = None,
+        tick_label_margin: float | None = None,
+        plot_margin: float | None = None,
+        panel_spacing: float | None = None,
+        grid_size: float | None = None,
         background: _Color | None = None,
         panel_bg: _Color | None = None,
         grid: _Color | None = None,
@@ -112,6 +119,27 @@ class Theme:
 
     @property
     def legend_text_size(self) -> float | None: ...
+
+    @property
+    def axis_line_size(self) -> float | None: ...
+
+    @property
+    def axis_tick_size(self) -> float | None: ...
+
+    @property
+    def axis_tick_length(self) -> float | None: ...
+
+    @property
+    def tick_label_margin(self) -> float | None: ...
+
+    @property
+    def plot_margin(self) -> float | None: ...
+
+    @property
+    def panel_spacing(self) -> float | None: ...
+
+    @property
+    def grid_size(self) -> float | None: ...
 
     @property
     def background(self) -> str | None: ...
@@ -224,12 +252,13 @@ def after_stat(name: str) -> AfterStat:
 
 def available_schemes() -> list[str]:
     """Every continuous color scheme name (sorted case-insensitively)
-    usable with `scale_color_cmap`/`scale_fill_cmap`/`colorbar(scheme=)`.
+    usable with `scale_color_scheme`/`scale_fill_scheme`/`colorbar(scheme=)`.
     """
 
 def available_palettes() -> list[str]:
-    """Every qualitative palette name (sorted case-insensitively) usable
-    with `scale_color_brewer`/`scale_fill_brewer`.
+    """Every qualitative palette name (sorted case-insensitively), usable
+    with `scale_color_scheme`/`scale_fill_scheme` alongside the
+    continuous colormaps.
     """
 
 def available_schemes_by_kind() -> dict[str, list[str]]:
@@ -326,6 +355,14 @@ class Plot:
         array (rendered like imshow: row 0 at top, value on the fill
         scale, pixel-grid axes) or a 3-D (H, W, 3|4) RGB(A) array (true
         colors); ``origin=`` is "upper" (default) or "lower"."""
+
+    def geom_matrix(self, labels: Any | None = None, **kwargs: Any) -> Plot:
+        """Add a matrix layer: contiguous full-slot cells for confidence
+        matrices, cross-correlations and other gridded value displays.
+        With image-style plot data (columns x/y/value) the mapping is
+        applied automatically; ``labels=True`` annotates cells with the
+        fill variable's value and ``labels="percent"`` with the
+        percentage form (after_stat("percent"))."""
 
     def geom_image(self, **kwargs: Any) -> Plot:
         """Add an image-stamp layer: ``image=`` (a column of file paths)
@@ -459,22 +496,16 @@ class Plot:
         fraction of the figure height (resp. width), > 1.0 is absolute
         px (truncated)."""
 
-    def scale_fill_cmap(self, name: str) -> Plot:
-        """Map the fill aesthetic through a named scientific color scheme
-        (any of the registry's 48 colormaps — viridis, batlow, …)."""
+    def scale_fill_scheme(self, name: str) -> Plot:
+        """Map the fill aesthetic through a named scheme from the full
+        registry: continuous colormaps (viridis, batlow, RdBu, …) become
+        multi-stop ramps and qualitative palettes (Set1, Tableau10, …)
+        become fixed categorical colors (cycled for excess levels). The
+        domain kind stays data-driven."""
 
-    def scale_color_cmap(self, name: str) -> Plot:
-        """Map the color aesthetic through a named scientific color
-        scheme (see `scale_fill_cmap`)."""
-
-    def scale_fill_brewer(self, name: str) -> Plot:
-        """Map the fill aesthetic through a named qualitative palette
-        (ColorBrewer Set1/Set2/Dark2/…, D3 Tableau10), cycling colors for
-        excess levels."""
-
-    def scale_color_brewer(self, name: str) -> Plot:
-        """Map the color aesthetic through a named qualitative palette
-        (see `scale_fill_brewer`)."""
+    def scale_color_scheme(self, name: str) -> Plot:
+        """Map the color aesthetic through a named scheme (see
+        `scale_fill_scheme`)."""
 
     def scale_colour_manual(self, values: Mapping[str, _Color]) -> Plot:
         """Alias for `scale_color_manual`."""
@@ -524,6 +555,13 @@ class Plot:
         strip_text_size: float | None = None,
         legend_title_size: float | None = None,
         legend_text_size: float | None = None,
+        axis_line_size: float | None = None,
+        axis_tick_size: float | None = None,
+        axis_tick_length: float | None = None,
+        tick_label_margin: float | None = None,
+        plot_margin: float | None = None,
+        panel_spacing: float | None = None,
+        grid_size: float | None = None,
         background: _Color | None = None,
         panel_bg: _Color | None = None,
         grid: _Color | None = None,
@@ -531,10 +569,16 @@ class Plot:
     ) -> Plot:
         """Set the plot theme (chainable): one `base_size=` derives every
         font size and layout metric; per-element overrides in px win over
-        the derived sizes; chrome colors (`background=`, `panel_bg=`,
-        `grid=`, `text=`) are color specs (hex, `greyNN`, common names),
-        RGBA values, or None to blank the element (e.g. no gridlines);
-        unspecified fields keep their current values."""
+        the derived sizes; the structural sizes set chrome geometry in px
+        (`axis_line_size=` axis bar thickness, `axis_tick_size=` /
+        `axis_tick_length=` tick mark thickness/length,
+        `tick_label_margin=` panel-edge-to-tick-label gap, `plot_margin=`
+        outer padding, `panel_spacing=` facet panel gap, `grid_size=`
+        gridline thickness — 0 removes the element); chrome colors
+        (`background=`, `panel_bg=`, `grid=`, `text=`) are color specs
+        (hex, `greyNN`, common names), RGBA values, or None to blank the
+        element (e.g. no gridlines); unspecified fields keep their current
+        values."""
 
     # -- Facets & coordinates ----------------------------------------------
 

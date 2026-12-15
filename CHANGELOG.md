@@ -2,7 +2,33 @@
 
 ## Unreleased
 
+### Breaking changes
+- The named color scales are consolidated into one entry point:
+  `scale_fill_scheme`/`scale_color_scheme` accept **any** scheme in the
+  prismatica registry — continuous colormaps (viridis, batlow, RdBu, ...)
+  as multi-stop ramps and qualitative palettes (Set1, Tableau10, ...) as
+  fixed categorical colors — replacing the split
+  `scale_fill_cmap`/`scale_color_cmap` (colormaps only) and
+  `scale_fill_brewer`/`scale_color_brewer` (qualitative palettes; the
+  ggplot2-derived name encoded palette provenance rather than anything
+  the function enforces). The domain kind was already data-driven and
+  every palette variant samples both ways — a ramp on discrete data
+  samples evenly across levels (ggplot2's `viridis_d`) and a palette on
+  continuous data steps through its colors (matplotlib `ListedColormap`
+  semantics) — so the split had no behavioral content; the wrong-kind
+  `TypeError`s are gone because there is no wrong kind. The Rust side
+  mirrors this: `Palette::named(name)` now resolves both collections and
+  `Scale::cmap`/`Scale::brewer` fold into `Scale::scheme(aesthetic,
+  name)`. Unknown names error with the full list of both collections.
+
 ### Fixed
+- `geom_matrix` cell labels no longer shift onto the panel edges when a
+  `scale_x_continuous`/`scale_y_continuous` call follows the geom without
+  `limits=` (e.g. `breaks=[0, 1]` + `scale_y_reverse()`): the breaks-only
+  call wiped the cell-grid pinning `geom_matrix` applies to the position
+  scales, so with zero expansion the retrained data domain put cell
+  centers on the panel boundary. Omitted limits now keep whatever the
+  scale already carries.
 - Dense scatter PNGs (the notebook display fallback above ~100k points)
   now honor `shape=`: the heavy-point raster fast path stamped circles
   for every marker shape, so `geom_point(shape=Shape.Square)` (and any
@@ -14,15 +40,14 @@
 - New `gog.colors` submodule: the color-scale vocabulary as typed enums
   instead of magic strings, generated from the prismatica registry's own
   classification (`ColormapKind`). `continuous`, `divergent`, `cyclic` and
-  `multi_sequential` hold the continuous colormaps
-  (`scale_color_cmap(colors.divergent.RdBu)`), and `categorical` the 70
-  qualitative palettes (`scale_color_brewer(categorical.Set1)`).
-  `scale_color_cmap`/`scale_fill_cmap`, `scale_fill_brewer`/
-  `scale_color_brewer` and `colorbar(scheme=)` accept enum members or plain
-  strings, and reject a mismatched kind with a hint toward the right entry
-  point (a categorical palette in `scale_color_cmap` suggests the brewer
-  scales). Members mirror canonical registry names (hyphens become
-  underscores: `cyclic.CET_C1`) and subclass `str`, so
+  `multi_sequential` hold the continuous colormaps (rendered as gradients
+  by `scale_color_scheme(colors.divergent.RdBu)`), and `categorical` the
+  70 qualitative palettes (`scale_color_scheme(categorical.Set1)`).
+  The unified `scale_color_scheme`/`scale_fill_scheme` and
+  `colorbar(scheme=)` accept enum members or plain strings from either
+  kind — the kind selects the palette variant, not validity. Members
+  mirror canonical registry names (hyphens become underscores:
+  `cyclic.CET_C1`) and subclass `str`, so
   `continuous.viridis == "viridis"`; strings keep working everywhere.
 - `available_schemes_by_kind()` exposes the registry classification
   (sequential / diverging / cyclic / multi_sequential / qualitative) behind
@@ -99,20 +124,37 @@
   omitted (transparent), chrome text renders invisible. Explicit
   `None` overrules a TOML theme file's value; the string `"none"` is
   the TOML spelling. Omitted arguments keep their previous behavior.
+- New `theme(axis_line_size=)` sets the axis bar (spine) thickness in
+  px at the 96 dpi reference density; `0` removes the axis bars
+  entirely (the tick marks and labels stay). Unset keeps the
+  historical 1 px stroke; an explicit value scales with `dpi=`/dpi
+  rendering like the other size overrides. Also accepted as a
+  `axis_line_size` key in TOML theme files.
+- More structural theme knobs in the same family: `axis_tick_size=`
+  and `axis_tick_length=` set the tick mark thickness and length (0
+  removes the marks), `tick_label_margin=` the gap between the panel
+  edge and the tick labels (also shifting the axis titles and growing
+  the axis band reservations by the difference from the 6 px
+  default), `plot_margin=` the outer padding around the whole plot,
+  `panel_spacing=` the gap between facet panels, and `grid_size=` the
+  gridline thickness (0 removes the gridlines). All are px at the 96
+  dpi reference density, all scale with dpi rendering like the size
+  overrides, and all are accepted as TOML theme file keys.
 
 ### Full color registry (300+ schemes, 70 qualitative palettes)
 - The entire prismatica registry is now enabled and reachable, not just
   the 48-map matplotlib/Crameri core: CET, CMOcean, ColorBrewer,
   CMasher, NCAR, CARTOColors, Moreland and D3 add up to 308 continuous
-  colormaps (`scale_fill_cmap`/`scale_color_cmap`/`colorbar(scheme=)`)
+  colormaps (`scale_fill_scheme`/`scale_color_scheme`/`colorbar(scheme=)`)
   and 70 discrete qualitative palettes. Lookups are case-insensitive
   over the whole registry with `_`/`-` ignored, so canonical mixed-case
   names (`batlowK`, `romaO`, `RdBu`) resolve.
-- `scale_color_brewer(palette)` / `scale_fill_brewer(palette)` map
+- `scale_fill_scheme(palette)` / `scale_color_scheme(palette)` map
   categorical color/fill through a named qualitative palette
   (ColorBrewer `Set1`/`Set2`/`Dark2`/`Paired`/..., D3 `Tableau10`),
   cycling the fixed colors for excess levels; continuous positions step
-  through the palette instead of rendering black.
+  through the palette instead of rendering black. The same entry point
+  also takes the continuous colormaps (see the breaking-changes note).
 - `gog.available_schemes()` and `gog.available_palettes()` list every
   usable name (sorted case-insensitively), and unknown-name errors now
   enumerate the full registry instead of five examples.
@@ -245,8 +287,8 @@ Native ndarray input and imshow-style raster rendering.
   centered on the panel), width 18 px. Multiple continuous legends split
   the panel span into slots, and named schemes render their true
   multi-stop ramp in the bar.
-- `scale_fill_cmap(name)` / `scale_color_cmap(name)`: aesthetic-level
-  named color schemes (the grammar-proper home of the colormap; the
+- `scale_fill_scheme(name)` / `scale_color_scheme(name)`: aesthetic-level
+  named schemes (the grammar-proper home of the colormap; the
   colorbar's `scheme=` is a shortcut for the fill scale).
 - Tile/raster layers above 4096 cells rasterize into an offscreen bitmap
   embedded in the SVG output, keeping document size independent of the
@@ -262,6 +304,34 @@ Native ndarray input and imshow-style raster rendering.
   decreasing transform, so `scale_y_reverse` combined with explicit
   limits orients correctly (low values at the top) instead of silently
   un-reversing.
+
+### geom_matrix
+- New `geom_matrix()`: contiguous full-slot cells for confidence
+  matrices, cross-correlations and other gridded value displays — rows
+  on `y`, columns on `x`, the value on the fill/color scale (the
+  `GeomKind::Matrix` rendering of the tile family: no cell gaps, the
+  legend key is a filled rectangle, dense layers rasterize offscreen
+  like tile/raster).
+- Cell annotations: `geom_matrix(labels=True)` annotates each cell with
+  its fill variable's value and `labels="percent"` with the percentage
+  form; the label is drawn centered in the cell, colored for contrast
+  against the fill (white on dark cells, black on light ones).
+- Reserved `after_stat("percent")` (also spelled `..percent..`): the
+  label aesthetic resolves to the fill (or color) value rendered as a
+  percentage rounded to one decimal place — 0.075 → `"7.5%"`,
+  -0.25 → `"-25%"` — so confidence matrices and intervals can display
+  their values without pre-formatting the data. Works on any geom that
+  renders labels (e.g. `geom_text`), not only matrices.
+- Numeric label columns: on `geom_matrix`, `aes(label="value")` with a
+  numeric column annotates the formatted value (shortest round-trip
+  decimal, the axis-label convention); other geoms keep string labels.
+- Matrix cell labels shrink with the cell extent (bounded below at
+  4 px), so dense matrices keep their annotations inside the cells.
+- `geom_matrix()` auto-maps image-style plot data (columns `x`, `y`,
+  `value` — e.g. `ggplot(matrix_2d)`) and pins the position scales to
+  the cell grid, so the matrix fills the panel with the natural y
+  orientation (row 0 at the bottom; `geom_raster`'s image mode flips
+  row 0 to the top instead).
 
 ## 0.2.0
 

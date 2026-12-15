@@ -127,9 +127,15 @@ let spec = PlotSpec { scales: vec![size_scale, color_scale], ..spec };
 ```
 
 `Scale::default_for(aesthetic, dtype)` mirrors what the compiler would
-pick, which is why the `DType` argument is required. Named scientific
-colormaps come from the prismatica crate through `Palette::named(name)`,
-which returns a multi-stop `Palette::Stops` ramp (src/scale.rs).
+pick, which is why the `DType` argument is required. Named schemes come
+from the prismatica crate through `Palette::named(name)`: continuous
+colormaps return a multi-stop `Palette::Stops` ramp and qualitative
+palettes fixed `Palette::Categorical` colors — both sample in either
+domain, so the scheme choice is independent of the data's dtype
+(src/scale.rs). `Scale::scheme(aesthetic, name)` is the one-call
+constructor over the full registry, enumerable via
+`Palette::available_schemes()` (colormaps) and
+`Palette::available_palettes()` (qualitative palettes).
 
 ## Spec fields
 

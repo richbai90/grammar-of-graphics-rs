@@ -136,6 +136,7 @@ accept three shared kwargs:
 | `geom_ribbon` | A band spanning `ymin` to `ymax` | |
 | `geom_tile` | Heatmap cells with small gaps | `width` (cell fraction, default 0.9) |
 | `geom_raster` | Heatmap cells filling their extents; array images | `image`, `origin` |
+| `geom_matrix` | Matrix cells for confidence/correlation matrices; cell value labels | `labels` (`True` = values, `"percent"`) |
 | `geom_image` | One image stamp per row | `image_path`, `size` (px) |
 | `geom_jitter` | Jittered points | `amount` |
 | `geom_density` | Gaussian KDE as a filled ribbon | `bandwidth`, `n` |
@@ -160,6 +161,23 @@ default (`origin="upper"`), the value on the fill scale, axes pinned to
 the pixel grid. Float RGB arrays read as `[0, 1]` intensities and other
 dtypes as `[0, 255]`; convert BGR to RGB yourself when the data comes
 from cv2.
+
+Matrices (confidence matrices, cross-correlations):
+
+```python
+ggplot(corr_2d).geom_matrix()               # 2-D array, natural y axis
+ggplot(corr).geom_matrix(labels=True)       # cell annotations: values
+ggplot(corr).geom_matrix(labels="percent")  # 0.075 → "7.5%"
+(ggplot(df, aes(x="var", y="lag", fill="corr", label=after_stat("percent")))
+    .geom_matrix())                         # explicit form
+```
+
+`geom_matrix` lays rows on `y`, columns on `x` and the value on the
+fill/color scale as contiguous cells (no gaps). Cell annotations are
+colored for contrast against the fill and shrink with the cell so dense
+matrices keep labels inside. The reserved `after_stat("percent")`
+label renders the fill value × 100 rounded to one decimal place
+(0.075 → "7.5%"), and works on any geom that draws labels.
 
 ## Statistics
 
@@ -197,7 +215,7 @@ changes what a histogram counts, and log ticks appear automatically.
 | `scale_x_continuous`, `scale_y_continuous` | `limits`, `breaks`, `labels`, `name` |
 | `scale_fill_continuous`, `scale_color_continuous` | `limits`, `breaks`, `labels`, `name` for the legend |
 | `scale_color_manual`, `scale_fill_manual` | A dict of level name to color, e.g. `{"a": "red"}` |
-| `scale_fill_cmap`, `scale_color_cmap` | A named colormap: `"viridis"`, `"magma"`, `"batlow"`, ... (48 built in, case-insensitive) |
+| `scale_fill_scheme`, `scale_color_scheme` | A named scheme from the full registry: continuous colormaps (`"viridis"`, `"magma"`, `"batlow"`, ...) as gradients, qualitative palettes (`"Set1"`, `"Dark2"`, `"Tableau10"`, ...) as fixed categorical colors (excess levels cycle); either kind works on either domain |
 | `colorbar` | Colorbar placement and look: `position` ("right"/"left"/"none"), `scheme` (a colormap name), `height`, `width` |
 | `scale_size` | A continuous variable to size in px: `range` (required), `breaks`, `labels`, `limits` |
 
@@ -287,6 +305,31 @@ A dark theme is a few properties:
     .geom_point()
     .theme(background="#101010", panel_bg="#1A1A2E",
            grid="#3E4A61", text="#E0E0E0"))
+```
+
+The axis bars (the spines along the panel edges) have their own
+thickness, `axis_line_size`, in px at the 96 dpi reference density —
+default 1. `axis_line_size=0` removes the bars entirely, leaving just
+the tick marks and labels:
+
+```python
+ggplot(df, aes(x="x", y="y")).geom_point().theme(axis_line_size=0)
+```
+
+The axis chrome is fully tunable in the same spirit:
+`axis_tick_size=`/`axis_tick_length=` set the tick mark thickness and
+length (either 0 removes the marks), `tick_label_margin=` the gap
+between the panel edge and the tick labels (the axis titles shift with
+it), `plot_margin=` the outer padding around the whole plot,
+`panel_spacing=` the gap between facet panels, and `grid_size=` the
+gridline thickness. All are px at the 96 dpi reference density and
+scale with `dpi=` rendering:
+
+```python
+(ggplot(df, aes(x="x", y="y"))
+    .geom_point()
+    .theme(axis_line_size=0, axis_tick_length=6, tick_label_margin=10,
+           plot_margin=24, grid_size=2))
 ```
 
 The full theme can also live in a flat TOML file. Its keys are exactly

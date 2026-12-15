@@ -54,8 +54,10 @@ fn panel_bg_rgb(theme: &ThemeSpec) -> [u8; 3] {
 }
 const GEOM_DEFAULT_COLOR: Rgba = [0.35, 0.35, 0.35, 1.0];
 
-/// The historical canvas color; bitmaps with a blanked background fall
-/// back to it (PNG has no alpha channel to stay transparent on).
+/// The historical canvas color; opaque bitmap renders (the RGB backend
+/// cannot represent transparency) fall back to it for a blanked or fully
+/// transparent background. Transparent-canvas PNGs render through the
+/// SVG instead and never reach the fallback.
 const CANVAS_WHITE: Rgba = [1.0, 1.0, 1.0, 1.0];
 
 fn rgb(c: Rgba) -> RGBAColor {
@@ -233,10 +235,26 @@ pub fn render_png(built: &BuiltPlot, dpi: u32) -> GogResult<Vec<u8>> {
     render_png_at(built, dpi)
 }
 
+/// True when the theme's canvas cannot paint anything visible — a
+/// blanked background or a fully transparent color. Such plots render
+/// through the SVG (which carries the transparency natively) instead of
+/// the RGB bitmap backend.
+pub(crate) fn canvas_is_transparent(theme: &ThemeSpec) -> bool {
+    theme.background().map_or(true, |c| c[3] <= 0.0)
+}
+
 /// Render at the built plot's exact pixel dims and tag the PNG with the
 /// given density (used by figure composition, which pre-scales its
 /// subplot dims, themes and stroke scales).
 pub(crate) fn render_png_at(built: &BuiltPlot, dpi: u32) -> GogResult<Vec<u8>> {
+    // A blanked (or fully transparent) canvas needs an alpha channel the
+    // RGB bitmap pipeline cannot represent, so the plot renders through
+    // its SVG — same drawing code, transparent margins preserved — and
+    // rasterizes with resvg. Opaque canvases keep the fast bitmap path.
+    if canvas_is_transparent(&built.theme) {
+        let svg = render_svg(built, false)?;
+        return rasterize_png(&svg, built.width, built.height, dpi);
+    }
     let mut buf = vec![0u8; (built.width as usize) * (built.height as usize) * 3];
     let heavy = has_heavy_points(built);
     {
@@ -248,6 +266,42 @@ pub(crate) fn render_png_at(built: &BuiltPlot, dpi: u32) -> GogResult<Vec<u8>> {
         stamp_heavy_points(&mut buf, built)?;
     }
     encode_png(buf, built.width, built.height, dpi)
+}
+
+/// Rasterize an SVG document at exactly `width` × `height` px into RGBA
+/// PNG bytes tagged with the `dpi` density. Used for transparent-canvas
+/// PNG output: plotters' bitmap backend has no alpha pixel format, but
+/// the SVG rendering carries every fill's transparency.
+pub(crate) fn rasterize_png(svg: &str, width: u32, height: u32, dpi: u32) -> GogResult<Vec<u8>> {
+    let mut options = resvg::usvg::Options::default();
+    // Text shaping needs fonts: scan the system (usvg resolves the
+    // generic "sans-serif"/"serif" families against fontdb).
+    options.fontdb_mut().load_system_fonts();
+    let tree = resvg::usvg::Tree::from_str(svg, &options)
+        .map_err(|e| GogError::Render(format!("png svg parse: {e}")))?;
+    let mut pixmap = tiny_skia::Pixmap::new(width, height)
+        .ok_or_else(|| GogError::Render(format!("png canvas {width}x{height}")))?;
+    resvg::render(
+        &tree,
+        resvg::usvg::Transform::default(),
+        &mut pixmap.as_mut(),
+    );
+    // tiny-skia stores premultiplied RGBA; the PNG encoder wants straight
+    // alpha, so un-premultiply each channel against its own alpha.
+    let mut straight = pixmap.take();
+    for px in straight.chunks_exact_mut(4) {
+        let a = px[3];
+        if a < 255 {
+            if a == 0 {
+                px[..3].fill(0);
+            } else {
+                for c in &mut px[..3] {
+                    *c = ((*c as u16 * 255 + a as u16 / 2) / a as u16) as u8;
+                }
+            }
+        }
+    }
+    encode_png_rgba(straight, width, height, dpi)
 }
 
 /// Render a built plot to PDF bytes (vector): the SVG document is
@@ -284,10 +338,27 @@ pub(crate) fn svg_to_pdf(svg: &str) -> GogResult<Vec<u8>> {
 /// Encode RGB pixels as PNG through the `png` crate, tagging a pHYs
 /// chunk with the pixel density (px per meter from dpi).
 pub(crate) fn encode_png(rgb: Vec<u8>, width: u32, height: u32, dpi: u32) -> GogResult<Vec<u8>> {
+    encode_png_buf(rgb, width, height, dpi, png::ColorType::Rgb)
+}
+
+/// Encode straight-alpha RGBA pixels as PNG, tagged like [`encode_png`].
+fn encode_png_rgba(rgba: Vec<u8>, width: u32, height: u32, dpi: u32) -> GogResult<Vec<u8>> {
+    encode_png_buf(rgba, width, height, dpi, png::ColorType::Rgba)
+}
+
+/// Shared PNG encoder: `color` selects the 3- or 4-channel encoding and
+/// must match the buffer layout.
+fn encode_png_buf(
+    buf: Vec<u8>,
+    width: u32,
+    height: u32,
+    dpi: u32,
+    color: png::ColorType,
+) -> GogResult<Vec<u8>> {
     let mut bytes = Vec::new();
     {
         let mut encoder = png::Encoder::new(&mut bytes, width, height);
-        encoder.set_color(png::ColorType::Rgb);
+        encoder.set_color(color);
         encoder.set_depth(png::BitDepth::Eight);
         let ppm = (dpi as f64 * 39.3701).round() as u32;
         encoder.set_pixel_dims(Some(png::PixelDimensions {
@@ -299,7 +370,7 @@ pub(crate) fn encode_png(rgb: Vec<u8>, width: u32, height: u32, dpi: u32) -> Gog
             .write_header()
             .map_err(|e| GogError::Render(format!("png header: {e}")))?;
         writer
-            .write_image_data(&rgb)
+            .write_image_data(&buf)
             .map_err(|e| GogError::Render(format!("png encode: {e}")))?;
     }
     Ok(bytes)
@@ -350,6 +421,22 @@ fn legend_column_w(built: &BuiltPlot) -> u32 {
         .max(colorbar_width_px(built) as u32 + 60)
 }
 
+/// Tick label margin in px: the theme override, else the historical
+/// 6 px gap between the panel edge and the tick labels.
+fn tick_label_margin_px(theme: &ThemeSpec) -> i32 {
+    theme
+        .tick_label_margin
+        .map(|v| v.round().max(0.0) as i32)
+        .unwrap_or(6)
+}
+
+/// How much an explicit tick label margin adds to (or removes from)
+/// the axis band reservations and the axis title offsets: the
+/// historical bands are sized for the 6 px default.
+fn tick_label_margin_delta(theme: &ThemeSpec) -> i32 {
+    tick_label_margin_px(theme) - 6
+}
+
 /// Compute the overall layout from the built plot.
 fn compute_layout(built: &BuiltPlot) -> Vec<PanelRect> {
     let m = built.theme.metrics();
@@ -384,13 +471,23 @@ fn compute_layout(built: &BuiltPlot) -> Vec<PanelRect> {
         .unwrap_or(false);
     let non_empty = |l: &Option<String>| l.as_deref().is_some_and(|t| !t.is_empty());
     let tick_slot = 8;
-    let left = (m.margin
-        + if y_ticks { m.axis_tick_w } else { tick_slot }
+    let tlm_delta = tick_label_margin_delta(&built.theme);
+    let y_band = if y_ticks {
+        (m.axis_tick_w as i32 + tlm_delta).max(tick_slot)
+    } else {
+        tick_slot
+    };
+    let x_band = if x_ticks {
+        (m.axis_label_h as i32 + tlm_delta).max(tick_slot)
+    } else {
+        tick_slot
+    };
+    let left = (m.margin as i32 + y_band)
         + if non_empty(&built.labels.y) {
-            m.axis_title_w
+            m.axis_title_w as i32
         } else {
             tick_slot
-        }) as i32
+        }
         + if built.legend.scheme == crate::build::LegendScheme::Left {
             legend_w as i32
         } else {
@@ -406,12 +503,12 @@ fn compute_layout(built: &BuiltPlot) -> Vec<PanelRect> {
     let top = m.margin as i32 + title_h as i32;
     let bottom = built.height as i32
         - m.margin as i32
-        - if x_ticks { m.axis_label_h } else { tick_slot } as i32
+        - x_band
         - if non_empty(&built.labels.x) {
-            m.axis_title_h
+            m.axis_title_h as i32
         } else {
             tick_slot
-        } as i32;
+        };
 
     let grid_w = (right - left).max(50) as u32;
     // Strip labels take room above the panel rows.
@@ -577,9 +674,16 @@ fn draw_panel<DB: DrawingBackend>(
     }
 
     // Grid lines from scale breaks (theme `grid`; white on the grey
-    // panel by default). A blanked grid draws nothing.
-    let grid_w = stroke_w(1, ss);
-    let grid = built.theme.grid().map(|c| style_stroke(rgb(c), grid_w));
+    // panel by default). A blanked grid draws nothing, and so does a
+    // zero `grid_size` (the theme's gridline thickness override; unset
+    // keeps the historical 1 px stroke at the render density).
+    let grid_w = match built.theme.grid_size {
+        Some(v) => v.round().max(0.0) as u32,
+        None => stroke_w(1, ss),
+    };
+    let grid = (grid_w > 0)
+        .then(|| built.theme.grid().map(|c| style_stroke(rgb(c), grid_w)))
+        .flatten();
     if let Some(grid) = grid {
         for (aes, vertical) in [(Aesthetic::X, true), (Aesthetic::Y, false)] {
             if let Some(scale) = built.scales.get(aes) {
@@ -1023,6 +1127,16 @@ fn draw_layer<DB: DrawingBackend>(
                 draw_tiles(panel, md, tf, pr)?
             }
         }
+        // Matrix: full-slot cells plus value annotations drawn centered
+        // in each cell (labels survive the heavy bitmap path as text).
+        crate::geom::GeomKind::Matrix => {
+            if is_heavy_tile_layer(layer) {
+                draw_tiles_offscreen(panel, md, tf, pr, theme)?
+            } else {
+                draw_tiles(panel, md, tf, pr)?
+            }
+            draw_matrix_labels(panel, md, tf, pr, theme)?;
+        }
         crate::geom::GeomKind::Image => draw_images(panel, md, tf, pr, imgs, theme)?,
         // Interval renderings (paper Fig. 6) all read the rect geometry.
         crate::geom::GeomKind::Bar
@@ -1176,6 +1290,63 @@ fn draw_texts<DB: DrawingBackend>(
             .map_err(backend_err)?;
     }
     Ok(())
+}
+
+/// Matrix cell annotations: the label aesthetic drawn centered in each
+/// cell, colored for contrast against the cell fill (white on dark
+/// fills, black on light ones) so numbers stay readable on any palette.
+/// The font shrinks with the cell so dense matrices keep labels inside
+/// their cells.
+fn draw_matrix_labels<DB: DrawingBackend>(
+    panel: &DrawingArea<DB, Shift>,
+    md: &MappedData,
+    tf: &PanelTransform,
+    pr: &PanelRect,
+    theme: &ThemeSpec,
+) -> GogResult<()> {
+    if !md.label.iter().any(|l| !l.is_empty()) {
+        return Ok(());
+    }
+    for i in 0..md.len() {
+        let label = md.label.get(i).cloned().unwrap_or_default();
+        if label.is_empty() || md.x[i].is_nan() || md.y[i].is_nan() {
+            continue;
+        }
+        let (x, y) = tf.point(md.x[i], md.y[i], pr);
+        // Shrink toward the cell extent: a label must fit inside its
+        // cell, so the cell's smaller pixel dimension bounds the size.
+        let size = match md.rects.get(i) {
+            Some(r) => {
+                let cw = (r.x1 - r.x0).abs() * pr.w as f64;
+                let ch = (r.y1 - r.y0).abs() * pr.h as f64;
+                let fit = 0.6 * cw.min(ch);
+                theme.axis_text_size().min(fit).max(4.0) as u32
+            }
+            None => theme.axis_text_size() as u32,
+        };
+        let tc = rgb(contrast_text_color(point_fill(md, i)));
+        let style = (theme.family.as_str(), size)
+            .into_text_style(&panel.dim_in_pixel())
+            .pos(Pos::new(HPos::Center, VPos::Center))
+            .color(&tc);
+        panel
+            .draw(&Text::new(label, (x, y), style))
+            .map_err(backend_err)?;
+    }
+    Ok(())
+}
+
+/// Text color that reads on top of a fill: alpha-blend the fill against
+/// white (the SVG background behind opaque strokes) and pick white text
+/// on dark cells, black on light ones.
+fn contrast_text_color(c: Rgba) -> Rgba {
+    let blend = |ch: f64| ch * c[3] + (1.0 - c[3]);
+    let luminance = 0.299 * blend(c[0]) + 0.587 * blend(c[1]) + 0.114 * blend(c[2]);
+    if luminance > 0.5 {
+        [0.0, 0.0, 0.0, 1.0]
+    } else {
+        [1.0, 1.0, 1.0, 1.0]
+    }
 }
 
 /// Path segments: points split by group; `sort_x` turns path into line.
@@ -1457,12 +1628,12 @@ fn draw_tiles<DB: DrawingBackend>(
 /// MB of SVG) and a proportional render cost.
 const HEAVY_TILES: usize = 4096;
 
-/// True when a tile/raster layer holds enough cells to warrant the
+/// True when a tile/raster/matrix layer holds enough cells to warrant the
 /// offscreen bitmap path.
 fn is_heavy_tile_layer(layer: &BuiltLayer) -> bool {
     matches!(
         layer.geom.kind,
-        crate::geom::GeomKind::Tile | crate::geom::GeomKind::Raster
+        crate::geom::GeomKind::Tile | crate::geom::GeomKind::Raster | crate::geom::GeomKind::Matrix
     ) && layer
         .panels
         .iter()
@@ -1684,9 +1855,22 @@ fn draw_axes<DB: DrawingBackend>(
     let text_c = rgb(theme.text().unwrap_or([0.0, 0.0, 0.0, 0.0])); // blanked text renders transparent
     let ss = built.stroke_scale;
     // Tick marks share the chrome text color; blanked text removes them.
-    let tick_len = 4i32;
-    let tick_w = stroke_w(2, ss).max(1) as i32;
-    let tick = theme.text().map(|c| style_fill(rgb(c)));
+    // `axis_tick_length`/`axis_tick_size` override the length and
+    // thickness in px (either 0 removes the marks); unset keeps the
+    // historical 4 px length and 2 px stroke at the render density.
+    let tick_len = match theme.axis_tick_length {
+        Some(v) => v.round().max(0.0) as i32,
+        None => 4,
+    };
+    let tick_w = match theme.axis_tick_size {
+        Some(v) => v.round().max(0.0) as i32,
+        None => stroke_w(2, ss).max(1) as i32,
+    };
+    let tlm = tick_label_margin_px(theme);
+    let tlm_delta = tick_label_margin_delta(theme);
+    let tick = (tick_len > 0 && tick_w > 0)
+        .then(|| theme.text().map(|c| style_fill(rgb(c))))
+        .flatten();
     let max_y = panels
         .iter()
         .map(|p| p.y + p.h as i32)
@@ -1715,20 +1899,28 @@ fn draw_axes<DB: DrawingBackend>(
     // edge for y) in the chrome text color — the structural spines that
     // keep the axes readable on any panel or canvas background. Polar
     // coordinates map the axes onto the circle, so they draw no straight
-    // lines.
+    // lines. The theme's `axis_line_size` sets the bar thickness (0
+    // removes the bars); unset keeps the historical 1 px stroke at the
+    // render density (an explicit override is already density-scaled
+    // through `ThemeSpec::scaled`).
     if !matches!(built.coord, Coord::Polar { .. }) {
-        let line_w = stroke_w(1, ss).max(1) as i32;
-        if let Some(line) = theme.text().map(|c| style_fill(rgb(c))) {
+        let bar_w = match theme.axis_line_size {
+            Some(w) => w.round().max(0.0) as i32,
+            None => stroke_w(1, ss).max(1) as i32,
+        };
+        if bar_w > 0
+            && let Some(line) = theme.text().map(|c| style_fill(rgb(c)))
+        {
             for col in &columns {
                 root.draw(&Rectangle::new(
-                    [(col.x, max_y), (col.x + col.w as i32, max_y + line_w)],
+                    [(col.x, max_y), (col.x + col.w as i32, max_y + bar_w)],
                     line,
                 ))
                 .map_err(backend_err)?;
             }
             for p in panels.iter().filter(|p| p.x == min_x) {
                 root.draw(&Rectangle::new(
-                    [(min_x - line_w, p.y), (min_x, p.y + p.h as i32)],
+                    [(min_x - bar_w, p.y), (min_x, p.y + p.h as i32)],
                     line,
                 ))
                 .map_err(backend_err)?;
@@ -1744,7 +1936,7 @@ fn draw_axes<DB: DrawingBackend>(
                     .into_text_style(root)
                     .pos(Pos::new(HPos::Center, VPos::Top))
                     .color(&text_c);
-                root.draw(&Text::new(brk.label, (x, max_y + 6), style))
+                root.draw(&Text::new(brk.label, (x, max_y + tlm), style))
                     .map_err(backend_err)?;
                 // Tick mark: a small filled dash extending below the
                 // panel edge (a stroked zero-width rect renders as an
@@ -1768,7 +1960,10 @@ fn draw_axes<DB: DrawingBackend>(
                 .color(&text_c);
             root.draw(&Text::new(
                 title.clone(),
-                ((min_x + max_x) / 2, max_y + m.axis_label_h as i32),
+                (
+                    (min_x + max_x) / 2,
+                    max_y + m.axis_label_h as i32 + tlm_delta,
+                ),
                 style,
             ))
             .map_err(backend_err)?;
@@ -1783,7 +1978,7 @@ fn draw_axes<DB: DrawingBackend>(
                     .into_text_style(root)
                     .pos(Pos::new(HPos::Right, VPos::Center))
                     .color(&text_c);
-                root.draw(&Text::new(brk.label, (min_x - 6, y), style))
+                root.draw(&Text::new(brk.label, (min_x - tlm, y), style))
                     .map_err(backend_err)?;
                 // Tick mark: a small filled dash extending left of the
                 // panel edge (the y axis drew no marks before).
@@ -1806,7 +2001,10 @@ fn draw_axes<DB: DrawingBackend>(
                 .color(&text_c);
             root.draw(&Text::new(
                 title.clone(),
-                (min_x - m.axis_tick_w as i32 - 10, (min_y + max_y) / 2),
+                (
+                    min_x - m.axis_tick_w as i32 - 10 - tlm_delta,
+                    (min_y + max_y) / 2,
+                ),
                 style,
             ))
             .map_err(backend_err)?;
@@ -2023,7 +2221,8 @@ fn draw_legend_key<DB: DrawingBackend>(
         crate::geom::GeomKind::Bar
         | crate::geom::GeomKind::Histogram
         | crate::geom::GeomKind::Tile
-        | crate::geom::GeomKind::Raster => {
+        | crate::geom::GeomKind::Raster
+        | crate::geom::GeomKind::Matrix => {
             root.draw(&Rectangle::new(
                 [(x - 6, y - 6), (x + 10, y + 6)],
                 style_fill(fill),
@@ -2203,39 +2402,48 @@ mod tests {
 
     #[test]
     fn png_blank_background_still_shows_axes() {
-        // A blanked background must fill the opaque bitmap with white —
-        // the buffer starts black, and black axis text on a black canvas
-        // reads as "the axes are gone".
+        // A blanked background renders as a transparent RGBA PNG (the
+        // plot rasterizes through its SVG, which carries the alpha) and
+        // the axis chrome still draws opaque on top of it.
         let mut spec = scatter_spec();
         spec.theme.background = Some(ChromeColor::Blank);
         let built = build(&spec).unwrap();
         let png = render_png(&built, 96).unwrap();
-        let img = image::load_from_memory(&png).unwrap().to_rgb8();
+        let color_type = image::load_from_memory(&png).unwrap().color();
+        assert_eq!(
+            color_type,
+            image::ColorType::Rgba8,
+            "a blanked canvas encodes an alpha channel"
+        );
+        let img = image::load_from_memory(&png).unwrap().to_rgba8();
         let (w, h) = (img.width(), img.height());
-        // Canvas corners are white, not the black of an unfilled buffer.
-        let corner = |x: u32, y: u32| {
+        // Canvas corners are fully transparent.
+        let transparent = |x: u32, y: u32| {
             let p = img.get_pixel(x, y).0;
-            p[0] > 250 && p[1] > 250 && p[2] > 250
+            p[3] == 0
         };
-        assert!(corner(1, 1), "top-left canvas pixel is white");
-        assert!(corner(w - 2, h - 2), "bottom-right canvas pixel is white");
-        // Axis chrome is visible: dark text pixels exist along the bottom
-        // label strip (y tick labels) and the left tick area.
+        assert!(transparent(1, 1), "top-left canvas pixel is transparent");
+        assert!(
+            transparent(w - 2, h - 2),
+            "bottom-right canvas pixel is transparent"
+        );
+        // Axis chrome is visible: dark pixels exist below the panels (x
+        // tick labels + axis title) and in the left margin (y tick
+        // marks). The SVG rasterizer anti-aliases thin marks, so the
+        // threshold accepts partial-coverage pixels rather than only
+        // fully opaque ones. Layout at base 12: margin 18, axis title
+        // 30, tick labels 26, tick marks 46.
         let dark_text = |band: (u32, u32, u32, u32), label: &str| {
             for y in band.1..band.3 {
                 for x in band.0..band.2 {
                     let p = img.get_pixel(x, y).0;
-                    if p[0] < 80 && p[1] < 80 && p[2] < 80 {
+                    if p[3] > 120 && p[0] < 120 && p[1] < 120 && p[2] < 120 {
                         return;
                     }
                 }
             }
-            panic!("no dark axis text found in the {label} band");
+            panic!("no opaque dark axis text found in the {label} band");
         };
-        // Axis chrome is visible: dark text pixels exist below the
-        // panels (x tick labels + axis title) and in the left margin
-        // (y tick marks). Layout at base 12: margin 18, axis title 30,
-        // tick labels 26, tick marks 46.
         let metrics = built.theme.metrics();
         let title_end = h - metrics.margin; // axis title band ends at the margin
         let labels_start = h - metrics.margin - metrics.axis_title_h - metrics.axis_label_h;
@@ -2250,6 +2458,50 @@ mod tests {
             .to_rgb8();
         let p = img.get_pixel(1, 1).0;
         assert!(p[0] < 30, "dark background canvas renders dark");
+    }
+
+    #[test]
+    fn png_transparent_canvas_with_white_panel() {
+        // The notebook scenario: a blanked canvas over a white panel —
+        // the margins stay transparent while the panel renders opaque
+        // white, so the figure floats over any document background.
+        let mut spec = scatter_spec();
+        spec.theme.background = Some(ChromeColor::Blank);
+        spec.theme.panel_bg = Some(ChromeColor::Spec("#FFFFFF".into()));
+        let built = build(&spec).unwrap();
+        let png = render_png(&built, 96).unwrap();
+        let img = image::load_from_memory(&png).unwrap().to_rgba8();
+        let (w, h) = (img.width(), img.height());
+        let p = img.get_pixel(1, 1).0;
+        assert_eq!(p[3], 0, "canvas margin is transparent");
+        // The panel occupies most of the canvas: fully opaque white
+        // pixels must exist in quantity.
+        let mut white = 0;
+        let mut transparent = 0;
+        for y in 0..h {
+            for x in 0..w {
+                let p = img.get_pixel(x, y).0;
+                if p[3] == 0 {
+                    transparent += 1;
+                } else if p[3] == 255 && p[0] == 255 && p[1] == 255 && p[2] == 255 {
+                    white += 1;
+                }
+            }
+        }
+        assert!(transparent > (w * h) / 20, "margins are transparent");
+        assert!(white > (w * h) / 20, "panel renders opaque white");
+    }
+
+    #[test]
+    fn png_opaque_canvas_keeps_the_rgb_fast_path() {
+        // The default theme keeps the historical opaque RGB pipeline.
+        let built = build(&scatter_spec()).unwrap();
+        let png = render_png(&built, 96).unwrap();
+        let img = image::load_from_memory(&png).unwrap();
+        assert_eq!(img.color(), image::ColorType::Rgb8);
+        let img = img.to_rgb8();
+        let p = img.get_pixel(1, 1).0;
+        assert!(p[0] > 250 && p[1] > 250 && p[2] > 250, "white canvas");
     }
 
     #[test]
@@ -2324,6 +2576,178 @@ mod tests {
         };
         assert!(long_black(true), "no x axis line (long thin black rect)");
         assert!(long_black(false), "no y axis line (tall thin black rect)");
+    }
+
+    /// The axis bars in an SVG: (width, height) of every long thin black
+    /// rect (one per spine; tick marks are short and excluded).
+    fn axis_bars(svg: &str) -> Vec<(u32, u32)> {
+        let mut bars = Vec::new();
+        for chunk in svg.split("<rect").skip(1) {
+            let tag = chunk.split("/>").next().unwrap_or("");
+            if !tag.contains("fill=\"#000000\"") {
+                continue;
+            }
+            let num = |name: &str| -> Option<u32> {
+                let i = tag.find(name)?;
+                let rest = tag[i + name.len()..].trim_start_matches(['=', '"']);
+                let end = rest.find('"')?;
+                rest[..end].parse::<u32>().ok()
+            };
+            let (Some(w), Some(h)) = (num("width=\""), num("height=\"")) else {
+                continue;
+            };
+            if (h <= 8 && w >= 50) || (w <= 8 && h >= 50) {
+                bars.push((w, h));
+            }
+        }
+        bars
+    }
+
+    #[test]
+    fn svg_theme_axis_line_size_zero_removes_bars() {
+        let mut spec = scatter_spec();
+        spec.theme.axis_line_size = Some(0.0);
+        let built = build(&spec).unwrap();
+        let svg = render_svg(&built, false).unwrap();
+        assert!(
+            axis_bars(&svg).is_empty(),
+            "axis_line_size=0 must remove the axis bars: {svg}"
+        );
+    }
+
+    #[test]
+    fn svg_theme_axis_line_size_sets_thickness() {
+        let mut spec = scatter_spec();
+        spec.theme.axis_line_size = Some(3.0);
+        let built = build(&spec).unwrap();
+        let svg = render_svg(&built, false).unwrap();
+        let bars = axis_bars(&svg);
+        assert!(
+            bars.iter()
+                .any(|&(w, h)| (h == 3 && w >= 50) || (w == 3 && h >= 50)),
+            "axis_line_size=3 must draw 3px bars, got {bars:?}"
+        );
+    }
+
+    /// Filled black tick marks: (width, height) pairs — small black
+    /// rects (the bars are long, gridlines are white strokes).
+    fn tick_marks(svg: &str) -> Vec<(u32, u32)> {
+        let mut ticks = Vec::new();
+        for chunk in svg.split("<rect").skip(1) {
+            let tag = chunk.split("/>").next().unwrap_or("");
+            if !tag.contains("fill=\"#000000\"") {
+                continue;
+            }
+            let num = |name: &str| -> Option<u32> {
+                let i = tag.find(name)?;
+                let rest = tag[i + name.len()..].trim_start_matches(['=', '"']);
+                let end = rest.find('"')?;
+                rest[..end].parse::<u32>().ok()
+            };
+            let (Some(w), Some(h)) = (num("width=\""), num("height=\"")) else {
+                continue;
+            };
+            if w <= 8 && h <= 8 {
+                ticks.push((w, h));
+            }
+        }
+        ticks
+    }
+
+    #[test]
+    fn svg_theme_tick_size_and_length() {
+        // Zero thickness (or zero length) removes the tick marks.
+        for zero_field in ["axis_tick_size", "axis_tick_length"] {
+            let mut spec = scatter_spec();
+            match zero_field {
+                "axis_tick_size" => spec.theme.axis_tick_size = Some(0.0),
+                _ => spec.theme.axis_tick_length = Some(0.0),
+            }
+            let built = build(&spec).unwrap();
+            let svg = render_svg(&built, false).unwrap();
+            assert!(
+                tick_marks(&svg).is_empty(),
+                "{zero_field}=0 must remove the tick marks: {svg}"
+            );
+        }
+        // A 5px tick thickness renders 5px-thick marks.
+        let mut spec = scatter_spec();
+        spec.theme.axis_tick_size = Some(5.0);
+        let built = build(&spec).unwrap();
+        let svg = render_svg(&built, false).unwrap();
+        assert!(
+            tick_marks(&svg)
+                .iter()
+                .any(|&(w, h)| (w, h) == (5, 4) || (w, h) == (4, 5)),
+            "axis_tick_size=5 must draw 5px-thick marks"
+        );
+    }
+
+    /// The panel background rect (w, h).
+    fn panel_rect(svg: &str) -> (u32, u32) {
+        for chunk in svg.split("<rect").skip(1) {
+            let tag = chunk.split("/>").next().unwrap_or("");
+            if !tag.contains("fill=\"#EBF0F5\"") {
+                continue;
+            }
+            let num = |name: &str| -> Option<u32> {
+                let i = tag.find(name)?;
+                let rest = tag[i + name.len()..].trim_start_matches(['=', '"']);
+                let end = rest.find('"')?;
+                rest[..end].parse::<u32>().ok()
+            };
+            if let (Some(w), Some(h)) = (num("width=\""), num("height=\"")) {
+                if w > 100 && h > 100 {
+                    return (w, h);
+                }
+            }
+        }
+        (0, 0)
+    }
+
+    #[test]
+    fn svg_theme_plot_margin_reserves_padding() {
+        let default = panel_rect(&render_svg(&build(&scatter_spec()).unwrap(), false).unwrap());
+        let mut spec = scatter_spec();
+        spec.theme.plot_margin = Some(40.0);
+        let padded = panel_rect(&render_svg(&build(&spec).unwrap(), false).unwrap());
+        assert!(
+            padded.0 < default.0 && padded.1 < default.1,
+            "plot_margin=40 must shrink the panel on both axes: {default:?} -> {padded:?}"
+        );
+    }
+
+    #[test]
+    fn svg_theme_tick_label_margin_reserves_band() {
+        let default = panel_rect(&render_svg(&build(&scatter_spec()).unwrap(), false).unwrap());
+        // Both axis bands grow by the margin delta (6 -> 20): the panel
+        // loses 14px of extent on both axes (the scatter has ticks on
+        // both).
+        let mut spec = scatter_spec();
+        spec.theme.tick_label_margin = Some(20.0);
+        let shifted = panel_rect(&render_svg(&build(&spec).unwrap(), false).unwrap());
+        assert_eq!(
+            shifted,
+            (default.0 - 14, default.1 - 14),
+            "both axis bands must grow by the tick label margin delta"
+        );
+    }
+
+    #[test]
+    fn svg_theme_grid_size() {
+        // Zero thickness removes the gridlines (white strokes).
+        let mut spec = scatter_spec();
+        spec.theme.grid_size = Some(0.0);
+        let built = build(&spec).unwrap();
+        let svg = render_svg(&built, false).unwrap();
+        assert!(
+            !svg.contains("stroke=\"#FFFFFF\""),
+            "grid_size=0 must remove the gridlines: {svg}"
+        );
+        // Default keeps them.
+        let built = build(&scatter_spec()).unwrap();
+        let svg = render_svg(&built, false).unwrap();
+        assert!(svg.contains("stroke=\"#FFFFFF\""));
     }
 
     #[test]
