@@ -2,6 +2,124 @@
 
 ## Unreleased
 
+### Async render off the GIL
+- Notebook display for dense plots: the rich-display hooks now fall
+  back to a compact PNG when the serialized SVG would exceed ~1.5 MB
+  (one DOM node per mark — a 100k-point scatter was a ~9 MB SVG that
+  notebook frontends parsed for several seconds). `_repr_html_` embeds
+  a base64 PNG data URL (~72 KB) and the mime bundle serves only
+  `image/png`; light plots keep crisp vector SVG. Force the vector
+  rendition with `plot.svg()` or `include=["image/svg+xml"]` on the
+  mime bundle.
+- `svg_async()`, `png_async()`, `pdf_async()` and `save_async()` on
+  `Plot` and `Figure`: awaitable renders that return an `asyncio`
+  future. The native render already releases the GIL for the actual
+  build+render work, so awaiting these keeps the event loop, other
+  coroutines and threads running while large plots render (verified:
+  the loop services timers continuously during a ~400 ms render).
+  Implementation is Python-side (`loop.run_in_executor` around the
+  GIL-releasing native calls) — cancelling the await stops waiting but
+  an in-flight render finishes in the background.
+
+### RGBA values and blankable theme elements
+- Axis lines (spines) drawn along the outer panel edges — bottom for x,
+  left for y, per panel in faceted layouts, in the chrome text color.
+  Together with the tick-mark fix below, the axes stay readable on any
+  panel or canvas background (white panels, transparent canvases, dark
+  themes). Polar coordinates draw no straight axis lines.
+- Axis tick marks are now drawn as small filled marks on **both** axes
+  (x below the panel edge, y left of it) in the chrome text color.
+  Previously only x had marks, and they were zero-width stroked rects
+  that rendered as invisible hairlines — so plots with a white/blank
+  panel and no gridlines showed no axis structure at all. `text=None`
+  removes the tick marks along with the rest of the chrome text.
+- Bug fix: a blanked background (`theme(background=None)`) no longer
+  hides the axes on PNG/PDF output — the opaque bitmap buffer starts
+  black, so blanked backgrounds now fill the historical white (PNG has
+  no alpha channel) and axis text, ticks and labels render normally.
+  SVG keeps a truly transparent canvas. A fully transparent background
+  color (`background="transparent"`) resolves the same way on PNG.
+- Every color setting now accepts an RGBA value anywhere a color spec
+  string is accepted: 3–4 numbers, floats in `0.0..=1.0` or ints in
+  `0..=255` (`theme(panel_bg=(0.2, 0.4, 0.8))`,
+  `aes(fill=(1, 0, 0))`, `geom_point(color=(0, 0, 255))`,
+  `scale_color_manual({"a": (255, 0, 0)})`, and the TOML theme keys as
+  arrays). Mixing conventions is an error: floats must stay within
+  `0.0..=1.0`, ints within `0..=255`.
+- `theme(grid=None)` (also `panel_bg=None`, `background=None`,
+  `text=None`, and the string `"none"`) blanks the element instead of
+  setting a color: gridlines are not drawn, the panel/canvas fill is
+  omitted (transparent), chrome text renders invisible. Explicit
+  `None` overrules a TOML theme file's value; the string `"none"` is
+  the TOML spelling. Omitted arguments keep their previous behavior.
+
+### Full color registry (300+ schemes, 70 qualitative palettes)
+- The entire prismatica registry is now enabled and reachable, not just
+  the 48-map matplotlib/Crameri core: CET, CMOcean, ColorBrewer,
+  CMasher, NCAR, CARTOColors, Moreland and D3 add up to 308 continuous
+  colormaps (`scale_fill_cmap`/`scale_color_cmap`/`colorbar(scheme=)`)
+  and 70 discrete qualitative palettes. Lookups are case-insensitive
+  over the whole registry with `_`/`-` ignored, so canonical mixed-case
+  names (`batlowK`, `romaO`, `RdBu`) resolve.
+- `scale_color_brewer(palette)` / `scale_fill_brewer(palette)` map
+  categorical color/fill through a named qualitative palette
+  (ColorBrewer `Set1`/`Set2`/`Dark2`/`Paired`/..., D3 `Tableau10`),
+  cycling the fixed colors for excess levels; continuous positions step
+  through the palette instead of rendering black.
+- `gog.available_schemes()` and `gog.available_palettes()` list every
+  usable name (sorted case-insensitively), and unknown-name errors now
+  enumerate the full registry instead of five examples.
+
+### PDF export
+- `save("fig.pdf")` and a `pdf()` method on `Plot` and `Figure`: vector
+  PDF export via `svg2pdf` — shapes stay true vectors, text stays
+  embedded as selectable glyphs, and the single-page size is
+  `px / 96` inch (the same physical size as `physical=` SVG and the PNG
+  pHYs). PDF is resolution-independent, so there is no dpi knob — use
+  `width=`/`height=` to set the physical print size. The `save` path
+  dispatches on extension: `.svg` → SVG, `.pdf` → vector PDF, anything
+  else → PNG.
+
+### Theme, dpi and print output
+- `theme(base_size=, family=, ...)` (and `Plot.theme(...)`, chainable):
+  one base size derives every font size and layout metric (ggplot2
+  `theme_gray` style) with optional per-element px overrides
+  (`title_size=`, `axis_title_size=`, `axis_text_size=`,
+  `strip_text_size=`, `legend_title_size=`, `legend_text_size=`).
+  `base_size=12` (the default) reproduces the previous hardcoded output
+  exactly; layout metrics (margins, gaps, axis reservations, legend
+  column width) scale by `base_size / 12`. `geom_text` labels without an
+  explicit `size=` now follow the theme's axis text size.
+- Chrome colors are now themeable: `theme(background=, panel_bg=, grid=,
+  text=)` recolors the canvas, panel fill, grid lines and chrome text /
+  tick marks (hex like `#RRGGBB`/`#RRGGBBAA`, `greyNN`, or common
+  names). Defaults reproduce the historical look (white canvas, grey
+  `#EBF0F5` panels, white grid, black text); unset at any dpi the
+  physical appearance is unchanged. A dark theme is now a few
+  properties: `theme(background="#101010", panel_bg="#1A1A2E",
+  grid="#3E4A61", text="#E0E0E0")`.
+- The full theme can live in a flat TOML file: `theme("my-theme.toml")`
+  (also `Plot.theme("my-theme.toml", ...)` and
+  `figure(..., theme="my-theme.toml")`). The file's keys are exactly the
+  `theme()` argument names — a simple `key = value` table, no nested
+  objects — and explicit keyword arguments overrule the file. Unknown
+  keys and unparseable colors are rejected with guidance.
+- `figure(..., theme=...)` applies a figure-level theme to the figure
+  chrome *and* every subplot (patchwork `& theme()` semantics); without
+  one, each subplot keeps its own theme.
+- `save(..., dpi=N)` / `png(..., dpi=N)` (Plot and Figure) set the
+  raster density: pixels, fonts, margins and stroke widths scale by
+  `N / 96` while the physical size stays `px / 96` inch (matplotlib
+  print behavior; default 96 = previous output, capped at 9600 since
+  pixel count grows with dpi²). The PNG carries a pHYs chunk with the
+  density.
+- `svg(..., physical=True)` (Plot and Figure) tags the SVG root with pt
+  print units (`px × 72/96`) plus a px viewBox, so the document renders
+  identically in browsers but embeds at `px / 96` inch physical size.
+- `save`/`png`/`svg` on `Plot` take `width=`/`height=` as optional
+  overrides (None = the plot's configured size); positional
+  `save(path, 800, 600)` calls keep working.
+
 ### Figure composition
 - `figure([p1, p2, p3], ncol=, nrow=, widths=, heights=, title=, width=,
   height=)` composes independent plots onto one canvas at the given
@@ -40,8 +158,15 @@ Native ndarray input and imshow-style raster rendering.
   arrays) and are converted through `tolist()` so numeric dtypes infer
   correctly instead of stringifying; nested column values now error with
   guidance instead of silently garbling.
-- A 1-D ndarray passed as plot data becomes a single `value` column; a
-  2-D ndarray is treated as an image (`x` = column index, `y` = row
+- A bare 1-D array (ndarray or list) passed as plot data now infers the
+  position aesthetics the way matplotlib plots a vector: `x` = row
+  index, `y` = value for position geoms (`geom_point`, `geom_line`,
+  ...). Stat-driven geoms treat the values as their variable instead —
+  `geom_histogram`/`stat_bin` and `geom_density` bin/summarize the
+  values, `stat_qq` uses them as the sample, `geom_boxplot` draws one
+  box. Explicit `aes()` mappings always override the inference. 1-D
+  data is stored as `index`/`value` columns.
+- A 2-D ndarray is treated as an image (`x` = column index, `y` = row
   index, `value` = intensity).
 
 ### geom_raster

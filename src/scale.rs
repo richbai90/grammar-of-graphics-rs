@@ -68,6 +68,10 @@ pub enum Palette {
     /// Multi-stop RGB gradient (named schemes like viridis): control
     /// points at normalized positions in [0, 1], linearly interpolated.
     Stops(Vec<(f64, Rgba)>),
+    /// Fixed qualitative colors from a named discrete palette (ColorBrewer
+    /// Set1, D3 Tableau10, ...), cycled by index when levels exceed the
+    /// palette size (paper §4: qualitative palettes for categorical data).
+    Categorical(Vec<Rgba>),
     /// Evenly spaced hues with equal luminance/chroma (paper §4).
     Hues {
         start: f64,
@@ -103,23 +107,31 @@ impl Palette {
         match self {
             Palette::Gradient { low, high } => hcl_gradient(*low, *high, t),
             Palette::Stops(stops) => stops_at(stops, t),
+            // Qualitative palettes step through their fixed colors when
+            // fed continuous positions (e.g. a legend ramp or a numeric
+            // column on a brewer scale).
+            Palette::Categorical(colors) => {
+                if colors.is_empty() {
+                    return [0.0, 0.0, 0.0, 1.0];
+                }
+                let i = (t * colors.len() as f64).floor() as usize;
+                colors[i.min(colors.len() - 1)]
+            }
             _ => [0.0, 0.0, 0.0, 1.0],
         }
     }
 
-    /// A named scientific color scheme, sampled from the prismatica
-    /// registry (48 colormaps in the default feature set: matplotlib's
-    /// viridis/magma/plasma/inferno/cividis/twilight/mako/rocket plus 40
-    /// Crameri maps such as batlow) into a multi-stop ramp. Names are
-    /// case-insensitive; underscores normalize to hyphens.
+    /// A named scientific color scheme, sampled from the full prismatica
+    /// registry (308 continuous colormaps across all ten collections:
+    /// matplotlib's viridis/magma/plasma/inferno/cividis/twilight/mako/
+    /// rocket, the Crameri maps such as batlow and batlowK, CET, CMOcean,
+    /// ColorBrewer, CMasher, NCAR, CARTOColors, Moreland and D3) into a
+    /// multi-stop ramp. Lookup is case-insensitive over the whole
+    /// registry, so canonical mixed-case names like `BatlowK` or `RdBu`
+    /// resolve too, and underscores/hyphens normalize away
+    /// (`bat_low` → `batlow`).
     pub fn named(name: &str) -> Option<Palette> {
-        // Names are case-insensitive; try the trimmed lowercase form,
-        // then separator variants (snake_case → "bat-l"ow is not
-        // canonical, so also try the stripped form for "batlow").
-        let lower = name.trim().to_lowercase();
-        let cmap = prismatica::find_by_name(&lower)
-            .or_else(|| prismatica::find_by_name(&lower.replace('_', "-")))
-            .or_else(|| prismatica::find_by_name(&lower.replace(['_', '-'], "")))?;
+        let cmap = find_colormap(name)?;
         // The registry interpolates its own LUT, so 64 samples reproduce
         // the ramp faithfully through every control point.
         const SAMPLES: usize = 64;
@@ -141,10 +153,47 @@ impl Palette {
         Some(Palette::Stops(stops))
     }
 
-    /// A few common scheme names for error messages (the full registry is
-    /// much larger; see https://docs.rs/prismatica).
-    pub fn named_schemes() -> [&'static str; 5] {
-        ["viridis", "magma", "plasma", "inferno", "cividis"]
+    /// A named qualitative palette from the prismatica discrete registry
+    /// (ColorBrewer Set1/Set2/Dark2/Paired/..., D3 Tableau10, CARTOColors
+    /// qualitative sets) as fixed categorical colors. Same normalization
+    /// as [`Palette::named`]: case-insensitive, separators ignored.
+    pub fn named_palette(name: &str) -> Option<Palette> {
+        let pal = find_palette(name)?;
+        let colors = pal
+            .iter()
+            .map(|c| {
+                [
+                    c.r as f64 / 255.0,
+                    c.g as f64 / 255.0,
+                    c.b as f64 / 255.0,
+                    1.0,
+                ]
+            })
+            .collect();
+        Some(Palette::Categorical(colors))
+    }
+
+    /// Every continuous color scheme name in the registry, sorted
+    /// case-insensitively (308 entries with all collections enabled).
+    pub fn available_schemes() -> Vec<&'static str> {
+        let mut names: Vec<&'static str> = prismatica::all_colormaps()
+            .iter()
+            .map(|cm| cm.meta.name)
+            .collect();
+        names.sort_by_key(|n| n.to_lowercase());
+        names
+    }
+
+    /// Every discrete (qualitative) palette name in the registry, sorted
+    /// case-insensitively; usable with `scale_color_brewer` /
+    /// `scale_fill_brewer`.
+    pub fn available_palettes() -> Vec<&'static str> {
+        let mut names: Vec<&'static str> = prismatica::all_discrete_palettes()
+            .iter()
+            .map(|p| p.meta.name)
+            .collect();
+        names.sort_by_key(|n| n.to_lowercase());
+        names
     }
 
     /// Discrete color for level `i` (named `level`) out of `n` levels.
@@ -183,6 +232,14 @@ impl Palette {
                     i as f64 / (n - 1).max(1) as f64
                 };
                 Ok(self.color_at(t))
+            }
+            // Qualitative palettes repeat their fixed colors when there
+            // are more levels than entries (prismatica's wrap-around).
+            Palette::Categorical(colors) => {
+                if colors.is_empty() {
+                    return Ok([0.0, 0.0, 0.0, 1.0]);
+                }
+                Ok(colors[i % colors.len()])
             }
             _ => Ok([0.0, 0.0, 0.0, 1.0]),
         }
@@ -225,6 +282,48 @@ impl Palette {
 }
 
 type HclF64 = Lchuv<D65, f64>;
+
+/// Registry-name normalization: trimmed, lowercased, separators removed
+/// (`Bat-low_K` → `batlowk`), so lookups match the canonical names
+/// case-insensitively regardless of underscore/hyphen style.
+fn normalize_name(name: &str) -> String {
+    name.trim().to_lowercase().replace(['_', '-'], "")
+}
+
+/// Case-insensitive lookup of a continuous colormap across the full
+/// prismatica registry (the crate's own `find_by_name` is case-sensitive,
+/// which would hide mixed-case canonical names such as `BatlowK`).
+fn find_colormap(name: &str) -> Option<&'static prismatica::Colormap> {
+    let key = normalize_name(name);
+    prismatica::all_colormaps()
+        .into_iter()
+        .find(|cm| normalize_name(cm.meta.name) == key)
+}
+
+/// Case-insensitive lookup of a discrete qualitative palette.
+fn find_palette(name: &str) -> Option<&'static prismatica::DiscretePalette> {
+    let key = normalize_name(name);
+    prismatica::all_discrete_palettes()
+        .into_iter()
+        .find(|p| normalize_name(p.meta.name) == key)
+}
+
+/// Error message naming every available scheme, so users can discover the
+/// full registry straight from the failure.
+pub(crate) fn unknown_scheme(name: &str) -> String {
+    format!(
+        "unknown color scheme {name:?}; available: {}",
+        Palette::available_schemes().join(", ")
+    )
+}
+
+/// Error message naming every available discrete palette.
+pub(crate) fn unknown_palette(name: &str) -> String {
+    format!(
+        "unknown discrete palette {name:?}; available: {}",
+        Palette::available_palettes().join(", ")
+    )
+}
 
 /// Interpolate a multi-stop ramp at `t` in `[0, 1]` (linear RGB between
 /// adjacent control points; outside the stop range clamps to the ends).
@@ -488,12 +587,16 @@ impl Scale {
     /// (`scale_fill_cmap("viridis")`).
     pub fn cmap(aesthetic: Aesthetic, name: &str) -> GogResult<Scale> {
         let mut s = Scale::default_for(aesthetic, DType::Continuous)?;
-        s.palette = Palette::named(name).ok_or_else(|| {
-            GogError::Scale(format!(
-                "unknown color scheme {name:?}; available: {}",
-                Palette::named_schemes().join(", ")
-            ))
-        })?;
+        s.palette = Palette::named(name).ok_or_else(|| GogError::Scale(unknown_scheme(name)))?;
+        Ok(s)
+    }
+
+    /// A discrete scale through a named qualitative palette
+    /// (`scale_color_brewer("Set1")`), cycling colors for excess levels.
+    pub fn brewer(aesthetic: Aesthetic, name: &str) -> GogResult<Scale> {
+        let mut s = Scale::default_for(aesthetic, DType::Discrete)?;
+        s.palette =
+            Palette::named_palette(name).ok_or_else(|| GogError::Scale(unknown_palette(name)))?;
         Ok(s)
     }
 
@@ -1156,6 +1259,69 @@ mod tests {
         let a = c.palette.color_at_index(0, 3, "a").unwrap();
         let b = c.palette.color_at_index(2, 3, "c").unwrap();
         assert!(a[0] < b[0], "viridis gets greener along the ramp");
+    }
+
+    #[test]
+    fn full_registry_schemes_and_palettes() {
+        // The whole prismatica registry is reachable: 308 continuous
+        // schemes, every name enumerated case-insensitively, and
+        // mixed-case/separator variants resolve identically.
+        let schemes = Palette::available_schemes();
+        assert!(schemes.len() >= 300, "full registry, got {}", schemes.len());
+        assert!(schemes.contains(&"viridis"));
+        assert!(schemes.contains(&"batlow"));
+        assert!(schemes.contains(&"CET-C1"));
+        assert!(schemes.contains(&"haline"));
+        assert!(schemes.contains(&"GMT_ocean"));
+        assert!(
+            schemes
+                .windows(2)
+                .all(|w| w[0].to_lowercase() <= w[1].to_lowercase())
+        );
+        let canonical = Palette::named("batlowK").expect("mixed-case canonical name resolves");
+        assert_eq!(
+            canonical,
+            Palette::named("batlowk").expect("lowercase variant resolves"),
+            "lookup is case-insensitive"
+        );
+        assert_eq!(Palette::named("Bat-low"), Palette::named("batlow"));
+
+        // Discrete qualitative palettes cycle through their fixed
+        // colors; enumeration lists them and brewer scales use them.
+        let palettes = Palette::available_palettes();
+        assert!(palettes.contains(&"Set1"));
+        assert!(palettes.contains(&"Tableau10"));
+        let set1 = Palette::named_palette("set1").expect("case-insensitive palette lookup");
+        let first = set1.color_at_index(0, 10, "a").unwrap();
+        assert_ne!(
+            first,
+            set1.color_at_index(1, 10, "b").unwrap(),
+            "Set1 has ≥ 2 distinct colors"
+        );
+        // Set1 has 9 colors: index 9 wraps back to the first (prismatica
+        // get() semantics, so excess levels cycle the palette).
+        assert_eq!(
+            set1.color_at_index(9, 10, "wrap").unwrap(),
+            first,
+            "categorical palette wraps around"
+        );
+        let scale = Scale::brewer(Aesthetic::Color, "Tableau10").unwrap();
+        scale
+            .palette
+            .color_at_index(0, 2, "a")
+            .expect("brewer scale resolves colors");
+        // Continuous positions step through the palette (never black).
+        let t0 = set1.color_at(0.0);
+        let t1 = set1.color_at(1.0);
+        assert_ne!(t0, [0.0, 0.0, 0.0, 1.0]);
+        assert_ne!(t0, t1);
+        // Unknown names error with the full list attached.
+        let err = Scale::cmap(Aesthetic::Fill, "jet").unwrap_err().to_string();
+        assert!(err.contains("batlow") && err.contains("viridis"));
+        let err = Scale::brewer(Aesthetic::Color, "nope")
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("Set1") && err.contains("Tableau10"));
     }
 
     #[test]

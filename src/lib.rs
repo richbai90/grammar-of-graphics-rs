@@ -11,6 +11,7 @@ pub mod position;
 pub mod render;
 pub mod scale;
 pub mod stat;
+pub mod theme;
 
 #[cfg(feature = "python")]
 pub mod python;

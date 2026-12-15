@@ -92,12 +92,12 @@ fn perf_1m_rows_end_to_end_png() {
 
     // Stage 3: render PNG (the gated wait the Python user experiences).
     let t3 = Instant::now();
-    let png = render_png(&built).expect("render png");
+    let png = render_png(&built, 96).expect("render png");
     let render_t = t3.elapsed();
 
     // Informational: SVG timing (the gate applies to PNG only).
     let t4 = Instant::now();
-    let _svg = render_svg(&built).expect("render svg");
+    let _svg = render_svg(&built, false).expect("render svg");
     let svg_t = t4.elapsed();
 
     let total = convert + build_t + render_t;

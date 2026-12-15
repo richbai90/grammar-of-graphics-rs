@@ -193,38 +193,44 @@ Fig. 13 - smoother with se band
 <rect x="553" y="93" width="4" height="16" opacity="0.25" fill="#595959" stroke="none"/>
 <rect x="557" y="90" width="5" height="17" opacity="0.25" fill="#595959" stroke="none"/>
 <polyline fill="none" opacity="1" stroke="#595959" stroke-width="2" points="121,319 126,317 130,314 135,312 139,310 144,308 148,305 152,303 157,301 161,299 166,297 170,294 175,292 179,290 183,288 188,285 192,283 197,281 201,279 206,276 210,274 214,272 219,270 223,268 228,265 232,263 236,261 241,259 245,256 250,254 254,252 259,250 263,248 267,245 272,243 276,241 281,239 285,236 290,234 294,232 298,230 303,228 307,225 312,223 316,221 321,219 325,216 329,214 334,212 338,210 343,208 347,205 352,203 356,201 360,199 365,196 369,194 374,192 378,190 383,187 387,185 391,183 396,181 400,179 405,176 409,174 414,172 418,170 422,167 427,165 431,163 436,161 440,159 445,156 449,154 453,152 458,150 462,147 467,145 471,143 475,141 480,139 484,136 489,134 493,132 498,130 502,127 506,125 511,123 515,121 520,119 524,116 529,114 533,112 537,110 542,107 546,105 551,103 555,101 560,98 "/>
+<rect x="100" y="376" width="482" height="1" opacity="1" fill="#000000" stroke="none"/>
+<rect x="99" y="52" width="1" height="324" opacity="1" fill="#000000" stroke="none"/>
 <text x="198" y="382" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 2
 </text>
-<rect x="198" y="376" width="0" height="4" opacity="1" fill="none" stroke="#000000"/>
+<rect x="197" y="376" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
 <text x="291" y="382" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 4
 </text>
-<rect x="291" y="376" width="0" height="4" opacity="1" fill="none" stroke="#000000"/>
+<rect x="290" y="376" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
 <text x="384" y="382" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 6
 </text>
-<rect x="384" y="376" width="0" height="4" opacity="1" fill="none" stroke="#000000"/>
+<rect x="383" y="376" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
 <text x="476" y="382" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 8
 </text>
-<rect x="476" y="376" width="0" height="4" opacity="1" fill="none" stroke="#000000"/>
+<rect x="475" y="376" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
 <text x="341" y="402" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="10.483870967741936" opacity="1" fill="#000000">
 x
 </text>
 <text x="94" y="306" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 2
 </text>
+<rect x="96" y="305" width="4" height="2" opacity="1" fill="#000000" stroke="none"/>
 <text x="94" y="243" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 4
 </text>
+<rect x="96" y="242" width="4" height="2" opacity="1" fill="#000000" stroke="none"/>
 <text x="94" y="180" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 6
 </text>
+<rect x="96" y="179" width="4" height="2" opacity="1" fill="#000000" stroke="none"/>
 <text x="94" y="117" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 8
 </text>
-<text x="44" y="214" dy="0.5ex" text-anchor="middle" font-family="sans-serif" font-size="10.483870967741936" opacity="1" fill="#000000" transform="rotate(270, 44, 214)">
+<rect x="96" y="116" width="4" height="2" opacity="1" fill="#000000" stroke="none"/>
+<text x="44" y="214" dy="0.5ex" text-anchor="middle" font-family="sans-serif" font-size="10.483870967741936" opacity="1" fill="#000000">
 y
 </text>
 </svg>

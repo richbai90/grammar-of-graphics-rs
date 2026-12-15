@@ -13,12 +13,27 @@ use crate::coord::Coord;
 use crate::error::{GogError, GogResult};
 use crate::facet::Facet;
 use crate::mapping::Aesthetic;
-use crate::render::{LEGEND_MIN_W, render_png, render_svg};
+use crate::render::{encode_png, render_png_at, render_svg};
+use crate::theme::{Metrics, ThemeSpec};
 
-/// Layout metrics shared with the renderer (px).
-const MARGIN: u32 = 18;
-const TITLE_H: u32 = 34;
-const GAP: u32 = 12;
+/// Reference density: a dpi of 96 reproduces today's output exactly.
+const REF_DPI: f64 = 96.0;
+
+/// Scale a pixel dimension, rejecting overflow.
+fn scale_dim(v: u32, scale: f64) -> GogResult<u32> {
+    let out = v as f64 * scale;
+    if !out.is_finite() || out > u32::MAX as f64 {
+        return Err(GogError::Spec(format!(
+            "scaled canvas dimension overflows: {v} × {scale}"
+        )));
+    }
+    Ok((out.round().max(1.0)) as u32)
+}
+
+/// px → pt at the 96 dpi reference (0.75 pt per px).
+fn pt_size(px: u32) -> f64 {
+    px as f64 * 3.0 / 4.0
+}
 
 /// One subplot's place in the figure: cell origin and size in px.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -51,6 +66,10 @@ pub struct FigureSpec {
     pub title: Option<String>,
     pub width: u32,
     pub height: u32,
+    /// Figure-level theme (patchwork `& theme()` semantics): when set it
+    /// applies to the figure chrome *and* every subplot; `None` leaves
+    /// each subplot its own theme and uses the default for the chrome.
+    pub theme: Option<ThemeSpec>,
 }
 
 impl Default for FigureSpec {
@@ -65,11 +84,18 @@ impl Default for FigureSpec {
             title: None,
             width: 900,
             height: 600,
+            theme: None,
         }
     }
 }
 
 impl FigureSpec {
+    /// The theme driving the figure chrome (title, margins, gaps,
+    /// legend column): the configured figure theme, else the default.
+    fn chrome_theme(&self) -> ThemeSpec {
+        self.theme.clone().unwrap_or_default()
+    }
+
     /// Resolved (columns, rows) of the cell grid.
     pub fn grid(&self) -> (usize, usize) {
         let n = self.plots.len().max(1);
@@ -85,35 +111,42 @@ impl FigureSpec {
     /// empty grid positions are omitted). When legends are gathered the
     /// cells leave room for a unified legend column on the right.
     pub fn layout(&self) -> GogResult<Vec<CellRect>> {
+        self.layout_with(self.chrome_theme().metrics())
+    }
+
+    /// Layout against explicit chrome metrics (dpi rendering passes the
+    /// scaled theme's metrics).
+    fn layout_with(&self, m: Metrics) -> GogResult<Vec<CellRect>> {
         let (ncols, nrows) = self.grid();
         let (w, h) = (self.width.max(1), self.height.max(1));
         let title_h = if self.title.is_some() {
-            TITLE_H
+            m.title_h
         } else {
-            MARGIN / 2
+            m.margin / 2
         };
         let legend_w = if self.gather.is_empty() {
             0
         } else {
-            LEGEND_MIN_W
+            m.legend_min_w
         };
         let inner_w =
-            (w as i64 - 2 * MARGIN as i64 - legend_w as i64 - GAP as i64 * (ncols as i64 - 1))
+            (w as i64 - 2 * m.margin as i64 - legend_w as i64 - m.gap as i64 * (ncols as i64 - 1))
                 .max(ncols as i64 * 10);
-        let inner_h = (h as i64 - MARGIN as i64 - title_h as i64 - GAP as i64 * (nrows as i64 - 1))
-            .max(nrows as i64 * 10);
+        let inner_h =
+            (h as i64 - m.margin as i64 - title_h as i64 - m.gap as i64 * (nrows as i64 - 1))
+                .max(nrows as i64 * 10);
 
         let col_w = distribute(inner_w, ncols, &self.widths, "widths")?;
         let row_h = distribute(inner_h, nrows, &self.heights, "heights")?;
 
         let mut cells = Vec::with_capacity(self.plots.len());
-        let mut x = MARGIN as i64;
+        let mut x = m.margin as i64;
         let mut col_acc = Vec::with_capacity(ncols);
         for cw in &col_w {
             col_acc.push((x, *cw));
-            x += cw + GAP as i64;
+            x += cw + m.gap as i64;
         }
-        let mut y = MARGIN as i64 + title_h as i64;
+        let mut y = m.margin as i64 + title_h as i64;
         'rows: for rh in &row_h {
             for (cx, cw) in &col_acc {
                 if cells.len() == self.plots.len() {
@@ -126,7 +159,7 @@ impl FigureSpec {
                     h: *rh as u32,
                 });
             }
-            y += rh + GAP as i64;
+            y += rh + m.gap as i64;
         }
         Ok(cells)
     }
@@ -274,7 +307,7 @@ fn gather_legends(built: &mut [BuiltPlot], gather: &[Aesthetic]) -> GogResult<Ve
 
 /// A synthesized empty plot carrying only the unified legends, rendered
 /// as the figure's legend column (reusing the full legend machinery).
-fn legend_carrier(legends: Vec<Legend>, width: u32, height: u32) -> BuiltPlot {
+fn legend_carrier(legends: Vec<Legend>, width: u32, height: u32, theme: ThemeSpec) -> BuiltPlot {
     BuiltPlot {
         panels: Vec::new(),
         layout: (1, 1),
@@ -288,6 +321,8 @@ fn legend_carrier(legends: Vec<Legend>, width: u32, height: u32) -> BuiltPlot {
         images: Vec::new(),
         width,
         height,
+        theme,
+        stroke_scale: 1.0,
     }
 }
 
@@ -303,32 +338,64 @@ fn svg_inner(svg: &str) -> GogResult<&str> {
     Ok(&svg[open + 1..close])
 }
 
+/// Render the figure to PDF bytes (vector): the composed SVG document is
+/// converted with `svg2pdf` at the 96 dpi reference, so the page size is
+/// `px/96` inch and every subplot stays true vector with selectable
+/// text. There is no dpi knob — PDF is resolution-independent.
+pub fn render_figure_pdf(spec: &FigureSpec, width: u32, height: u32) -> GogResult<Vec<u8>> {
+    let svg = render_figure_svg(spec, width, height, false)?;
+    crate::render::svg_to_pdf(&svg)
+}
+
+/// Effective subplot theme: a figure theme overrides every subplot
+/// (patchwork `& theme()` semantics); without one each subplot keeps its
+/// own. `scale` applies the dpi density.
+fn effective_sub_theme(
+    fig_theme: &Option<ThemeSpec>,
+    sub_theme: &ThemeSpec,
+    scale: f64,
+) -> ThemeSpec {
+    fig_theme
+        .clone()
+        .unwrap_or_else(|| sub_theme.clone())
+        .scaled(scale)
+}
+
 /// Render the figure to an SVG document: one `<g translate>` per subplot,
-/// each subplot re-laid-out at its cell size so text stays crisp.
-pub fn render_figure_svg(spec: &FigureSpec, width: u32, height: u32) -> GogResult<String> {
+/// each subplot re-laid-out at its cell size so text stays crisp. With
+/// `physical` the root carries pt units plus a px viewBox.
+pub fn render_figure_svg(
+    spec: &FigureSpec,
+    width: u32,
+    height: u32,
+    physical: bool,
+) -> GogResult<String> {
     let fig = FigureSpec {
         width,
         height,
         ..spec.clone()
     };
+    let chrome = fig.chrome_theme();
+    let m = chrome.metrics();
     let cells = fig.layout()?;
     let title_h = if fig.title.is_some() {
-        TITLE_H
+        m.title_h
     } else {
-        MARGIN / 2
+        m.margin / 2
     };
     let mut built = Vec::with_capacity(fig.plots.len());
     for (i, (plot, cell)) in fig.plots.iter().zip(&cells).enumerate() {
         let mut sub = plot.clone();
         sub.width = cell.w;
         sub.height = cell.h;
+        sub.theme = effective_sub_theme(&fig.theme, &plot.theme, 1.0);
         let b = build(&sub).map_err(|e| GogError::Spec(format!("subplot {}: {e}", i + 1)))?;
         built.push(b);
     }
     let collected = gather_legends(&mut built, &fig.gather)?;
     let mut body = String::with_capacity(256 * 1024);
     for (b, cell) in built.iter().zip(&cells) {
-        let svg = render_svg(b)?;
+        let svg = render_svg(b, false)?;
         body.push_str(&format!(
             r#"<g transform="translate({},{})">{}</g>"#,
             cell.x,
@@ -337,11 +404,11 @@ pub fn render_figure_svg(spec: &FigureSpec, width: u32, height: u32) -> GogResul
         ));
     }
     if !collected.is_empty() {
-        let col_x = width - MARGIN - LEGEND_MIN_W;
-        let col_y = MARGIN + title_h;
-        let col_h = height.saturating_sub(MARGIN + title_h + MARGIN).max(40);
-        let carrier = legend_carrier(collected, LEGEND_MIN_W, col_h);
-        let svg = render_svg(&carrier)?;
+        let col_x = width.saturating_sub(m.margin + m.legend_min_w);
+        let col_y = m.margin + title_h;
+        let col_h = height.saturating_sub(m.margin + title_h + m.margin).max(40);
+        let carrier = legend_carrier(collected, m.legend_min_w, col_h, chrome.clone());
+        let svg = render_svg(&carrier, false)?;
         body.push_str(&format!(
             r#"<g transform="translate({},{})">{}</g>"#,
             col_x,
@@ -351,44 +418,73 @@ pub fn render_figure_svg(spec: &FigureSpec, width: u32, height: u32) -> GogResul
     }
     if let Some(title) = &fig.title {
         let x = width / 2;
-        let y = MARGIN + 4;
+        let y = m.margin + 4;
         body.push_str(&format!(
-            r##"<text x="{x}" y="{y}" text-anchor="middle" font-family="sans-serif" font-size="14" opacity="1" fill="#000000" stroke="none">{}</text>"##,
+            r##"<text x="{x}" y="{y}" text-anchor="middle" font-family="{}" font-size="{}" opacity="1" fill="#000000" stroke="none">{}</text>"##,
+            chrome.family,
+            chrome.figure_title_size(),
             escape_xml(title)
         ));
     }
-    Ok(format!(
-        r#"<svg width="{width}" height="{height}" xmlns="http://www.w3.org/2000/svg">{body}</svg>"#
-    ))
+    let root = if physical {
+        format!(
+            r#"<svg width="{wpt}pt" height="{hpt}pt" viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg">{body}</svg>"#,
+            wpt = pt_size(width),
+            hpt = pt_size(height),
+        )
+    } else {
+        format!(
+            r#"<svg width="{width}" height="{height}" xmlns="http://www.w3.org/2000/svg">{body}</svg>"#
+        )
+    };
+    Ok(root)
 }
 
-/// Render the figure to PNG bytes: each subplot rasterized at its cell
-/// size and composited onto a white canvas.
-pub fn render_figure_png(spec: &FigureSpec, width: u32, height: u32) -> GogResult<Vec<u8>> {
+/// Render the figure to PNG bytes at `dpi` raster density: figure dims,
+/// chrome and every subplot's theme scale by dpi/96 first, then cells
+/// derive from the scaled dims and subplots render at their (already
+/// scaled) cell sizes.
+pub fn render_figure_png(
+    spec: &FigureSpec,
+    width: u32,
+    height: u32,
+    dpi: u32,
+) -> GogResult<Vec<u8>> {
+    if dpi == 0 {
+        return Err(GogError::Spec("dpi must be positive".into()));
+    }
+    let scale = dpi as f64 / REF_DPI;
+    let w = scale_dim(width.max(1), scale)?;
+    let h = scale_dim(height.max(1), scale)?;
     let fig = FigureSpec {
-        width,
-        height,
+        width: w,
+        height: h,
         ..spec.clone()
     };
-    let cells = fig.layout()?;
-    let (w, h) = (width.max(1) as usize, height.max(1) as usize);
+    // Chrome (and legend column): the figure theme or the default,
+    // scaled for the density.
+    let chrome = spec.theme.clone().unwrap_or_default().scaled(scale);
+    let m = chrome.metrics();
+    let cells = fig.layout_with(m)?;
     let title_h = if fig.title.is_some() {
-        TITLE_H
+        m.title_h
     } else {
-        MARGIN / 2
+        m.margin / 2
     };
-    let mut canvas = vec![255u8; w * h * 3];
+    let mut canvas = vec![255u8; w as usize * h as usize * 3];
     let mut built = Vec::with_capacity(fig.plots.len());
     for (i, (plot, cell)) in fig.plots.iter().zip(&cells).enumerate() {
         let mut sub = plot.clone();
         sub.width = cell.w;
         sub.height = cell.h;
-        let b = build(&sub).map_err(|e| GogError::Spec(format!("subplot {}: {e}", i + 1)))?;
+        sub.theme = effective_sub_theme(&spec.theme, &plot.theme, scale);
+        let mut b = build(&sub).map_err(|e| GogError::Spec(format!("subplot {}: {e}", i + 1)))?;
+        b.stroke_scale = scale;
         built.push(b);
     }
     let collected = gather_legends(&mut built, &fig.gather)?;
     for (b, cell) in built.iter().zip(&cells) {
-        let png = render_png(b)?;
+        let png = render_png_at(b, dpi)?;
         let img = image::load_from_memory(&png)
             .map(|i| i.to_rgb8())
             .map_err(|e| GogError::Render(format!("subplot decode: {e}")))?;
@@ -399,7 +495,7 @@ pub fn render_figure_png(spec: &FigureSpec, width: u32, height: u32) -> GogResul
         }
         blit_rgb(
             &mut canvas,
-            w,
+            w as usize,
             img.as_raw(),
             cell.x as usize,
             cell.y as usize,
@@ -407,48 +503,41 @@ pub fn render_figure_png(spec: &FigureSpec, width: u32, height: u32) -> GogResul
         );
     }
     if !collected.is_empty() {
-        let col_x = width - MARGIN - LEGEND_MIN_W;
-        let col_y = MARGIN + title_h;
-        let col_h = height.saturating_sub(MARGIN + title_h + MARGIN).max(40);
-        let carrier = legend_carrier(collected, LEGEND_MIN_W, col_h);
-        let png = render_png(&carrier)?;
+        let col_x = w.saturating_sub(m.margin + m.legend_min_w);
+        let col_y = m.margin + title_h;
+        let col_h = h.saturating_sub(m.margin + title_h + m.margin).max(40);
+        let carrier = legend_carrier(collected, m.legend_min_w, col_h, chrome.clone());
+        let png = render_png_at(&carrier, dpi)?;
         let img = image::load_from_memory(&png)
             .map(|i| i.to_rgb8())
             .map_err(|e| GogError::Render(format!("legend decode: {e}")))?;
         blit_rgb(
             &mut canvas,
-            w,
+            w as usize,
             img.as_raw(),
             col_x as usize,
             col_y as usize,
-            LEGEND_MIN_W as usize,
+            m.legend_min_w as usize,
         );
     }
     if let Some(title) = &fig.title {
         let mut buf = std::mem::take(&mut canvas);
         {
-            let root = BitMapBackend::with_buffer(&mut buf, (width.max(1), height.max(1)))
-                .into_drawing_area();
-            let style = ("sans-serif", 14).into_text_style(&root).color(&BLACK);
+            let root =
+                BitMapBackend::with_buffer(&mut buf, (w.max(1), h.max(1))).into_drawing_area();
+            let style = (chrome.family.as_str(), chrome.figure_title_size())
+                .into_text_style(&root)
+                .color(&BLACK);
             root.draw(&Text::new(
                 title.clone(),
-                ((width as i32) / 2, MARGIN as i32 + 10),
+                ((w as i32) / 2, m.margin as i32 + 10),
                 style,
             ))
             .map_err(|e| GogError::Render(format!("figure title: {e}")))?;
         }
         canvas = buf;
     }
-    let img = image::RgbImage::from_raw(width.max(1), height.max(1), canvas)
-        .ok_or_else(|| GogError::Render("figure buffer size mismatch".into()))?;
-    let mut bytes = Vec::new();
-    image::DynamicImage::ImageRgb8(img)
-        .write_to(
-            &mut std::io::Cursor::new(&mut bytes),
-            image::ImageOutputFormat::Png,
-        )
-        .map_err(|e| GogError::Render(format!("png encode: {e}")))?;
-    Ok(bytes)
+    encode_png(canvas, w, h, dpi)
 }
 
 fn escape_xml(text: &str) -> String {
@@ -472,11 +561,41 @@ const BLACK: RGBAColor = RGBAColor(0, 0, 0, 1.0);
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::build::PlotLabels;
+    use crate::data::{Column, Data};
+    use crate::mapping::{Aesthetic, Mapping};
 
     fn scatter_spec(width: u32, height: u32) -> PlotSpec {
         let mut spec = PlotSpec::default();
         spec.width = width;
         spec.height = height;
+        spec
+    }
+
+    /// A scatter spec with a title so subplot text is visible.
+    fn titled_scatter_spec(width: u32, height: u32) -> PlotSpec {
+        let data = Data::from_columns(vec![
+            ("x".into(), Column::float(vec![1.0, 2.0, 3.0, 4.0, 5.0])),
+            ("y".into(), Column::float(vec![2.0, 1.5, 3.3, 3.0, 4.8])),
+        ])
+        .unwrap();
+        let mut mapping = Mapping::new();
+        mapping.set(Aesthetic::X, "x");
+        mapping.set(Aesthetic::Y, "y");
+        let mut spec = PlotSpec {
+            data: std::sync::Arc::new(data),
+            mapping,
+            layers: vec![crate::layer::Layer::new(crate::geom::Geom::new(
+                crate::geom::GeomKind::Point,
+            ))],
+            ..PlotSpec::default()
+        };
+        spec.width = width;
+        spec.height = height;
+        spec.labels = PlotLabels {
+            title: Some("Sub".into()),
+            ..PlotLabels::default()
+        };
         spec
     }
 
@@ -547,5 +666,107 @@ mod tests {
             ..FigureSpec::default()
         };
         assert!(fig.layout().is_err());
+    }
+
+    #[test]
+    fn figure_theme_reaches_subplots() {
+        let mut fig = FigureSpec {
+            plots: vec![titled_scatter_spec(1, 1); 2],
+            ..FigureSpec::default()
+        };
+        fig.theme = Some(ThemeSpec {
+            base_size: 24.0,
+            ..ThemeSpec::default()
+        });
+        let svg = render_figure_svg(&fig, 900, 600, false).unwrap();
+        // Subplot titles: 1.5 × 24 = 36 px.
+        assert!(
+            svg.contains(&format!("font-size=\"{}\"", 36.0 / 1.24)),
+            "figure theme must propagate into subplots"
+        );
+        // Without a figure theme the subplot keeps its own default (18 px
+        // title).
+        let fig = FigureSpec {
+            plots: vec![titled_scatter_spec(1, 1); 2],
+            ..FigureSpec::default()
+        };
+        let svg = render_figure_svg(&fig, 900, 600, false).unwrap();
+        assert!(svg.contains(&format!("font-size=\"{}\"", 18.0 / 1.24)));
+    }
+
+    #[test]
+    fn figure_theme_sizes_the_chrome() {
+        let fig = FigureSpec {
+            plots: vec![titled_scatter_spec(1, 1); 2],
+            title: Some("Fig".into()),
+            theme: Some(ThemeSpec {
+                base_size: 24.0,
+                ..ThemeSpec::default()
+            }),
+            ..FigureSpec::default()
+        };
+        let svg = render_figure_svg(&fig, 900, 600, false).unwrap();
+        // Figure title at 1.2 × 24 and cells pushed down by the scaled
+        // chrome margins.
+        assert!(svg.contains("font-size=\"29\""), "figure title 1.2×24");
+    }
+
+    #[test]
+    fn figure_png_dpi_scales_dims() {
+        let fig = FigureSpec {
+            plots: vec![titled_scatter_spec(1, 1); 2],
+            ..FigureSpec::default()
+        };
+        let png = render_figure_png(&fig, 900, 600, 300).unwrap();
+        let w = u32::from_be_bytes(png[16..20].try_into().unwrap());
+        let h = u32::from_be_bytes(png[20..24].try_into().unwrap());
+        assert_eq!(w, ((900.0f64 * 300.0 / 96.0).round()) as u32);
+        assert_eq!(h, ((600.0f64 * 300.0 / 96.0).round()) as u32);
+        // pHYs: 300 dpi in px/m.
+        let mut i = 8;
+        let mut phys = None;
+        while i + 8 <= png.len() {
+            let len = u32::from_be_bytes(png[i..i + 4].try_into().unwrap()) as usize;
+            if &png[i + 4..i + 8] == b"pHYs" {
+                phys = Some((
+                    u32::from_be_bytes(png[i + 8..i + 12].try_into().unwrap()),
+                    png[i + 16],
+                ));
+                break;
+            }
+            i += 12 + len;
+        }
+        assert_eq!(phys, Some((11811, 1)));
+    }
+
+    #[test]
+    fn figure_svg_physical_units() {
+        let fig = FigureSpec {
+            plots: vec![titled_scatter_spec(1, 1); 2],
+            ..FigureSpec::default()
+        };
+        let svg = render_figure_svg(&fig, 900, 600, true).unwrap();
+        assert!(svg.contains("width=\"675pt\" height=\"450pt\""));
+        assert!(svg.contains("viewBox=\"0 0 900 600\""));
+        let logical = render_figure_svg(&fig, 900, 600, false).unwrap();
+        assert!(logical.contains("width=\"900\" height=\"600\""));
+        assert!(!logical.contains("pt\""));
+    }
+
+    #[test]
+    fn figure_pdf_is_single_page_at_physical_size() {
+        let fig = FigureSpec {
+            plots: vec![titled_scatter_spec(1, 1); 2],
+            ..FigureSpec::default()
+        };
+        let pdf = render_figure_pdf(&fig, 900, 600).unwrap();
+        assert!(pdf.starts_with(b"%PDF-1."));
+        let text = String::from_utf8_lossy(&pdf);
+        let pos = text.find("/MediaBox [0 0").expect("pdf MediaBox");
+        let mut nums = text[pos + 14..].split_whitespace();
+        let w: u32 = nums.next().unwrap().parse().unwrap();
+        let h: u32 = nums.next().unwrap().trim_end_matches(']').parse().unwrap();
+        // 900×600 px → 675×450 pt = px/96 inch.
+        assert_eq!((w, h), (675, 450));
     }
 }

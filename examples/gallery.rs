@@ -17,7 +17,7 @@ use gog_rs::scale::{Palette, Scale, ScaleLimits};
 
 fn render_to(dir: &PathBuf, name: &str, spec: &PlotSpec) {
     let built = build(spec).expect("build");
-    let svg = render_svg(&built).expect("render");
+    let svg = render_svg(&built, false).expect("render");
     let path = dir.join(name);
     std::fs::write(&path, svg).expect("write");
     println!("wrote {}", path.display());

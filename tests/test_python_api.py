@@ -11,7 +11,15 @@ from pathlib import Path
 
 from gog import _native
 
-from gog import after_stat, aes, figure, ggplot
+from gog import (
+    after_stat,
+    aes,
+    available_palettes,
+    available_schemes,
+    figure,
+    ggplot,
+    theme,
+)
 
 DF = {"x": [1, 2, 3, 4], "y": [2.0, 1.5, 3.3, 3.0], "g": ["a", "a", "b", "b"]}
 
@@ -200,6 +208,45 @@ class TestGogPython(unittest.TestCase):
         )
         self.assertTrue(p.svg(300, 200).startswith("<svg"))
 
+    def test_manual_scale_rgba_values(self):
+        p = (
+            ggplot(DF, aes(x="x", y="y", color="g"))
+            .geom_point()
+            .scale_color_manual({"a": (0.9, 0.1, 0.1), "b": (0, 255, 0)})
+        )
+        svg = p.svg(300, 200)
+        self.assertTrue(svg.startswith("<svg"))
+        self.assertIn("#E61A1A", svg)  # (0.9, 0.1, 0.1)
+        self.assertIn("#00FF00", svg)  # (0, 255, 0)
+
+    def test_manual_scale_rejects_none(self):
+        with self.assertRaises(ValueError):
+            ggplot(DF, aes(x="x", y="y", color="g")).geom_point().scale_color_manual(
+                {"a": None}
+            )
+
+    def test_aes_constant_rgba(self):
+        svg = (
+            ggplot(DF, aes(x="x", y="y", color=(0.9, 0.1, 0.1)))
+            .geom_point()
+            .svg(300, 200)
+        )
+        self.assertTrue(svg.startswith("<svg"))
+        self.assertIn("#E61A1A", svg)
+
+    def test_geom_kwarg_rgba(self):
+        svg = ggplot(DF, aes(x="x", y="y")).geom_point(color=(0, 0, 255)).svg(300, 200)
+        self.assertTrue(svg.startswith("<svg"))
+        self.assertIn("#0000FF", svg)
+
+    def test_invalid_rgba_rejected(self):
+        with self.assertRaises(ValueError):
+            ggplot(DF, aes(x="x", y="y")).geom_point(color=(1, 0)).svg(200, 200)
+        with self.assertRaises(ValueError):
+            ggplot(DF, aes(x="x", y="y")).geom_point(color=(2.0, 0, 0)).svg(200, 200)
+        with self.assertRaises(ValueError):
+            ggplot(DF, aes(x="x", y="y")).geom_point(color=(300, 0, 0)).svg(200, 200)
+
     def test_repr_hooks(self):
         p = ggplot(DF, aes(x="x", y="y")).geom_point()
         self.assertEqual(p._repr_png_()[:4], b"\x89PNG")
@@ -361,6 +408,51 @@ class TestNdarrayInput(unittest.TestCase):
         p = ggplot(np.arange(20), aes(x="value")).geom_histogram()
         self.assertTrue(p.svg(300, 200).startswith("<svg"))
 
+    def test_one_dim_array_infers_index_x_value_y(self):
+        # A bare 1-D array plots matplotlib-style: x = row index,
+        # y = value, so geom_point draws one point per element.
+        p = ggplot(np.arange(8.0)).geom_point()
+        svg = p.svg(300, 200)
+        self.assertTrue(svg.startswith("<svg"))
+        circles = [m for m in re.finditer(r"<circle", svg)]
+        self.assertEqual(len(circles), 8)
+
+    def test_one_dim_list_data_infers_index_x_value_y(self):
+        # Plain lists take the same path as ndarrays.
+        svg = ggplot([3.0, 1.0, 4.0]).geom_line().svg(300, 200)
+        self.assertTrue(svg.startswith("<svg"))
+
+    def test_one_dim_array_line_y_positions(self):
+        # y = value must map to the panel: value 0 near the bottom of the
+        # drawing area, value 9 near the top (linear scale, expanded).
+        svg = ggplot(np.arange(10.0)).geom_point().svg(300, 200)
+        ys = [float(m) for m in re.findall(r'cy="([\d.]+)"', svg)]
+        self.assertEqual(len(ys), 10)
+        # SVG y grows downward, so value growing with index renders as
+        # descending cy coordinates.
+        self.assertEqual(ys, sorted(ys, reverse=True))
+
+    def test_one_dim_array_histogram_defaults_to_values(self):
+        # Without aes(), a histogram bins the values themselves (0..19),
+        # not the row indices (which would give 30 bins of height 1).
+        svg = ggplot(np.arange(20.0)).geom_histogram().svg(300, 200)
+        self.assertTrue(svg.startswith("<svg"))
+
+    def test_one_dim_array_density_and_qq_defaults(self):
+        self.assertTrue(ggplot(np.arange(50.0)).geom_density().svg(300, 200).startswith("<svg"))
+        self.assertTrue(ggplot(np.arange(50.0)).stat_qq().svg(300, 200).startswith("<svg"))
+
+    def test_one_dim_array_explicit_aes_wins(self):
+        # Explicit mappings always override the index/value inference.
+        p = ggplot(np.arange(20), aes(x="value")).geom_histogram()
+        self.assertTrue(p.svg(300, 200).startswith("<svg"))
+        svg = ggplot(np.arange(20.0), aes(x="index", y="value")).geom_point().svg(300, 200)
+        self.assertTrue(svg.startswith("<svg"))
+
+    def test_one_dim_array_layer_data_kwarg_inference(self):
+        svg = ggplot().geom_point(data=np.arange(6.0)).svg(300, 200)
+        self.assertTrue(svg.startswith("<svg"))
+
     def test_two_dim_array_data_is_image(self):
         img = np.arange(12, dtype=np.uint8).reshape(3, 4)
         p = ggplot(img).geom_raster()
@@ -430,9 +522,10 @@ class TestNdarrayInput(unittest.TestCase):
             ggplot(np.zeros((2, 2, 3), dtype=np.uint8))
 
     def test_geom_raster_one_dim_data_errors_at_chain_time(self):
-        # A 1-D array becomes a single "value" column and cannot be drawn
+        # A 1-D array becomes "index"/"value" columns and cannot be drawn
         # as an image; the error must surface at chain time with guidance,
-        # not as a cryptic "missing x aesthetic" at render time.
+        # not as a cryptic "missing x aesthetic" at render time. The
+        # index/value position inference must not paper over it.
         with self.assertRaises(ValueError) as ctx:
             ggplot(np.arange(8)).geom_raster()
         self.assertIn("image-shaped data", str(ctx.exception))
@@ -540,6 +633,81 @@ class TestColorbar(unittest.TestCase):
             self._svg(width=-5)
 
 
+class TestFullPaletteRegistry(unittest.TestCase):
+    """The full prismatica registry: 300+ schemes, 70 qualitative
+    palettes, enumeration and brewer scales."""
+
+    def test_available_schemes_full_registry(self):
+        schemes = available_schemes()
+        self.assertGreaterEqual(len(schemes), 300)
+        for name in ("viridis", "batlow", "batlowK", "romaO", "CET-C1", "haline"):
+            self.assertIn(name, schemes)
+        self.assertEqual(schemes, sorted(schemes, key=str.lower))
+
+    def test_available_palettes_full_registry(self):
+        palettes = available_palettes()
+        self.assertGreaterEqual(len(palettes), 70)
+        for name in ("Set1", "Set2", "Dark2", "Paired", "Tableau10"):
+            self.assertIn(name, palettes)
+
+    def test_mixed_case_and_separator_lookup(self):
+        # Canonical mixed-case names resolve, as do separator variants.
+        svg = (
+            ggplot([[0, 128], [255, 64]])
+            .geom_raster()
+            .scale_fill_cmap("BatlowK")
+            .svg(300, 300)
+        )
+        self.assertTrue(svg.startswith("<svg"))
+        self.assertTrue(
+            ggplot([[0, 128], [255, 64]]).geom_raster().scale_fill_cmap("roma-o")
+            .svg(300, 300)
+            .startswith("<svg")
+        )
+
+    def test_brewer_scale_renders_categorical(self):
+        p = (
+            ggplot(DF, aes(x="x", y="y", color="g"))
+            .geom_point()
+            .scale_color_brewer("Set1")
+        )
+        svg = p.svg(300, 300)
+        self.assertTrue(svg.startswith("<svg"))
+        # Set1's first color is the matplotlib-red #E41A1C.
+        self.assertIn("#E41A1C", svg)
+
+    def test_brewer_fill_raster(self):
+        p = ggplot([[0, 128], [255, 64]]).geom_raster().scale_fill_brewer("Tableau10")
+        self.assertTrue(p.svg(300, 300).startswith("<svg"))
+
+    def test_brewer_palette_cycles_for_excess_levels(self):
+        # 12 levels over Tableau10's 10 colors: still renders.
+        data = {
+            "x": list(range(12)),
+            "y": [1.0] * 12,
+            "g": [f"c{i}" for i in range(12)],
+        }
+        p = (
+            ggplot(data, aes(x="x", y="y", color="g"))
+            .geom_point()
+            .scale_color_brewer("tableau10")
+        )
+        self.assertTrue(p.svg(400, 300).startswith("<svg"))
+
+    def test_unknown_brewer_palette_lists_registry(self):
+        with self.assertRaises(ValueError) as ctx:
+            ggplot(DF, aes(x="x", y="y", color="g")).scale_color_brewer("nope")
+        self.assertIn("Set1", str(ctx.exception))
+        self.assertIn("Tableau10", str(ctx.exception))
+
+    def test_unknown_scheme_error_lists_full_registry(self):
+        with self.assertRaises(ValueError) as ctx:
+            ggplot([[0, 128], [255, 64]]).geom_raster().scale_fill_cmap("jet")
+        msg = str(ctx.exception)
+        self.assertIn("batlow", msg)
+        self.assertIn("CET-C1", msg)
+
+
 class TestFigure(unittest.TestCase):
     """figure() composition and gather_scales()."""
 
@@ -640,6 +808,618 @@ class TestFigure(unittest.TestCase):
         fig = figure(plots, ncol=3).gather_scales("fill")
         svg = fig.svg(900, 400)
         self.assertEqual(svg.count("value"), 1)
+
+
+class TestThemeAndDpi(unittest.TestCase):
+    """Theme, dpi density and physical print units."""
+
+    def _png_dims(self, png: bytes) -> tuple[int, int]:
+        # IHDR: width and height are big-endian u32s at byte 16.
+        return (
+            int.from_bytes(png[16:20], "big"),
+            int.from_bytes(png[20:24], "big"),
+        )
+
+    def _png_phys(self, png: bytes) -> tuple[int, int, int] | None:
+        i = 8
+        while i + 8 <= len(png):
+            length = int.from_bytes(png[i : i + 4], "big")
+            if png[i + 4 : i + 8] == b"pHYs":
+                x = int.from_bytes(png[i + 8 : i + 12], "big")
+                y = int.from_bytes(png[i + 12 : i + 16], "big")
+                return (x, y, png[i + 16])
+            i += 12 + length
+        return None
+
+    def test_theme_changes_font_sizes(self):
+        p = (
+            ggplot(DF, aes(x="x", y="y"))
+            .geom_point()
+            .ggtitle("T")
+            .xlab("X")
+            .ylab("Y")
+        )
+        base = p.svg(400, 300)
+        self.assertIn(f'font-size="{18 / 1.24}"', base)
+        big = p.theme(base_size=24).svg(400, 300)
+        self.assertIn(f'font-size="{36 / 1.24}"', big)  # title 1.5×24
+        self.assertIn(f'font-size="{22 / 1.24}"', big)  # ticks 0.9×24
+        self.assertIn(f'font-size="{26 / 1.24}"', big)  # axis titles 1.1×24
+
+    def test_theme_override_and_family(self):
+        p = (
+            ggplot(DF, aes(x="x", y="y"))
+            .geom_point()
+            .ggtitle("T")
+            .theme(base_size=12, family="serif", title_size=30)
+        )
+        svg = p.svg(400, 300)
+        self.assertIn('font-family="serif"', svg)
+        self.assertIn(f'font-size="{30 / 1.24}"', svg)
+
+    def test_default_theme_output_unchanged(self):
+        p = ggplot(DF, aes(x="x", y="y", color="g")).geom_point().ggtitle("T")
+        themed = p.theme().svg(400, 300)
+        self.assertEqual(themed, p.svg(400, 300))
+
+    def test_theme_chaining_keeps_spec(self):
+        base = ggplot(DF, aes(x="x", y="y")).geom_point()
+        themed = base.theme(base_size=16)
+        self.assertIn("1 layer", repr(base))
+        self.assertIn("1 layer", repr(themed))
+        # Unspecified fields keep current values across calls.
+        p = base.theme(family="serif").theme(base_size=16)
+        svg = p.svg(400, 300)
+        self.assertIn('font-family="serif"', svg)
+        self.assertIn(f'font-size="{14 / 1.24}"', svg)  # ticks 0.9×16
+
+    def test_theme_validates_base_size(self):
+        p = ggplot(DF, aes(x="x", y="y")).geom_point()
+        for bad in (0, -3.0):
+            with self.assertRaises(ValueError):
+                p.theme(base_size=bad).png(100, 100)
+
+    def test_dpi_scales_png_dims(self):
+        p = ggplot(DF, aes(x="x", y="y")).geom_point()
+        png96 = p.png(200, 150)
+        self.assertEqual(self._png_dims(png96), (200, 150))
+        png300 = p.png(200, 150, dpi=300)
+        w, h = self._png_dims(png300)
+        self.assertEqual(w, round(200 * 300 / 96))
+        self.assertEqual(h, round(150 * 300 / 96))
+        # The physical size is unchanged: w/dpi must agree.
+        self.assertAlmostEqual(
+            self._png_dims(png96)[0] / 96, self._png_dims(png300)[0] / 300, places=6
+        )
+        # Default dpi is 96.
+        self.assertEqual(self._png_dims(p.png(200, 150, dpi=96)), (200, 150))
+
+    def test_png_carries_phys_density(self):
+        p = ggplot(DF, aes(x="x", y="y")).geom_point()
+        self.assertEqual(self._png_phys(p.png(200, 150)), (3780, 3780, 1))
+        self.assertEqual(self._png_phys(p.png(200, 150, dpi=300)), (11811, 11811, 1))
+
+    def test_dpi_validation(self):
+        p = ggplot(DF, aes(x="x", y="y")).geom_point()
+        with self.assertRaises(ValueError):
+            p.png(200, 150, dpi=0)
+        with self.assertRaises(ValueError):
+            p.png(200, 150, dpi=9601)
+        # Boundary value is accepted.
+        self.assertTrue(p.png(50, 50, dpi=9600))
+
+    def test_dpi_scales_saved_png(self):
+        p = ggplot(DF, aes(x="x", y="y")).geom_point()
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "out.png")
+            p.save(path, 200, 150, dpi=300)
+            with open(path, "rb") as f:
+                self.assertEqual(self._png_dims(f.read()), (625, 469))
+
+    def _pdf_page_pt(self, pdf: bytes) -> tuple[int, int]:
+        text = pdf.decode("latin-1")
+        i = text.find("/MediaBox [0 0")
+        self.assertGreaterEqual(i, 0, "pdf has no MediaBox")
+        nums = text[i + 14 :].split()
+        return int(nums[0]), int(nums[1].rstrip("]"))
+
+    def test_pdf_is_vector_single_page(self):
+        p = ggplot(DF, aes(x="x", y="y", color="g")).geom_point().ggtitle("A plot")
+        pdf = p.pdf(800, 600)
+        self.assertTrue(pdf.startswith(b"%PDF-1."))
+        self.assertIn(b"%%EOF", pdf[-64:])
+        # 800×600 px at the 96 dpi reference → 600×450 pt = px/96 inch.
+        self.assertEqual(self._pdf_page_pt(pdf), (600, 450))
+        # Text is embedded as selectable glyphs, not outlined paths.
+        self.assertIn(b"/FontFile", pdf)
+
+    def test_pdf_save_dispatch(self):
+        p = ggplot(DF, aes(x="x", y="y")).geom_point()
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "out.pdf")
+            p.save(path, 400, 300)
+            with open(path, "rb") as f:
+                data = f.read()
+            self.assertTrue(data.startswith(b"%PDF-1."))
+            self.assertEqual(self._pdf_page_pt(data), (300, 225))
+
+    def test_figure_pdf(self):
+        plots = [
+            ggplot(DF, aes(x="x", y="y")).geom_point(),
+            ggplot(DF, aes(x="y", y="x")).geom_point(),
+        ]
+        fig = figure(plots, ncol=2, title="Composed")
+        pdf = fig.pdf(900, 600)
+        self.assertTrue(pdf.startswith(b"%PDF-1."))
+        self.assertEqual(self._pdf_page_pt(pdf), (675, 450))
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "fig.pdf")
+            fig.save(path)
+            with open(path, "rb") as f:
+                self.assertTrue(f.read().startswith(b"%PDF-1."))
+
+    def test_physical_svg_units(self):
+        p = ggplot(DF, aes(x="x", y="y")).geom_point()
+        root = p.svg(400, 300, physical=True).split(">")[0]
+        self.assertIn('width="300pt"', root)
+        self.assertIn('height="225pt"', root)
+        self.assertIn('viewBox="0 0 400 300"', root)
+        # Logical output stays in px.
+        logical = p.svg(400, 300)
+        self.assertIn('width="400"', logical)
+        self.assertNotIn("pt\"", logical)
+
+    def test_physical_units_via_save(self):
+        p = ggplot(DF, aes(x="x", y="y")).geom_point()
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "out.svg")
+            p.save(path, 400, 300, physical=True)
+            with open(path) as f:
+                self.assertIn('width="300pt"', f.read().split(">")[0])
+
+    def test_positional_save_backcompat(self):
+        p = ggplot(DF, aes(x="x", y="y")).geom_point()
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "out.png")
+            p.save(path, 320, 240)
+            with open(path, "rb") as f:
+                self.assertEqual(self._png_dims(f.read()), (320, 240))
+
+    def test_figure_theme_reaches_subplots(self):
+        plots = [
+            ggplot(DF, aes(x="x", y="y")).geom_point().ggtitle("S1"),
+            ggplot(DF, aes(x="y", y="x")).geom_point().ggtitle("S2"),
+        ]
+        from gog import theme
+
+        fig = figure(plots, ncol=2, theme=theme(base_size=24))
+        svg = fig.svg(800, 400)
+        # Subplot titles grow to 1.5 × 24.
+        self.assertIn(f'font-size="{36 / 1.24}"', svg)
+        # Without a figure theme the subplot keeps its own default.
+        default = figure(plots, ncol=2).svg(800, 400)
+        self.assertIn(f'font-size="{18 / 1.24}"', default)
+
+    def test_figure_theme_chrome(self):
+        from gog import theme
+
+        plots = [ggplot(DF, aes(x="x", y="y")).geom_point()]
+        fig = figure(plots, title="Fig", theme=theme(base_size=24))
+        svg = fig.svg(800, 400)
+        self.assertIn('font-size="29"', svg)  # figure title 1.2 × 24
+
+    def test_figure_dpi_and_physical(self):
+        plots = [ggplot(DF, aes(x="x", y="y")).geom_point()]
+        fig = figure(plots)
+        w, h = self._png_dims(fig.png(600, 300, dpi=200))
+        self.assertEqual(w, round(600 * 200 / 96))
+        self.assertEqual(h, round(300 * 200 / 96))
+        root = fig.svg(600, 300, physical=True).split(">")[0]
+        self.assertIn('width="450pt"', root)
+        self.assertIn('height="225pt"', root)
+        self.assertIn('viewBox="0 0 600 300"', root)
+        with self.assertRaises(ValueError):
+            fig.png(600, 300, dpi=0)
+
+
+class TestChromeAndTomlTheme(unittest.TestCase):
+    """Chrome colors (background/panel/grid/text) and flat TOML theme files."""
+
+    def test_chrome_colors_render(self):
+        svg = (
+            ggplot(DF, aes(x="x", y="y"))
+            .geom_point()
+            .theme(
+                background="#101010",
+                panel_bg="white",
+                grid="grey25",
+                text="#FFFFFF",
+            )
+            .svg(400, 300)
+        )
+        self.assertIn('fill="#101010"', svg)  # canvas
+        self.assertIn('fill="#FFFFFF"', svg)  # panel
+        self.assertIn('stroke="#3F3F3F"', svg)  # grey25 gridlines
+        self.assertIn('fill="#FFFFFF"', svg)  # white text
+
+    def test_chrome_defaults_unchanged(self):
+        plain = ggplot(DF, aes(x="x", y="y")).geom_point().svg(400, 300)
+        themed = ggplot(DF, aes(x="x", y="y")).geom_point().theme().svg(400, 300)
+        self.assertEqual(plain, themed)
+        self.assertIn("EBF0F5", plain.upper())  # historical panel grey
+
+    def test_chrome_validates_bad_color(self):
+        p = ggplot(DF, aes(x="x", y="y")).geom_point()
+        with self.assertRaises(ValueError) as ctx:
+            p.theme(panel_bg="notacolor").png(100, 100)
+        self.assertIn("panel_bg", str(ctx.exception))
+
+    def test_none_blanks_gridlines(self):
+        base = ggplot(DF, aes(x="x", y="y")).geom_point().svg(400, 300)
+        self.assertIn('stroke="#FFFFFF"', base)  # default white gridlines
+        blanked = (
+            ggplot(DF, aes(x="x", y="y")).geom_point().theme(grid=None).svg(400, 300)
+        )
+        self.assertNotIn('stroke="#FFFFFF"', blanked)
+        # The string form is equivalent.
+        self.assertEqual(
+            blanked,
+            ggplot(DF, aes(x="x", y="y")).geom_point().theme(grid="none").svg(400, 300),
+        )
+
+    def test_none_blanks_panel_and_canvas(self):
+        svg = (
+            ggplot(DF, aes(x="x", y="y"))
+            .geom_point()
+            .theme(panel_bg=None, background=None)
+            .svg(400, 300)
+        )
+        self.assertNotIn("EBF0F5", svg.upper())  # panel fill gone
+        # Only blanked panels/canvas lose their fills; text stays.
+
+    def test_rgba_tuple_theme(self):
+        svg = (
+            ggplot(DF, aes(x="x", y="y"))
+            .geom_point()
+            .theme(panel_bg=(0.2, 0.4, 0.8), background=(16, 17, 18))
+            .svg(400, 300)
+        )
+        self.assertIn('fill="#3366CC"', svg)  # (0.2, 0.4, 0.8)
+        self.assertIn('fill="#101112"', svg)  # (16, 17, 18)
+
+    def test_rgba_with_alpha(self):
+        svg = (
+            ggplot(DF, aes(x="x", y="y"))
+            .geom_point()
+            .theme(panel_bg=(1.0, 0.0, 0.0, 0.5))
+            .svg(400, 300)
+        )
+        self.assertIn("#FF0000", svg)
+        self.assertIn('opacity="0.5', svg)  # alpha carried into the fill
+
+    def test_theme_color_getters(self):
+        self.assertIsNone(theme().grid)  # unspecified
+        self.assertEqual(theme(grid=None).grid, "none")  # blanked
+        self.assertEqual(theme(panel_bg=(0.2, 0.4, 0.8)).panel_bg, "#3366CC")
+        self.assertEqual(theme(text="#101010").text, "#101010")
+
+    def test_none_overrules_toml_theme(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = self._toml_theme(
+                d,
+                'grid = "#3E4A61"\nbase_size = 12\n',
+            )
+            # Explicit keyword arguments overrule the file — including None.
+            t = theme(path, grid=None)
+            self.assertEqual(t.grid, "none")
+            svg = (
+                ggplot(DF, aes(x="x", y="y"))
+                .geom_point()
+                .theme(path, grid=None)
+                .svg(400, 300)
+            )
+            self.assertNotIn('stroke="#3E4A61"', svg)
+
+    def test_theme_toml_rgba_and_none(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = self._toml_theme(
+                d,
+                'grid = "none"\npanel_bg = [0.1, 0.2, 0.3]\n',
+            )
+            t = theme(path)
+            self.assertEqual(t.grid, "none")
+            self.assertEqual(t.panel_bg, "#1A334D")
+            svg = ggplot(DF, aes(x="x", y="y")).geom_point().theme(path).svg(400, 300)
+            self.assertIn('fill="#1A334D"', svg)
+            self.assertNotIn('stroke="#FFFFFF"', svg)
+
+    def test_theme_toml_bad_rgba_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = self._toml_theme(d, "grid = [0.1, 0.2]\n")
+            with self.assertRaises(ValueError) as ctx:
+                theme(path)
+            self.assertIn("grid", str(ctx.exception))
+
+    def test_theme_leaves_tick_marks_visible(self):
+        # The user scenario: transparent background, white panel, no
+        # gridlines — the tick marks and labels must still render.
+        import numpy as np
+
+        rng = np.random.default_rng(7)
+        data = rng.standard_normal(size=1000)
+        svg = (
+            ggplot(data)
+            .geom_histogram()
+            .theme(base_size=18, background="transparent", panel_bg="#FFF", grid=None)
+            .svg(600, 400)
+        )
+        self.assertTrue(svg.startswith("<svg"))
+        # X tick marks: filled black dashes below the panel edge.
+        x_ticks = re.findall(r'<rect[^>]*width="2" height="4"[^>]*fill="#000000"', svg)
+        self.assertGreaterEqual(len(x_ticks), 3, "x tick marks missing")
+        # Y tick marks: filled black dashes left of the panel edge.
+        y_ticks = re.findall(r'<rect[^>]*width="4" height="2"[^>]*fill="#000000"', svg)
+        self.assertGreaterEqual(len(y_ticks), 2, "y tick marks missing")
+        # Axis lines: 1px black spines along the bottom and left edges.
+        x_line = re.search(r'<rect[^>]*width="(\d{3})" height="1"[^>]*fill="#000000"', svg)
+        self.assertIsNotNone(x_line, "x axis line missing")
+        y_line = re.search(r'<rect[^>]*width="1" height="(\d{3})"[^>]*fill="#000000"', svg)
+        self.assertIsNotNone(y_line, "y axis line missing")
+        # No canvas rect (transparent background).
+        self.assertFalse(re.search(r'<rect x="0" y="0" width="600"', svg))
+
+    def _toml_theme(self, d: str, body: str) -> str:
+        path = os.path.join(d, "theme.toml")
+        with open(path, "w") as f:
+            f.write(body)
+        return path
+
+    def test_theme_toml_file_loads(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = self._toml_theme(
+                d,
+                """
+                # a minimal dark theme
+                base_size = 12
+                family = "serif"
+                background = "#101010"
+                panel_bg = "#1A1A2E"
+                grid = "#3E4A61"
+                text = "#E0E0E0"
+                """,
+            )
+            t = theme(path)
+            self.assertEqual(t.background, "#101010")
+            self.assertEqual(t.panel_bg, "#1A1A2E")
+            self.assertEqual(t.grid, "#3E4A61")
+            self.assertEqual(t.text, "#E0E0E0")
+            self.assertEqual(t.family, "serif")
+            self.assertEqual(t.base_size, 12.0)
+
+    def test_theme_toml_coded_overrules(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = self._toml_theme(
+                d,
+                'panel_bg = "#1A1A2E"\nbase_size = 12\nfamily = "serif"\n',
+            )
+            t = theme(path, panel_bg="#FF0000", base_size=14)
+            self.assertEqual(t.panel_bg, "#FF0000")
+            self.assertEqual(t.base_size, 14.0)
+            self.assertEqual(t.family, "serif")  # untouched toml value
+            # Plot chain: same precedence.
+            svg = (
+                ggplot(DF, aes(x="x", y="y"))
+                .geom_point()
+                .theme(path, panel_bg="#FF0000")
+                .svg(400, 300)
+            )
+            self.assertIn('fill="#FF0000"', svg)
+            # base_size from the file reached the plot (ticks 0.9 × 12).
+            self.assertIn(f'font-size="{11 / 1.24}"', svg)
+
+    def test_plot_theme_toml_renders_dark(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = self._toml_theme(
+                d,
+                'background = "#101010"\npanel_bg = "white"\ntext = "#E0E0E0"\n',
+            )
+            svg = ggplot(DF, aes(x="x", y="y")).geom_point().theme(path).svg(400, 300)
+            self.assertIn('fill="#101010"', svg)
+            # Ticks are filled chrome-colored marks on both axes now.
+            x_ticks = re.findall(r'<rect[^>]*width="2" height="4"[^>]*fill="#E0E0E0"', svg)
+            self.assertGreaterEqual(len(x_ticks), 3)
+            y_ticks = re.findall(r'<rect[^>]*width="4" height="2"[^>]*fill="#E0E0E0"', svg)
+            self.assertGreaterEqual(len(y_ticks), 2)
+
+    def test_theme_toml_unknown_key_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = self._toml_theme(d, "bogus = 3\nbase_size = 12\n")
+            with self.assertRaises(ValueError) as ctx:
+                theme(path)
+            self.assertIn("bogus", str(ctx.exception))
+            self.assertIn("base_size", str(ctx.exception))
+
+    def test_theme_toml_bad_color_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = self._toml_theme(d, "grid = 'notacolor'\n")
+            with self.assertRaises(ValueError) as ctx:
+                theme(path)
+            self.assertIn("grid", str(ctx.exception))
+
+    def test_theme_toml_missing_file_rejected(self):
+        with self.assertRaises(ValueError):
+            theme("/nonexistent/path/theme.toml")
+
+    def test_figure_theme_toml_path(self):
+        plots = [
+            ggplot(DF, aes(x="x", y="y")).geom_point(),
+            ggplot(DF, aes(x="y", y="x")).geom_point(),
+        ]
+        with tempfile.TemporaryDirectory() as d:
+            path = self._toml_theme(d, 'background = "#101010"\npanel_bg = "white"\n')
+            svg = figure(plots, ncol=2, theme=path).svg(600, 300)
+        self.assertIn('fill="#101010"', svg)
+        self.assertIn('fill="#FFFFFF"', svg)
+
+
+class TestAsyncRender(unittest.TestCase):
+    """Async render API: awaits off the GIL so the loop stays live."""
+
+    def _heavy_scatter(self, n=300_000):
+        import numpy as np
+
+        rng = np.random.default_rng(11)
+        data = {"x": rng.standard_normal(n), "y": rng.standard_normal(n)}
+        return ggplot(data, aes(x="x", y="y")).geom_point()
+
+    def test_svg_async_matches_sync(self):
+        import asyncio
+
+        p = ggplot(DF, aes(x="x", y="y")).geom_point()
+
+        async def run():
+            return await p.svg_async(300, 200)
+
+        svg = asyncio.run(run())
+        self.assertEqual(svg, p.svg(300, 200))
+
+    def test_png_async_bytes(self):
+        import asyncio
+
+        p = ggplot(DF, aes(x="x", y="y")).geom_point()
+
+        async def run():
+            return await p.png_async(300, 200)
+
+        png = asyncio.run(run())
+        self.assertEqual(png[:4], b"\x89PNG")
+
+    def test_save_async_writes_file(self):
+        import asyncio
+        import os
+
+        p = ggplot(DF, aes(x="x", y="y")).geom_point()
+
+        async def run():
+            path = os.path.join(tempfile.mkdtemp(), "async.svg")
+            await p.save_async(path, 300, 200)
+            return path
+
+        path = asyncio.run(run())
+        self.assertGreater(os.path.getsize(path), 100)
+
+    def test_save_async_rejects_bad_dims(self):
+        import asyncio
+
+        p = ggplot(DF, aes(x="x", y="y")).geom_point()
+
+        async def run():
+            await p.save_async("/nonexistent/dir/x.svg", 0, 200)
+
+        with self.assertRaises(ValueError):
+            asyncio.run(run())
+
+    def test_event_loop_stays_live_during_render(self):
+        import asyncio
+
+        p = self._heavy_scatter()
+
+        async def run():
+            ticks = 0
+
+            async def tick():
+                nonlocal ticks
+                while True:
+                    await asyncio.sleep(0.005)
+                    ticks += 1
+
+            counter = asyncio.create_task(tick())
+            try:
+                svg = await p.svg_async(1000, 800)
+            finally:
+                counter.cancel()
+            self.assertTrue(svg.startswith("<svg"))
+            return ticks
+
+        ticks = asyncio.run(run())
+        # A GIL-blocked render would starve the loop (ticks ~0-1); with
+        # the render off the GIL the 5ms ticker keeps firing.
+        self.assertGreaterEqual(ticks, 3, f"event loop starved (ticks={ticks})")
+
+    def test_figure_svg_async(self):
+        import asyncio
+
+        fig = figure(
+            [
+                ggplot(DF, aes(x="x", y="y")).geom_point(),
+                ggplot(DF, aes(x="y", y="x")).geom_point(),
+            ],
+            ncol=2,
+        )
+
+        async def run():
+            return await fig.svg_async(600, 300)
+
+        svg = asyncio.run(run())
+        self.assertTrue(svg.startswith("<svg"))
+
+    def test_pdf_async(self):
+        import asyncio
+
+        p = ggplot(DF, aes(x="x", y="y")).geom_point()
+
+        async def run():
+            return await p.pdf_async(300, 200)
+
+        pdf = asyncio.run(run())
+        self.assertEqual(pdf[:5], b"%PDF-")
+
+
+class TestNotebookDisplay(unittest.TestCase):
+    """Display hooks: dense plots fall back to PNG so notebook
+    frontends never parse megabyte-scale SVGs."""
+
+    def test_repr_html_dense_falls_back_to_png(self):
+        import numpy as np
+
+        rng = np.random.default_rng(0)
+        data = {"x": rng.standard_normal(100_000), "y": rng.standard_normal(100_000)}
+        p = ggplot(data, aes(x="x", y="y")).geom_point()
+        html = p._repr_html_()
+        self.assertTrue(html.startswith('<img src="data:image/png;base64,'), html[:60])
+        self.assertLess(len(html), 300_000, "dense display should be compact")
+
+    def test_repr_html_light_keeps_svg(self):
+        p = ggplot(DF, aes(x="x", y="y")).geom_point()
+        html = p._repr_html_()
+        self.assertTrue(html.startswith("<svg"))
+
+    def test_mime_bundle_dense_serves_png_only(self):
+        import numpy as np
+
+        rng = np.random.default_rng(0)
+        data = {"x": rng.standard_normal(100_000), "y": rng.standard_normal(100_000)}
+        p = ggplot(data, aes(x="x", y="y")).geom_point()
+        bundle = p._repr_mimebundle_()
+        self.assertIn("image/png", bundle)
+        self.assertNotIn("image/svg+xml", bundle)
+        self.assertLess(len(bundle["image/png"]), 300_000)
+
+    def test_mime_bundle_light_keeps_both(self):
+        p = ggplot(DF, aes(x="x", y="y")).geom_point()
+        bundle = p._repr_mimebundle_()
+        self.assertIn("image/svg+xml", bundle)
+        self.assertIn("image/png", bundle)
+
+    def test_mime_bundle_explicit_svg_include_survives_density(self):
+        import numpy as np
+
+        rng = np.random.default_rng(0)
+        data = {"x": rng.standard_normal(100_000), "y": rng.standard_normal(100_000)}
+        p = ggplot(data, aes(x="x", y="y")).geom_point()
+        bundle = p._repr_mimebundle_(include=["image/svg+xml"])
+        self.assertIn("image/svg+xml", bundle)
+        self.assertNotIn("image/png", bundle)
 
 
 if __name__ == "__main__":

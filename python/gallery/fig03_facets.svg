@@ -31,54 +31,61 @@ a
 <text x="352" y="70" dy="-0.5ex" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 b
 </text>
+<rect x="100" y="376" width="160" height="1" opacity="1" fill="#000000" stroke="none"/>
+<rect x="272" y="376" width="160" height="1" opacity="1" fill="#000000" stroke="none"/>
+<rect x="99" y="72" width="1" height="304" opacity="1" fill="#000000" stroke="none"/>
 <text x="125" y="382" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 2
 </text>
-<rect x="125" y="376" width="0" height="4" opacity="1" fill="none" stroke="#000000"/>
+<rect x="124" y="376" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
 <text x="161" y="382" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 4
 </text>
-<rect x="161" y="376" width="0" height="4" opacity="1" fill="none" stroke="#000000"/>
+<rect x="160" y="376" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
 <text x="198" y="382" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 6
 </text>
-<rect x="198" y="376" width="0" height="4" opacity="1" fill="none" stroke="#000000"/>
+<rect x="197" y="376" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
 <text x="234" y="382" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 8
 </text>
-<rect x="234" y="376" width="0" height="4" opacity="1" fill="none" stroke="#000000"/>
+<rect x="233" y="376" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
 <text x="297" y="382" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 2
 </text>
-<rect x="297" y="376" width="0" height="4" opacity="1" fill="none" stroke="#000000"/>
+<rect x="296" y="376" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
 <text x="333" y="382" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 4
 </text>
-<rect x="333" y="376" width="0" height="4" opacity="1" fill="none" stroke="#000000"/>
+<rect x="332" y="376" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
 <text x="370" y="382" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 6
 </text>
-<rect x="370" y="376" width="0" height="4" opacity="1" fill="none" stroke="#000000"/>
+<rect x="369" y="376" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
 <text x="406" y="382" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 8
 </text>
-<rect x="406" y="376" width="0" height="4" opacity="1" fill="none" stroke="#000000"/>
+<rect x="405" y="376" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
 <text x="266" y="402" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="10.483870967741936" opacity="1" fill="#000000">
 A
 </text>
 <text x="94" y="296" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 20
 </text>
+<rect x="96" y="295" width="4" height="2" opacity="1" fill="#000000" stroke="none"/>
 <text x="94" y="226" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 40
 </text>
+<rect x="96" y="225" width="4" height="2" opacity="1" fill="#000000" stroke="none"/>
 <text x="94" y="156" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 60
 </text>
+<rect x="96" y="155" width="4" height="2" opacity="1" fill="#000000" stroke="none"/>
 <text x="94" y="86" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 80
 </text>
-<text x="44" y="224" dy="0.5ex" text-anchor="middle" font-family="sans-serif" font-size="10.483870967741936" opacity="1" fill="#000000" transform="rotate(270, 44, 224)">
+<rect x="96" y="85" width="4" height="2" opacity="1" fill="#000000" stroke="none"/>
+<text x="44" y="224" dy="0.5ex" text-anchor="middle" font-family="sans-serif" font-size="10.483870967741936" opacity="1" fill="#000000">
 C
 </text>
 <text x="462" y="52" dy="0.76em" text-anchor="start" font-family="sans-serif" font-size="9.67741935483871" opacity="1" fill="#000000">

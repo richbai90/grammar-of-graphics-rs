@@ -53,49 +53,57 @@ left
 <text x="464" y="70" dy="-0.5ex" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 right
 </text>
+<rect x="100" y="376" width="235" height="1" opacity="1" fill="#000000" stroke="none"/>
+<rect x="347" y="376" width="235" height="1" opacity="1" fill="#000000" stroke="none"/>
+<rect x="99" y="72" width="1" height="304" opacity="1" fill="#000000" stroke="none"/>
 <text x="146" y="382" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 0
 </text>
-<rect x="146" y="376" width="0" height="4" opacity="1" fill="none" stroke="#000000"/>
+<rect x="145" y="376" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
 <text x="213" y="382" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 5
 </text>
-<rect x="213" y="376" width="0" height="4" opacity="1" fill="none" stroke="#000000"/>
+<rect x="212" y="376" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
 <text x="280" y="382" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 10
 </text>
-<rect x="280" y="376" width="0" height="4" opacity="1" fill="none" stroke="#000000"/>
+<rect x="279" y="376" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
 <text x="393" y="382" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 0
 </text>
-<rect x="393" y="376" width="0" height="4" opacity="1" fill="none" stroke="#000000"/>
+<rect x="392" y="376" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
 <text x="460" y="382" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 5
 </text>
-<rect x="460" y="376" width="0" height="4" opacity="1" fill="none" stroke="#000000"/>
+<rect x="459" y="376" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
 <text x="527" y="382" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 10
 </text>
-<rect x="527" y="376" width="0" height="4" opacity="1" fill="none" stroke="#000000"/>
+<rect x="526" y="376" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
 <text x="341" y="402" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="10.483870967741936" opacity="1" fill="#000000">
 x
 </text>
 <text x="94" y="363" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 0
 </text>
+<rect x="96" y="362" width="4" height="2" opacity="1" fill="#000000" stroke="none"/>
 <text x="94" y="298" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 10
 </text>
+<rect x="96" y="297" width="4" height="2" opacity="1" fill="#000000" stroke="none"/>
 <text x="94" y="234" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 20
 </text>
+<rect x="96" y="233" width="4" height="2" opacity="1" fill="#000000" stroke="none"/>
 <text x="94" y="170" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 30
 </text>
+<rect x="96" y="169" width="4" height="2" opacity="1" fill="#000000" stroke="none"/>
 <text x="94" y="106" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 40
 </text>
-<text x="44" y="224" dy="0.5ex" text-anchor="middle" font-family="sans-serif" font-size="10.483870967741936" opacity="1" fill="#000000" transform="rotate(270, 44, 224)">
+<rect x="96" y="105" width="4" height="2" opacity="1" fill="#000000" stroke="none"/>
+<text x="44" y="224" dy="0.5ex" text-anchor="middle" font-family="sans-serif" font-size="10.483870967741936" opacity="1" fill="#000000">
 count
 </text>
 </svg>

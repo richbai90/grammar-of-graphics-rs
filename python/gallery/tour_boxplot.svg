@@ -27,35 +27,40 @@ geom_boxplot
 <rect x="336" y="124" width="39" height="41" opacity="1" fill="#595959" stroke="none"/>
 <rect x="336" y="124" width="39" height="41" opacity="1" fill="none" stroke="#595959"/>
 <polyline fill="none" opacity="1" stroke="#595959" stroke-width="2" points="336,144 375,144 "/>
+<rect x="100" y="276" width="382" height="1" opacity="1" fill="#000000" stroke="none"/>
+<rect x="99" y="52" width="1" height="224" opacity="1" fill="#000000" stroke="none"/>
 <text x="225" y="282" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 a
 </text>
-<rect x="225" y="276" width="0" height="4" opacity="1" fill="none" stroke="#000000"/>
+<rect x="224" y="276" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
 <text x="269" y="282" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 b
 </text>
-<rect x="269" y="276" width="0" height="4" opacity="1" fill="none" stroke="#000000"/>
+<rect x="268" y="276" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
 <text x="312" y="282" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 d
 </text>
-<rect x="312" y="276" width="0" height="4" opacity="1" fill="none" stroke="#000000"/>
+<rect x="311" y="276" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
 <text x="356" y="282" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 c
 </text>
-<rect x="356" y="276" width="0" height="4" opacity="1" fill="none" stroke="#000000"/>
+<rect x="355" y="276" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
 <text x="291" y="302" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="10.483870967741936" opacity="1" fill="#000000">
 x
 </text>
 <text x="94" y="266" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 0
 </text>
+<rect x="96" y="265" width="4" height="2" opacity="1" fill="#000000" stroke="none"/>
 <text x="94" y="186" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 20
 </text>
+<rect x="96" y="185" width="4" height="2" opacity="1" fill="#000000" stroke="none"/>
 <text x="94" y="105" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 40
 </text>
-<text x="44" y="164" dy="0.5ex" text-anchor="middle" font-family="sans-serif" font-size="10.483870967741936" opacity="1" fill="#000000" transform="rotate(270, 44, 164)">
+<rect x="96" y="104" width="4" height="2" opacity="1" fill="#000000" stroke="none"/>
+<text x="44" y="164" dy="0.5ex" text-anchor="middle" font-family="sans-serif" font-size="10.483870967741936" opacity="1" fill="#000000">
 y
 </text>
 </svg>

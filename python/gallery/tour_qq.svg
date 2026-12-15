@@ -2010,31 +2010,36 @@ stat_qq
 <circle cx="397" cy="78" r="3" opacity="1" fill="#595959" stroke="none" stroke-width="1"/>
 <circle cx="403" cy="76" r="3" opacity="1" fill="#595959" stroke="none" stroke-width="1"/>
 <circle cx="416" cy="67" r="3" opacity="1" fill="#595959" stroke="none" stroke-width="1"/>
+<rect x="100" y="376" width="332" height="1" opacity="1" fill="#000000" stroke="none"/>
+<rect x="99" y="52" width="1" height="324" opacity="1" fill="#000000" stroke="none"/>
 <text x="179" y="382" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 -2
 </text>
-<rect x="179" y="376" width="0" height="4" opacity="1" fill="none" stroke="#000000"/>
+<rect x="178" y="376" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
 <text x="265" y="382" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 0
 </text>
-<rect x="265" y="376" width="0" height="4" opacity="1" fill="none" stroke="#000000"/>
+<rect x="264" y="376" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
 <text x="352" y="382" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 2
 </text>
-<rect x="352" y="376" width="0" height="4" opacity="1" fill="none" stroke="#000000"/>
+<rect x="351" y="376" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
 <text x="266" y="402" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="10.483870967741936" opacity="1" fill="#000000">
 x
 </text>
 <text x="94" y="320" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 -2
 </text>
+<rect x="96" y="319" width="4" height="2" opacity="1" fill="#000000" stroke="none"/>
 <text x="94" y="221" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 0
 </text>
+<rect x="96" y="220" width="4" height="2" opacity="1" fill="#000000" stroke="none"/>
 <text x="94" y="122" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
 2
 </text>
-<text x="44" y="214" dy="0.5ex" text-anchor="middle" font-family="sans-serif" font-size="10.483870967741936" opacity="1" fill="#000000" transform="rotate(270, 44, 214)">
+<rect x="96" y="121" width="4" height="2" opacity="1" fill="#000000" stroke="none"/>
+<text x="44" y="214" dy="0.5ex" text-anchor="middle" font-family="sans-serif" font-size="10.483870967741936" opacity="1" fill="#000000">
 sample
 </text>
 </svg>

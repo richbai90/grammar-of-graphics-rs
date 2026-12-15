@@ -11,7 +11,9 @@ from typing import Any, Mapping, Sequence, Union
 __version__: str
 
 _AesValue = Union[str, int, float, bool, "AfterStat"]
-_Color = str
+# A color spec string (hex, greyNN, name) or an RGBA value — a sequence
+# of 3–4 numbers (floats in 0..=1, or ints in 0..=255).
+_Color = Union[str, Sequence[float]]
 _Number = Union[int, float]
 
 class AfterStat:
@@ -20,6 +22,64 @@ class AfterStat:
     name: str
 
     def __repr__(self) -> str: ...
+
+class Theme:
+    """A theme: one base size derives every font size and layout metric,
+    with optional chrome colors (see `theme`)."""
+
+    def __init__(
+        self,
+        base_size: float | None = None,
+        family: str | None = None,
+        title_size: float | None = None,
+        axis_title_size: float | None = None,
+        axis_text_size: float | None = None,
+        strip_text_size: float | None = None,
+        legend_title_size: float | None = None,
+        legend_text_size: float | None = None,
+        background: _Color | None = None,
+        panel_bg: _Color | None = None,
+        grid: _Color | None = None,
+        text: _Color | None = None,
+    ) -> None: ...
+
+    def __repr__(self) -> str: ...
+
+    @property
+    def base_size(self) -> float: ...
+
+    @property
+    def family(self) -> str: ...
+
+    @property
+    def title_size(self) -> float | None: ...
+
+    @property
+    def axis_title_size(self) -> float | None: ...
+
+    @property
+    def axis_text_size(self) -> float | None: ...
+
+    @property
+    def strip_text_size(self) -> float | None: ...
+
+    @property
+    def legend_title_size(self) -> float | None: ...
+
+    @property
+    def legend_text_size(self) -> float | None: ...
+
+    @property
+    def background(self) -> str | None: ...
+
+    @property
+    def panel_bg(self) -> str | None: ...
+
+    @property
+    def grid(self) -> str | None: ...
+
+    @property
+    def text(self) -> str | None: ...
 
 def figure(
     plots: Sequence[Plot],
@@ -30,11 +90,13 @@ def figure(
     title: str | None = None,
     width: int | None = None,
     height: int | None = None,
+    theme: Theme | None = None,
 ) -> Figure:
     """Compose independent plots onto one canvas: each subplot is a full
     `Plot` re-laid-out at its grid cell. `ncol`/`nrow` shape the grid
     (default: one row); `widths`/`heights` are relative weights per
-    column/row; `title` labels the figure."""
+    column/row; `title` labels the figure; `theme` styles the figure
+    chrome and every subplot."""
 
 class Figure:
     """A composed figure: independent plots arranged in a grid (see
@@ -50,6 +112,7 @@ class Figure:
         title: str | None = None,
         width: int | None = None,
         height: int | None = None,
+        theme: Theme | None = None,
     ) -> None: ...
 
     def save(
@@ -57,16 +120,40 @@ class Figure:
         path: str,
         width: int | None = None,
         height: int | None = None,
+        dpi: int | None = None,
+        physical: bool = False,
     ) -> None:
-        """Render and write to `path`: a `.svg` suffix writes SVG,
-        anything else writes PNG; width/height default to the figure's
-        configured canvas size."""
+        """Render and write to `path`: `.svg` writes SVG, `.pdf` writes
+        vector PDF (page size `px/96` inch), anything else writes PNG;
+        `width=`/`height=` override the figure's configured canvas size
+        in px at the 96 dpi reference; `dpi=` sets the PNG raster density
+        (pixels, text and layout scale by dpi/96; max 9600); `physical=`
+        tags the SVG root with pt print units."""
 
-    def png(self, width: int | None = None, height: int | None = None) -> bytes:
-        """Render to PNG bytes."""
+    def png(
+        self,
+        width: int | None = None,
+        height: int | None = None,
+        dpi: int | None = None,
+    ) -> bytes:
+        """Render to PNG bytes at `dpi=` raster density (default 96)."""
 
-    def svg(self, width: int | None = None, height: int | None = None) -> str:
-        """Render to an SVG string."""
+    def svg(
+        self,
+        width: int | None = None,
+        height: int | None = None,
+        physical: bool = False,
+    ) -> str:
+        """Render to an SVG string; `physical=` tags the root with pt
+        print units."""
+
+    def pdf(
+        self,
+        width: int | None = None,
+        height: int | None = None,
+    ) -> bytes:
+        """Render to vector PDF bytes (single page, `px/96` inch; every
+        subplot stays true vector with selectable text)."""
 
     def show(self) -> None:
         """Write a temp PNG and open it in the system browser."""
@@ -91,15 +178,26 @@ def after_stat(name: str) -> AfterStat:
     (paper §6.1), e.g. ``aes(y=after_stat("count"))``.
     """
 
+def available_schemes() -> list[str]:
+    """Every continuous color scheme name (sorted case-insensitively)
+    usable with `scale_color_cmap`/`scale_fill_cmap`/`colorbar(scheme=)`.
+    """
+
+def available_palettes() -> list[str]:
+    """Every qualitative palette name (sorted case-insensitively) usable
+    with `scale_color_brewer`/`scale_fill_brewer`.
+    """
+
 class aes:
     """An aesthetic mapping: positional args fill x then y; keyword args
     name aesthetics directly (x, y, color, fill, shape, size, alpha,
-    linetype, weight, label, group)."""
+    linetype, weight, label, group). Color/fill keyword values also
+    accept RGBA values (`Sequence[float]`)."""
 
     def __init__(
         self,
         *args: _AesValue,
-        **kwargs: _AesValue,
+        **kwargs: "_AesValue | Sequence[float]",
     ) -> None: ...
 
     def __repr__(self) -> str: ...
@@ -311,11 +409,20 @@ class Plot:
 
     def scale_fill_cmap(self, name: str) -> Plot:
         """Map the fill aesthetic through a named scientific color scheme
-        (viridis, magma, plasma, inferno, cividis, batlow, …)."""
+        (any of the registry's 48 colormaps — viridis, batlow, …)."""
 
     def scale_color_cmap(self, name: str) -> Plot:
         """Map the color aesthetic through a named scientific color
         scheme (see `scale_fill_cmap`)."""
+
+    def scale_fill_brewer(self, name: str) -> Plot:
+        """Map the fill aesthetic through a named qualitative palette
+        (ColorBrewer Set1/Set2/Dark2/…, D3 Tableau10), cycling colors for
+        excess levels."""
+
+    def scale_color_brewer(self, name: str) -> Plot:
+        """Map the color aesthetic through a named qualitative palette
+        (see `scale_fill_brewer`)."""
 
     def scale_colour_manual(self, values: Mapping[str, _Color]) -> Plot:
         """Alias for `scale_color_manual`."""
@@ -352,6 +459,30 @@ class Plot:
         y: str | None = None,
     ) -> Plot:
         """Set title and axis labels in one call."""
+
+    # -- Theme --------------------------------------------------------------
+
+    def theme(
+        self,
+        base_size: float | None = None,
+        family: str | None = None,
+        title_size: float | None = None,
+        axis_title_size: float | None = None,
+        axis_text_size: float | None = None,
+        strip_text_size: float | None = None,
+        legend_title_size: float | None = None,
+        legend_text_size: float | None = None,
+        background: _Color | None = None,
+        panel_bg: _Color | None = None,
+        grid: _Color | None = None,
+        text: _Color | None = None,
+    ) -> Plot:
+        """Set the plot theme (chainable): one `base_size=` derives every
+        font size and layout metric; per-element overrides in px win over
+        the derived sizes; chrome colors (`background=`, `panel_bg=`,
+        `grid=`, `text=`) are color specs (hex, `greyNN`, common names),
+        RGBA values, or None to blank the element (e.g. no gridlines);
+        unspecified fields keep their current values."""
 
     # -- Facets & coordinates ----------------------------------------------
 
@@ -398,17 +529,42 @@ class Plot:
     def save(
         self,
         path: str,
-        width: int = 800,
-        height: int = 600,
+        width: int | None = None,
+        height: int | None = None,
+        dpi: int | None = None,
+        physical: bool = False,
     ) -> None:
-        """Render and write to `path`: `.svg` writes SVG, anything else
-        writes PNG."""
+        """Render and write to `path`: `.svg` writes SVG, `.pdf` writes
+        vector PDF (page size `px/96` inch), anything else writes PNG;
+        `width=`/`height=` set the canvas in px at the 96 dpi reference
+        (None = the plot's configured size); `dpi=` sets the PNG raster
+        density (pixels, text and layout scale by dpi/96; max 9600);
+        `physical=` tags the SVG root with pt print units."""
 
-    def png(self, width: int = 800, height: int = 600) -> bytes:
-        """Render to PNG bytes."""
+    def png(
+        self,
+        width: int | None = None,
+        height: int | None = None,
+        dpi: int | None = None,
+    ) -> bytes:
+        """Render to PNG bytes at `dpi=` raster density (default 96)."""
 
-    def svg(self, width: int = 800, height: int = 600) -> str:
-        """Render to an SVG string."""
+    def svg(
+        self,
+        width: int | None = None,
+        height: int | None = None,
+        physical: bool = False,
+    ) -> str:
+        """Render to an SVG string; `physical=` tags the root with pt
+        print units."""
+
+    def pdf(
+        self,
+        width: int | None = None,
+        height: int | None = None,
+    ) -> bytes:
+        """Render to vector PDF bytes (single page, `px/96` inch; text
+        stays embedded as selectable glyphs)."""
 
     def show(self) -> None:
         """Render to a temp file and open it in the system browser."""
@@ -421,7 +577,7 @@ class Plot:
 
     def _repr_html_(self) -> str:
         """Jupyter display hook: inline SVG markup (marimo checks this
-        first)."""
+        first); dense plots embed a compact PNG data URL instead."""
 
     def _repr_mimebundle_(
         self,
@@ -429,7 +585,9 @@ class Plot:
         exclude: Sequence[str] | None = None,
     ) -> dict[str, Any]:
         """Rich-display mime bundle: SVG and PNG renditions filtered by
-        include/exclude; falls back to text/plain when empty."""
+        include/exclude; falls back to text/plain when empty. Dense
+        compositions serve only the compact PNG (see the plot bundle
+        docs)."""
 
     def __repr__(self) -> str:
         """One-line summary of the spec."""

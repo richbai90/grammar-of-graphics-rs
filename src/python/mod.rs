@@ -14,18 +14,199 @@ use pyo3::exceptions::{PyIOError, PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyBytes, PyCapsule, PyDict, PyFloat, PyInt, PyList, PyString, PyTuple};
 
-use crate::build::{ImageSpec, LegendScheme, PlotSpec, build, parse_color};
+use crate::build::{BuiltPlot, ImageSpec, LegendScheme, PlotSpec, build};
 use crate::coord::{Coord, ThetaAxis};
+
+/// Notebook display: cap on the SVG rendition handed to frontends. A
+/// dense plot carries one DOM node per mark (a 100k-point scatter ≈
+/// 9 MB of SVG that browsers parse for seconds); above this size the
+/// mime bundle serves the compact PNG instead (crisp vector display
+/// stays available via `plot.svg()` or by excluding `image/png`).
+const SVG_MIME_LIMIT: usize = 1_500_000;
+/// Rough serialized SVG bytes per mark, used to decide the fallback
+/// without rendering the SVG first.
+const SVG_BYTES_PER_MARK: usize = 96;
+
+/// Estimate the serialized SVG byte size of a built plot: each mark is
+/// one DOM node of roughly `SVG_BYTES_PER_MARK` bytes in the backend
+/// output. The display hooks use this to fall back to PNG for dense
+/// plots without paying the SVG serialization first.
+fn svg_size_estimate(built: &BuiltPlot) -> usize {
+    let marks: usize = built
+        .layers
+        .iter()
+        .map(|l| {
+            l.panels
+                .iter()
+                .flatten()
+                .map(|md| md.x.len().max(md.y.len()))
+                .sum::<usize>()
+        })
+        .sum();
+    marks * SVG_BYTES_PER_MARK + 4096
+}
+
+/// Standard base64 (RFC 4648, padded) for PNG data URLs in the display
+/// hooks, without adding an encoding dependency.
+fn base64_encode(data: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
+    for chunk in data.chunks(3) {
+        let b0 = chunk[0];
+        let b1 = chunk.get(1).copied().unwrap_or(0);
+        let b2 = chunk.get(2).copied().unwrap_or(0);
+        let n = (u32::from(b0) << 16) | (u32::from(b1) << 8) | u32::from(b2);
+        out.push(TABLE[(n >> 18) as usize & 63] as char);
+        out.push(TABLE[(n >> 12) as usize & 63] as char);
+        out.push(if chunk.len() > 1 {
+            TABLE[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[n as usize & 63] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
 use crate::data::{Column, DType, Data};
 use crate::error::GogError;
 use crate::facet::Facet;
-use crate::figure::{FigureSpec, render_figure_png, render_figure_svg};
+use crate::figure::{FigureSpec, render_figure_pdf, render_figure_png, render_figure_svg};
 use crate::geom::{Geom, GeomKind};
 use crate::layer::Layer;
 use crate::mapping::{AesSpec, Aesthetic, Mapping, Value};
 use crate::position::PositionKind;
-use crate::scale::{Palette, Scale, ScaleLimits, Transform};
+use crate::scale::{Palette, Rgba, Scale, ScaleLimits, Transform};
 use crate::stat::{StatKind, StatParams};
+use crate::theme::{ChromeColor, ThemeSpec};
+
+/// Maximum raster density: pixels grow dpi², so this bounds memory.
+const MAX_DPI: u32 = 9600;
+
+/// Validate an optional dpi parameter (positive, ≤ [`MAX_DPI`]).
+fn check_dpi(dpi: Option<u32>) -> PyResult<()> {
+    match dpi {
+        None => Ok(()),
+        Some(0) => Err(PyValueError::new_err("dpi must be positive")),
+        Some(d) if d > MAX_DPI => Err(PyValueError::new_err(format!(
+            "dpi must be at most {MAX_DPI} (pixels grow with dpi²)"
+        ))),
+        Some(_) => Ok(()),
+    }
+}
+
+/// Canonical `#RRGGBB(AA)` hex string from a Python sequence of 3–4
+/// numbers (an RGBA value): floats must lie in [0, 1]; ints in [0, 255]
+/// are scaled from the CSS convention (bools rejected).
+fn py_rgba_hex(field: &str, value: &Bound<'_, PyAny>) -> PyResult<String> {
+    let items: Vec<Bound<'_, PyAny>> = value.try_iter()?.collect::<PyResult<_>>()?;
+    if items.len() != 3 && items.len() != 4 {
+        return Err(PyValueError::new_err(format!(
+            "{field} as an RGBA value takes 3 or 4 numbers, got {}",
+            items.len()
+        )));
+    }
+    let mut out = Vec::with_capacity(4);
+    for item in &items {
+        if item.is_instance_of::<PyBool>() {
+            return Err(PyValueError::new_err(format!(
+                "{field}: color components must be numbers, not bools"
+            )));
+        }
+        let channel = if let Ok(n) = item.extract::<i64>() {
+            if !(0..=255).contains(&n) {
+                return Err(PyValueError::new_err(format!(
+                    "{field}: integer color components must be in 0..=255, got {n}"
+                )));
+            }
+            n as f64 / 255.0
+        } else {
+            let f = item.extract::<f64>().map_err(|_| {
+                PyValueError::new_err(format!("{field}: color components must be numbers"))
+            })?;
+            if !(0.0..=1.0).contains(&f) {
+                return Err(PyValueError::new_err(format!(
+                    "{field}: float color components must be in 0.0..=1.0, got {f}"
+                )));
+            }
+            f
+        };
+        out.push(channel);
+    }
+    let to8 = |f: f64| (f * 255.0).round() as u8;
+    let hex = if out.len() == 3 || out.last() == Some(&1.0) {
+        format!("#{:02X}{:02X}{:02X}", to8(out[0]), to8(out[1]), to8(out[2]))
+    } else {
+        format!(
+            "#{:02X}{:02X}{:02X}{:02X}",
+            to8(out[0]),
+            to8(out[1]),
+            to8(out[2]),
+            to8(out[3])
+        )
+    };
+    Ok(hex)
+}
+
+/// A concrete color from any accepted spec: a color string (hex, greyNN,
+/// name) or an RGBA value sequence. Python `None` is rejected here (it
+/// blanks whole theme elements, which a per-level color cannot).
+fn py_color_rgba(field: &str, value: &Bound<'_, PyAny>) -> PyResult<Rgba> {
+    if value.is_none() {
+        return Err(PyValueError::new_err(format!(
+            "{field}: None blanks a theme element; manual colors need a concrete value"
+        )));
+    }
+    let spec = match value.extract::<String>() {
+        Ok(s) => s,
+        Err(_) => py_rgba_hex(field, value)?,
+    };
+    crate::build::parse_color(&spec).map_err(|e| PyValueError::new_err(format!("{field}: {e}")))
+}
+
+/// One theme element's color setting: Python `None` (or "none"/"blank")
+/// blanks the element; a color string or RGBA value sets the color.
+/// One theme element's color setting: Python `None` (or "none"/"blank")
+/// blanks the element; a color string or RGBA value sets the color.
+fn py_chrome_color(field: &str, value: &Bound<'_, PyAny>) -> PyResult<Option<ChromeColor>> {
+    if value.is_none() {
+        return Ok(Some(ChromeColor::Blank));
+    }
+    if let Ok(s) = value.extract::<String>() {
+        let lower = s.trim().to_lowercase();
+        if lower == "none" || lower == "blank" {
+            return Ok(Some(ChromeColor::Blank));
+        }
+        crate::build::parse_color(&s)
+            .map_err(|e| PyValueError::new_err(format!("theme {field}: {e}")))?;
+        return Ok(Some(ChromeColor::Spec(s)));
+    }
+    Ok(Some(ChromeColor::Spec(py_rgba_hex(
+        &format!("theme {field}"),
+        value,
+    )?)))
+}
+
+/// An optional theme color parameter (omitted = unspecified).
+fn chrome_opt(field: &str, value: Option<&Bound<'_, PyAny>>) -> PyResult<Option<ChromeColor>> {
+    match value {
+        None => Ok(None),
+        Some(v) => py_chrome_color(field, v),
+    }
+}
+
+/// The raw color setting for a getter: `None` (unset), `"none"`
+/// (blanked), or the spec string.
+fn chrome_setting(setting: &Option<ChromeColor>) -> Option<String> {
+    match setting {
+        None => None,
+        Some(ChromeColor::Blank) => Some("none".into()),
+        Some(ChromeColor::Spec(s)) => Some(s.clone()),
+    }
+}
 
 /// Map crate errors onto Python exception types.
 impl From<GogError> for PyErr {
@@ -69,6 +250,26 @@ pub fn after_stat(name: String) -> PyAfterStat {
     PyAfterStat { name }
 }
 
+/// Every continuous color scheme name usable with `scale_color_cmap`,
+/// `scale_fill_cmap`, and `colorbar(scheme=)`, sorted case-insensitively.
+#[pyfunction]
+pub fn available_schemes() -> Vec<String> {
+    Palette::available_schemes()
+        .into_iter()
+        .map(str::to_string)
+        .collect()
+}
+
+/// Every qualitative palette name usable with `scale_color_brewer` and
+/// `scale_fill_brewer`, sorted case-insensitively.
+#[pyfunction]
+pub fn available_palettes() -> Vec<String> {
+    Palette::available_palettes()
+        .into_iter()
+        .map(str::to_string)
+        .collect()
+}
+
 /// An aesthetic mapping built by `aes()`: positional arguments fill
 /// `x` then `y`; keyword arguments name aesthetics directly. String
 /// values are column names (or `..name..` after-stat references),
@@ -105,6 +306,20 @@ fn value_to_spec(value: Bound<'_, PyAny>) -> PyResult<AesSpec> {
         "unsupported aesthetic value of type {} in aes(); expected a string, number, bool or after_stat()",
         value.get_type().name()?
     )))
+}
+
+/// An aesthetic constant: for the color/fill aesthetics a 3–4-number
+/// sequence is an RGBA value (canonicalized to hex so the core's
+/// `Value::Str` pipeline parses it); everything else flows through
+/// `value_to_spec` unchanged.
+fn const_spec(aes: Aesthetic, value: &Bound<'_, PyAny>) -> PyResult<AesSpec> {
+    if matches!(aes, Aesthetic::Color | Aesthetic::Fill)
+        && !value.is_instance_of::<PyString>()
+        && value.try_iter().is_ok()
+    {
+        return Ok(AesSpec::Const(Value::Str(py_rgba_hex(aes.name(), value)?)));
+    }
+    value_to_spec(value.clone())
 }
 
 /// Layer parameters that are not aesthetics.
@@ -180,7 +395,7 @@ fn kwargs_to_layer(
                     let aes = Aesthetic::parse(&name).ok_or_else(|| {
                         PyValueError::new_err(format!("unknown aesthetic {name:?} in layer kwargs"))
                     })?;
-                    mapping.set(aes, value_to_spec(value.clone())?);
+                    mapping.set(aes, const_spec(aes, &value)?);
                     let _ = py;
                 }
             }
@@ -211,7 +426,7 @@ impl PyAes {
                 let aes = Aesthetic::parse(&name).ok_or_else(|| {
                     PyValueError::new_err(format!("unknown aesthetic {name:?} in aes()"))
                 })?;
-                mapping.set(aes, value_to_spec(value.clone())?);
+                mapping.set(aes, const_spec(aes, &value)?);
             }
         }
         Ok(PyAes { mapping })
@@ -384,25 +599,38 @@ fn ndarray_shape(obj: &Bound<'_, PyAny>) -> PyResult<Option<Vec<usize>>> {
     })?))
 }
 
-/// Interpret a 1-D/2-D ndarray as plot data: 1-D becomes a single ``value``
-/// column; 2-D becomes the image long format (``x`` = column index, ``y``
-/// = row index, ``value`` = intensity) so `geom_raster` renders it the way
-/// matplotlib's imshow does.
+/// Interpret a 1-D/2-D ndarray as plot data: 1-D becomes ``index`` (row
+/// position 0..n) + ``value`` columns so position geoms plot it
+/// matplotlib-style (x = index, y = value); 2-D becomes the image long
+/// format (``x`` = column index, ``y`` = row index, ``value`` = intensity)
+/// so `geom_raster` renders it the way matplotlib's imshow does.
 fn ndarray_to_data(obj: &Bound<'_, PyAny>, shape: &[usize]) -> PyResult<Data> {
     match shape.len() {
         1 => {
             let list = obj.call_method0("tolist")?;
             let items: Vec<Bound<'_, PyAny>> = list.extract()?;
             let col = list_to_column(&items)?;
-            Data::from_columns(vec![("value".into(), col)]).map_err(PyErr::from)
+            one_dim_data(col)
         }
         2 => Ok(image_long_data(obj)?.0),
         other => Err(PyTypeError::new_err(format!(
-            "unsupported ndarray dimensionality ({other}); a 1-D array becomes a \
-             \"value\" column, a 2-D array is treated as an image (x=column, y=row, \
-             value=intensity), and 3-D RGB arrays belong in geom_raster(image=...)"
+            "unsupported ndarray dimensionality ({other}); a 1-D array becomes \
+             \"index\"/\"value\" columns, a 2-D array is treated as an image \
+             (x=column, y=row, value=intensity), and 3-D RGB arrays belong in \
+             geom_raster(image=...)"
         ))),
     }
+}
+
+/// Frame a 1-D array as plot data: ``index`` = row position 0..n (the x
+/// matplotlib uses for a bare vector) and ``value`` = the samples.
+fn one_dim_data(col: Column) -> PyResult<Data> {
+    let indices: Vec<f64> = (0..col.len()).map(|i| i as f64).collect();
+    Data::from_columns(vec![
+        ("index".into(), Column::float(indices)),
+        ("value".into(), col),
+    ])
+    .map_err(PyErr::from)
 }
 
 /// Convert a 2-D numeric array (ndarray or nested sequence) into the image
@@ -601,7 +829,7 @@ fn classify_image_input(obj: &Bound<'_, PyAny>, flip: bool) -> PyResult<ImageInp
 }
 
 /// Top-level Python sequence (list/tuple), symmetric with ndarrays:
-/// 1-D becomes a single ``value`` column; a 2-D nested numeric list is
+/// 1-D becomes ``index``/``value`` columns; a 2-D nested numeric list is
 /// treated as an image.
 fn sequence_to_data(obj: &Bound<'_, PyAny>) -> PyResult<Data> {
     let items: Vec<Bound<'_, PyAny>> = obj.extract()?;
@@ -612,7 +840,7 @@ fn sequence_to_data(obj: &Bound<'_, PyAny>) -> PyResult<Data> {
         return Ok(image_long_data(obj)?.0);
     }
     let col = list_to_column(&items)?;
-    Data::from_columns(vec![("value".into(), col)]).map_err(PyErr::from)
+    one_dim_data(col)
 }
 
 /// Accept anything exposing the Arrow C stream interface (polars, pandas
@@ -655,6 +883,203 @@ fn py_to_data(obj: &Bound<'_, PyAny>) -> PyResult<Data> {
         "unsupported data type {}; pass a DataFrame with __arrow_c_stream__ (polars, pandas, pyarrow), a dict of columns, or a 1-D/2-D array",
         obj.get_type().name()?
     )))
+}
+
+// ---------------------------------------------------------------------------
+// Theme
+// ---------------------------------------------------------------------------
+
+/// Apply partial theme options onto a theme: unspecified fields keep
+/// their current values. Chrome colors (`background`, `panel_bg`, `grid`,
+/// `text`) arrive as parsed [`ChromeColor`] settings (a color spec or
+/// blank); bad values already failed in `py_chrome_color` at chain time.
+#[allow(clippy::too_many_arguments)]
+fn apply_theme_opts(
+    theme: &mut ThemeSpec,
+    base_size: Option<f64>,
+    family: Option<String>,
+    title_size: Option<f64>,
+    axis_title_size: Option<f64>,
+    axis_text_size: Option<f64>,
+    strip_text_size: Option<f64>,
+    legend_title_size: Option<f64>,
+    legend_text_size: Option<f64>,
+    background: Option<ChromeColor>,
+    panel_bg: Option<ChromeColor>,
+    grid: Option<ChromeColor>,
+    text: Option<ChromeColor>,
+) -> PyResult<()> {
+    if let Some(v) = base_size {
+        theme.base_size = v;
+    }
+    if let Some(v) = family {
+        theme.family = v;
+    }
+    if title_size.is_some() {
+        theme.title_size = title_size;
+    }
+    if axis_title_size.is_some() {
+        theme.axis_title_size = axis_title_size;
+    }
+    if axis_text_size.is_some() {
+        theme.axis_text_size = axis_text_size;
+    }
+    if strip_text_size.is_some() {
+        theme.strip_text_size = strip_text_size;
+    }
+    if legend_title_size.is_some() {
+        theme.legend_title_size = legend_title_size;
+    }
+    if legend_text_size.is_some() {
+        theme.legend_text_size = legend_text_size;
+    }
+    for (color, slot) in [
+        (&background, &mut theme.background),
+        (&panel_bg, &mut theme.panel_bg),
+        (&grid, &mut theme.grid),
+        (&text, &mut theme.text),
+    ] {
+        if let Some(setting) = color {
+            *slot = Some(setting.clone());
+        }
+    }
+    Ok(())
+}
+
+/// A theme: one base size derives every font size and layout metric
+/// (ggplot2 `theme_gray` style), with optional per-element overrides in
+/// px. Unspecified fields keep their current values.
+#[pyclass(name = "Theme")]
+#[derive(Clone)]
+pub struct PyTheme {
+    pub spec: ThemeSpec,
+}
+
+#[pymethods]
+impl PyTheme {
+    #[new]
+    #[pyo3(signature = (
+        base_size=None,
+        family=None,
+        title_size=None,
+        axis_title_size=None,
+        axis_text_size=None,
+        strip_text_size=None,
+        legend_title_size=None,
+        legend_text_size=None,
+        background=None,
+        panel_bg=None,
+        grid=None,
+        text=None,
+    ))]
+    #[doc = "Create a theme: `base_size=` derives all sizes (default 12 px @ 96 dpi); per-element overrides (`title_size=`, `axis_title_size=`, `axis_text_size=`, `strip_text_size=`, `legend_title_size=`, `legend_text_size=`) are px values that win over the derived sizes; `family=` sets the font family. Chrome colors (`background=` canvas, `panel_bg=` panel fill, `grid=` gridlines, `text=` chrome text) are color specs (hex like `#RRGGBB`/`#RRGGBBAA`, `greyNN`, a common color name, or an RGBA value — a 3/4-number sequence with floats in 0..=1 or ints in 0..=255); `None` (or the string \"none\") blanks the element (no gridlines, transparent panel/canvas, invisible text)."]
+    #[allow(clippy::too_many_arguments)]
+    fn new(
+        base_size: Option<f64>,
+        family: Option<String>,
+        title_size: Option<f64>,
+        axis_title_size: Option<f64>,
+        axis_text_size: Option<f64>,
+        strip_text_size: Option<f64>,
+        legend_title_size: Option<f64>,
+        legend_text_size: Option<f64>,
+        background: Option<&Bound<'_, PyAny>>,
+        panel_bg: Option<&Bound<'_, PyAny>>,
+        grid: Option<&Bound<'_, PyAny>>,
+        text: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<Self> {
+        let mut spec = ThemeSpec::default();
+        apply_theme_opts(
+            &mut spec,
+            base_size,
+            family,
+            title_size,
+            axis_title_size,
+            axis_text_size,
+            strip_text_size,
+            legend_title_size,
+            legend_text_size,
+            chrome_opt("background", background)?,
+            chrome_opt("panel_bg", panel_bg)?,
+            chrome_opt("grid", grid)?,
+            chrome_opt("text", text)?,
+        )?;
+        spec.validate().map_err(PyErr::from)?;
+        Ok(PyTheme { spec })
+    }
+
+    #[getter]
+    fn base_size(&self) -> f64 {
+        self.spec.base_size
+    }
+
+    #[getter]
+    fn family(&self) -> &str {
+        &self.spec.family
+    }
+
+    #[getter]
+    fn title_size(&self) -> Option<f64> {
+        self.spec.title_size
+    }
+
+    #[getter]
+    fn axis_title_size(&self) -> Option<f64> {
+        self.spec.axis_title_size
+    }
+
+    #[getter]
+    fn axis_text_size(&self) -> Option<f64> {
+        self.spec.axis_text_size
+    }
+
+    #[getter]
+    fn strip_text_size(&self) -> Option<f64> {
+        self.spec.strip_text_size
+    }
+
+    #[getter]
+    fn legend_title_size(&self) -> Option<f64> {
+        self.spec.legend_title_size
+    }
+
+    #[getter]
+    fn legend_text_size(&self) -> Option<f64> {
+        self.spec.legend_text_size
+    }
+
+    #[getter]
+    fn background(&self) -> Option<String> {
+        chrome_setting(&self.spec.background)
+    }
+
+    #[getter]
+    fn panel_bg(&self) -> Option<String> {
+        chrome_setting(&self.spec.panel_bg)
+    }
+
+    #[getter]
+    fn grid(&self) -> Option<String> {
+        chrome_setting(&self.spec.grid)
+    }
+
+    #[getter]
+    fn text(&self) -> Option<String> {
+        chrome_setting(&self.spec.text)
+    }
+
+    /// Return a one-line summary of the theme.
+    fn __repr__(&self) -> String {
+        format!(
+            "<gog.Theme: base_size={}, family={:?}, chrome=({},{},{},{})>",
+            self.spec.base_size,
+            self.spec.family,
+            chrome_setting(&self.spec.background).unwrap_or_else(|| "default".into()),
+            chrome_setting(&self.spec.panel_bg).unwrap_or_else(|| "default".into()),
+            chrome_setting(&self.spec.grid).unwrap_or_else(|| "default".into()),
+            chrome_setting(&self.spec.text).unwrap_or_else(|| "default".into())
+        )
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -755,7 +1180,7 @@ where
 impl PyPlot {
     #[new]
     #[pyo3(signature = (data=None, mapping=None))]
-    #[doc = "Create a plot from a dataset and a default `aes` mapping; data may be any `__arrow_c_stream__` object, a dict of columns (1-D arrays accepted), or a 1-D/2-D ndarray."]
+    #[doc = "Create a plot from a dataset and a default `aes` mapping; data may be any `__arrow_c_stream__` object, a dict of columns (1-D arrays accepted), or a 1-D/2-D ndarray. A 1-D ndarray or list plots as x = row index, y = value (unless aesthetics are mapped explicitly)."]
     fn new(data: Option<&Bound<'_, PyAny>>, mapping: Option<&Bound<'_, PyAny>>) -> PyResult<Self> {
         let mut spec = PlotSpec::default();
         if let Some(d) = data {
@@ -1307,9 +1732,9 @@ impl PyPlot {
 
     #[pyo3(signature = (position=None, scheme=None, height=None, width=None))]
     /// Configure the colorbar (continuous legend): `position=` "right"
-    /// (default), "left", or "none" (hide all legends); `scheme=` a named
-    /// color scheme for the fill aesthetic (viridis, magma, plasma,
-    /// inferno, cividis) — equivalent to `scale_fill_cmap`; `height=` and
+    /// (default), "left", or "none" (hide all legends); `scheme=` any of
+    /// the registry's color schemes for the fill aesthetic — equivalent to
+    /// `scale_fill_cmap` (see `gog.available_schemes()`); `height=` and
     /// `width=` take dual-unit values: a value ≤ 1.0 is a fraction of the
     /// total figure height (resp. width), a value > 1.0 is absolute
     /// pixels (truncated). Defaults: height 1.0 (full panel height),
@@ -1336,12 +1761,8 @@ impl PyPlot {
             };
         }
         if let Some(name) = scheme.as_deref() {
-            let palette = Palette::named(name).ok_or_else(|| {
-                PyValueError::new_err(format!(
-                    "unknown color scheme {name:?}; available: {}",
-                    Palette::named_schemes().join(", ")
-                ))
-            })?;
+            let palette = Palette::named(name)
+                .ok_or_else(|| PyValueError::new_err(crate::scale::unknown_scheme(name)))?;
             with_scale(&mut spec, Aesthetic::Fill, |s| {
                 s.palette = palette.clone();
             });
@@ -1365,16 +1786,32 @@ impl PyPlot {
     }
 
     #[pyo3(signature = (name))]
-    /// Map the fill aesthetic through a named multi-stop color scheme
-    /// (viridis, magma, plasma, inferno, cividis).
+    /// Map the fill aesthetic through a named multi-stop color scheme —
+    /// any of the registry's schemes (see `gog.available_schemes()`).
     fn scale_fill_cmap(&self, py: Python<'_>, name: String) -> PyResult<Py<PyPlot>> {
         self.with_cmap(py, Aesthetic::Fill, &name)
     }
 
     #[pyo3(signature = (name))]
-    /// Map the color aesthetic through a named multi-stop color scheme.
+    /// Map the color aesthetic through a named multi-stop color scheme
+    /// (see `scale_fill_cmap`).
     fn scale_color_cmap(&self, py: Python<'_>, name: String) -> PyResult<Py<PyPlot>> {
         self.with_cmap(py, Aesthetic::Color, &name)
+    }
+
+    #[pyo3(signature = (name))]
+    /// Map the fill aesthetic through a named qualitative palette
+    /// (ColorBrewer Set1/Set2/Dark2/..., D3 Tableau10; see
+    /// `gog.available_palettes()`), cycling colors for excess levels.
+    fn scale_fill_brewer(&self, py: Python<'_>, name: String) -> PyResult<Py<PyPlot>> {
+        self.with_brewer(py, Aesthetic::Fill, &name)
+    }
+
+    #[pyo3(signature = (name))]
+    /// Map the color aesthetic through a named qualitative palette
+    /// (see `scale_fill_brewer`).
+    fn scale_color_brewer(&self, py: Python<'_>, name: String) -> PyResult<Py<PyPlot>> {
+        self.with_brewer(py, Aesthetic::Color, &name)
     }
 
     #[pyo3(signature = (limits=None, breaks=None, labels=None, name=None))]
@@ -1576,6 +2013,65 @@ impl PyPlot {
         Py::new(py, PyPlot { spec })
     }
 
+    // -- Theme ---------------------------------------------------------------
+
+    #[pyo3(signature = (
+        base_size=None,
+        family=None,
+        title_size=None,
+        axis_title_size=None,
+        axis_text_size=None,
+        strip_text_size=None,
+        legend_title_size=None,
+        legend_text_size=None,
+        background=None,
+        panel_bg=None,
+        grid=None,
+        text=None,
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    /// Set the plot theme (chainable): one `base_size=` derives every font
+    /// size and layout metric; per-element overrides in px win over the
+    /// derived sizes; chrome colors (`background=`, `panel_bg=`, `grid=`,
+    /// `text=`) are color specs (hex, `greyNN`, or common names); other
+    /// unspecified fields keep their current values.
+    fn theme(
+        &self,
+        py: Python<'_>,
+        base_size: Option<f64>,
+        family: Option<String>,
+        title_size: Option<f64>,
+        axis_title_size: Option<f64>,
+        axis_text_size: Option<f64>,
+        strip_text_size: Option<f64>,
+        legend_title_size: Option<f64>,
+        legend_text_size: Option<f64>,
+        background: Option<&Bound<'_, PyAny>>,
+        panel_bg: Option<&Bound<'_, PyAny>>,
+        grid: Option<&Bound<'_, PyAny>>,
+        text: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<Py<PyPlot>> {
+        let mut spec = self.spec.clone();
+        apply_theme_opts(
+            &mut spec.theme,
+            base_size,
+            family,
+            title_size,
+            axis_title_size,
+            axis_text_size,
+            strip_text_size,
+            legend_title_size,
+            legend_text_size,
+            chrome_opt("background", background)?,
+            chrome_opt("panel_bg", panel_bg)?,
+            chrome_opt("grid", grid)?,
+            chrome_opt("text", text)?,
+        )?;
+        spec.theme.validate().map_err(PyErr::from)?;
+        let _ = py;
+        Py::new(py, PyPlot { spec })
+    }
+
     // -- Annotations ----------------------------------------------------------
 
     #[pyo3(signature = (data, xmin, xmax, ymin, ymax))]
@@ -1605,20 +2101,40 @@ impl PyPlot {
 
     // -- Output -------------------------------------------------------------
 
-    #[pyo3(signature = (path, width=800, height=600))]
-    /// Render and write to `path`: `.svg` writes SVG, anything else
-    /// writes PNG. `width=`/`height=` set the canvas in pixels.
-    fn save(&self, py: Python<'_>, path: String, width: u32, height: u32) -> PyResult<()> {
+    #[pyo3(signature = (path, width=None, height=None, dpi=None, physical=false))]
+    /// Render and write to `path`: `.svg` writes SVG, `.pdf` writes
+    /// vector PDF (page size `px/96` inch, no dpi knob), anything else
+    /// writes PNG. `width=`/`height=` set the canvas in px at the 96 dpi
+    /// reference (None = the plot's configured size); `physical=` tags
+    /// the SVG root with pt print units; `dpi=` sets the PNG raster
+    /// density (pixels, text and layout scale by dpi/96, physical size
+    /// stays px/96 inch; max 9600).
+    fn save(
+        &self,
+        py: Python<'_>,
+        path: String,
+        width: Option<u32>,
+        height: Option<u32>,
+        dpi: Option<u32>,
+        physical: bool,
+    ) -> PyResult<()> {
+        check_dpi(dpi)?;
+        if width == Some(0) || height == Some(0) {
+            return Err(PyValueError::new_err("width/height must be positive"));
+        }
         let spec = self.render_spec(width, height);
         let is_svg = path.ends_with(".svg");
+        let is_pdf = path.ends_with(".pdf");
         let path2 = path.clone();
         let bytes = py
             .detach(move || -> Result<Vec<u8>, GogError> {
                 let built = build(&spec)?;
                 if is_svg {
-                    Ok(crate::render::render_svg(&built)?.into_bytes())
+                    Ok(crate::render::render_svg(&built, physical)?.into_bytes())
+                } else if is_pdf {
+                    crate::render::render_pdf(&built)
                 } else {
-                    Ok(crate::render::render_png(&built)?)
+                    crate::render::render_png(&built, dpi.unwrap_or(96))
                 }
             })
             .map_err(PyErr::from)?;
@@ -1627,25 +2143,71 @@ impl PyPlot {
         Ok(())
     }
 
-    #[pyo3(signature = (width=800, height=600))]
-    /// Render to PNG bytes at `width=` × `height=` pixels (GIL released).
-    fn png<'py>(&self, py: Python<'py>, width: u32, height: u32) -> PyResult<Bound<'py, PyBytes>> {
+    #[pyo3(signature = (width=None, height=None))]
+    /// Render to vector PDF bytes (single page, `px/96` inch; text stays
+    /// embedded as selectable glyphs; see `save` for the size
+    /// semantics). The GIL is released during rendering.
+    fn pdf<'py>(
+        &self,
+        py: Python<'py>,
+        width: Option<u32>,
+        height: Option<u32>,
+    ) -> PyResult<Bound<'py, PyBytes>> {
+        if width == Some(0) || height == Some(0) {
+            return Err(PyValueError::new_err("width/height must be positive"));
+        }
         let spec = self.render_spec(width, height);
         let bytes = py.detach(move || -> Result<Vec<u8>, GogError> {
             let built = build(&spec)?;
-            crate::render::render_png(&built)
+            crate::render::render_pdf(&built)
         })?;
         Ok(PyBytes::new(py, &bytes))
     }
 
-    #[pyo3(signature = (width=800, height=600))]
-    /// Render to an SVG string (GIL released).
-    fn svg(&self, py: Python<'_>, width: u32, height: u32) -> PyResult<String> {
+    #[pyo3(signature = (width=None, height=None, dpi=None))]
+    /// Render to PNG bytes at `width=` × `height=` px (None = the plot's
+    /// configured size) and `dpi=` raster density (default 96; pixels,
+    /// text and layout scale by dpi/96; max 9600). The GIL is released
+    /// during rendering.
+    fn png<'py>(
+        &self,
+        py: Python<'py>,
+        width: Option<u32>,
+        height: Option<u32>,
+        dpi: Option<u32>,
+    ) -> PyResult<Bound<'py, PyBytes>> {
+        check_dpi(dpi)?;
+        if width == Some(0) || height == Some(0) {
+            return Err(PyValueError::new_err("width/height must be positive"));
+        }
+        let spec = self.render_spec(width, height);
+        let bytes = py.detach(move || -> Result<Vec<u8>, GogError> {
+            let built = build(&spec)?;
+            crate::render::render_png(&built, dpi.unwrap_or(96))
+        })?;
+        Ok(PyBytes::new(py, &bytes))
+    }
+
+    #[pyo3(signature = (width=None, height=None, physical=false))]
+    /// Render to an SVG string at `width=` × `height=` px (None = the
+    /// plot's configured size); `physical=` tags the root with pt print
+    /// units (px × 72/96) so the document embeds at px/96 inch. The GIL
+    /// is released during rendering.
+    fn svg(
+        &self,
+        py: Python<'_>,
+        width: Option<u32>,
+        height: Option<u32>,
+        physical: bool,
+    ) -> PyResult<String> {
+        if width == Some(0) || height == Some(0) {
+            return Err(PyValueError::new_err("width/height must be positive"));
+        }
         let spec = self.render_spec(width, height);
         let svg = py
             .detach(move || -> Result<String, GogError> {
                 let built = build(&spec)?;
-                crate::render::render_svg(&built)
+                crate::render::render_svg(&built, physical)
             })
             .map_err(PyErr::from)?;
         Ok(svg)
@@ -1655,7 +2217,10 @@ impl PyPlot {
     /// Render the plot, write it to a temp file and open it in the system
     /// browser (for non-Jupyter use).
     fn show(&self, py: Python<'_>) -> PyResult<()> {
-        let bytes: Vec<u8> = self.png(py, 1024, 768)?.as_bytes().to_vec();
+        let bytes: Vec<u8> = self
+            .png(py, Some(1024), Some(768), None)?
+            .as_bytes()
+            .to_vec();
         let dir = std::env::temp_dir().join("gog-show");
         std::fs::create_dir_all(&dir).map_err(|e| PyIOError::new_err(e.to_string()))?;
         let path = dir.join(format!("plot-{}.png", std::process::id()));
@@ -1669,25 +2234,48 @@ impl PyPlot {
         Ok(())
     }
 
-    /// Jupyter display hook: PNG bytes.
+    /// Jupyter display hook: PNG bytes (logical size, no dpi scaling).
     fn _repr_png_<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
-        self.png(py, 640, 480)
+        self.png(py, Some(640), Some(480), None)
     }
 
-    /// Jupyter display hook: SVG markup.
+    /// Jupyter display hook: SVG markup (logical size).
     fn _repr_svg_(&self, py: Python<'_>) -> PyResult<String> {
-        self.svg(py, 640, 480)
+        self.svg(py, Some(640), Some(480), false)
     }
 
-    /// Jupyter display hook: inline SVG markup (marimo checks this first).
+    /// Jupyter display hook: inline SVG markup (marimo checks this
+    /// first). Dense plots embed the compact PNG as a data URL instead —
+    /// a 100k-mark SVG is ~9 MB that browsers parse for seconds, while
+    /// the PNG is ~50 KB and instant.
     fn _repr_html_(&self, py: Python<'_>) -> PyResult<String> {
-        self.svg(py, 640, 480)
+        let spec = self.render_spec(Some(640), Some(480));
+        let html = py
+            .detach(move || -> Result<String, GogError> {
+                let built = build(&spec)?;
+                if svg_size_estimate(&built) <= SVG_MIME_LIMIT {
+                    return crate::render::render_svg(&built, false);
+                }
+                let png = crate::render::render_png(&built, 96)?;
+                Ok(format!(
+                    "<img src=\"data:image/png;base64,{}\" width=\"{}\" height=\"{}\"/>",
+                    base64_encode(&png),
+                    built.width,
+                    built.height
+                ))
+            })
+            .map_err(PyErr::from)?;
+        Ok(html)
     }
 
     #[pyo3(signature = (include=None, exclude=None))]
     /// Rich-display mime bundle: SVG and PNG renditions at 640×480,
     /// filtered by `include`/`exclude` lists of mime strings; falls back
-    /// to `text/plain` when nothing survives the filter.
+    /// to `text/plain` when nothing survives the filter. Dense plots
+    /// (many marks — the serialized SVG would exceed the display size
+    /// cap) serve only the compact PNG, so notebook frontends never
+    /// parse megabyte-scale SVGs; exclude `image/png` or call `svg()`
+    /// explicitly to force the vector rendition.
     fn _repr_mimebundle_<'py>(
         &self,
         py: Python<'py>,
@@ -1705,12 +2293,41 @@ impl PyPlot {
                 .unwrap_or(false);
             inc && !exc
         };
+        let svg_wanted = wanted("image/svg+xml");
+        let png_wanted = wanted("image/png");
         let bundle = PyDict::new(py);
-        if wanted("image/svg+xml") {
-            bundle.set_item("image/svg+xml", self.svg(py, 640, 480)?)?;
+        // Build once and estimate the serialized SVG size: a dense plot
+        // carries one DOM node per mark (a 100k-point scatter ≈ 9 MB of
+        // SVG that notebook frontends parse for seconds), so above the
+        // limit the bundle serves only the compact PNG (~50 KB).
+        let spec = self.render_spec(Some(640), Some(480));
+        let (svg, png) = py
+            .detach(
+                move || -> Result<(Option<String>, Option<Vec<u8>>), GogError> {
+                    let built = build(&spec)?;
+                    let svg_too_dense = svg_size_estimate(&built) > SVG_MIME_LIMIT;
+                    // A caller that excluded the PNG asked for SVG explicitly
+                    // (e.g. `include=["image/svg+xml"]`), so keep serving it.
+                    let serve_svg = svg_wanted && (!svg_too_dense || !png_wanted);
+                    let svg = if serve_svg {
+                        Some(crate::render::render_svg(&built, false)?)
+                    } else {
+                        None
+                    };
+                    let png = if png_wanted {
+                        Some(crate::render::render_png(&built, 96)?)
+                    } else {
+                        None
+                    };
+                    Ok((svg, png))
+                },
+            )
+            .map_err(PyErr::from)?;
+        if let Some(s) = svg {
+            bundle.set_item("image/svg+xml", s)?;
         }
-        if wanted("image/png") {
-            bundle.set_item("image/png", self.png(py, 640, 480)?)?;
+        if let Some(p) = png {
+            bundle.set_item("image/png", p)?;
         }
         if bundle.is_empty() {
             bundle.set_item("text/plain", self.__repr__())?;
@@ -1730,22 +2347,35 @@ impl PyPlot {
 }
 
 impl PyPlot {
-    fn render_spec(&self, width: u32, height: u32) -> PlotSpec {
+    /// Spec for a render: the plot's configured canvas, overridden per
+    /// call when `width`/`height` are given.
+    fn render_spec(&self, width: Option<u32>, height: Option<u32>) -> PlotSpec {
         let mut spec = self.spec.clone();
-        spec.width = width;
-        spec.height = height;
+        if let Some(w) = width {
+            spec.width = w;
+        }
+        if let Some(h) = height {
+            spec.height = h;
+        }
         spec
     }
 
     /// Set a named color scheme on an aesthetic's scale
     /// (`scale_fill_cmap` / `scale_color_cmap` / `colorbar(scheme=)`).
     fn with_cmap(&self, py: Python<'_>, aes: Aesthetic, name: &str) -> PyResult<Py<PyPlot>> {
-        let palette = Palette::named(name).ok_or_else(|| {
-            PyValueError::new_err(format!(
-                "unknown color scheme {name:?}; available: {}",
-                Palette::named_schemes().join(", ")
-            ))
-        })?;
+        let palette = Palette::named(name)
+            .ok_or_else(|| PyValueError::new_err(crate::scale::unknown_scheme(name)))?;
+        let mut spec = self.spec.clone();
+        with_scale(&mut spec, aes, |s| s.palette = palette.clone());
+        Py::new(py, PyPlot { spec })
+    }
+
+    /// Set a named qualitative palette on a color/fill scale
+    /// (`scale_color_brewer` / `scale_fill_brewer`). The domain kind stays
+    /// data-driven, as with `with_cmap`.
+    fn with_brewer(&self, py: Python<'_>, aes: Aesthetic, name: &str) -> PyResult<Py<PyPlot>> {
+        let palette = Palette::named_palette(name)
+            .ok_or_else(|| PyValueError::new_err(crate::scale::unknown_palette(name)))?;
         let mut spec = self.spec.clone();
         with_scale(&mut spec, aes, |s| s.palette = palette.clone());
         Py::new(py, PyPlot { spec })
@@ -1904,8 +2534,7 @@ impl PyPlot {
         let mut vals = Vec::with_capacity(values.len());
         for (key, value) in values.iter() {
             let level: String = key.extract()?;
-            let color: String = value.extract()?;
-            let rgba = parse_color(&color)?;
+            let rgba = py_color_rgba("manual colors", &value)?;
             vals.push((level, rgba));
         }
         let mut spec = self.spec.clone();
@@ -1972,7 +2601,8 @@ impl PyFigure {
 #[pymethods]
 impl PyFigure {
     #[new]
-    #[pyo3(signature = (plots, ncol=None, nrow=None, widths=None, heights=None, title=None, width=None, height=None))]
+    #[pyo3(signature = (plots, ncol=None, nrow=None, widths=None, heights=None, title=None, width=None, height=None, theme=None))]
+    #[allow(clippy::too_many_arguments)]
     fn new(
         plots: Vec<PyRef<'_, PyPlot>>,
         ncol: Option<usize>,
@@ -1982,6 +2612,7 @@ impl PyFigure {
         title: Option<String>,
         width: Option<u32>,
         height: Option<u32>,
+        theme: Option<PyRef<'_, PyTheme>>,
     ) -> PyResult<Self> {
         if plots.is_empty() {
             return Err(PyValueError::new_err("figure needs at least one plot"));
@@ -1992,9 +2623,18 @@ impl PyFigure {
         if let Some(0) = height {
             return Err(PyValueError::new_err("figure height must be positive"));
         }
+        // A figure theme applies to the figure chrome and every subplot
+        // (patchwork `& theme()` semantics).
+        let theme = theme.map(|t| t.spec.clone());
+        let mut plot_specs: Vec<PlotSpec> = plots.into_iter().map(|p| p.spec.clone()).collect();
+        if let Some(t) = &theme {
+            for ps in &mut plot_specs {
+                ps.theme = t.clone();
+            }
+        }
         Ok(PyFigure {
             spec: FigureSpec {
-                plots: plots.into_iter().map(|p| p.spec.clone()).collect(),
+                plots: plot_specs,
                 ncol,
                 nrow,
                 widths: widths.unwrap_or_default(),
@@ -2003,6 +2643,7 @@ impl PyFigure {
                 title,
                 width: width.unwrap_or(900),
                 height: height.unwrap_or(600),
+                theme,
             },
         })
     }
@@ -2033,23 +2674,39 @@ impl PyFigure {
         Ok(PyFigure { spec })
     }
 
-    #[pyo3(signature = (path, width=None, height=None))]
+    #[pyo3(signature = (path, width=None, height=None, dpi=None, physical=false))]
+    /// Render and write to `path`: `.svg` writes SVG, `.pdf` writes
+    /// vector PDF (page size `px/96` inch, no dpi knob), anything else
+    /// writes PNG. `width=`/`height=` override the figure's configured
+    /// canvas size in px at the 96 dpi reference; `physical=` tags the
+    /// SVG root with pt print units; `dpi=` sets the PNG raster density
+    /// (pixels, text and layout scale by dpi/96, physical size stays
+    /// px/96 inch; max 9600).
     fn save(
         &self,
         py: Python<'_>,
         path: String,
         width: Option<u32>,
         height: Option<u32>,
+        dpi: Option<u32>,
+        physical: bool,
     ) -> PyResult<()> {
+        check_dpi(dpi)?;
+        if width == Some(0) || height == Some(0) {
+            return Err(PyValueError::new_err("width/height must be positive"));
+        }
         let spec = self.render_spec(width, height);
         let is_svg = path.ends_with(".svg");
+        let is_pdf = path.ends_with(".pdf");
         let path2 = path.clone();
         let bytes = py
             .detach(move || -> Result<Vec<u8>, GogError> {
                 if is_svg {
-                    Ok(render_figure_svg(&spec, spec.width, spec.height)?.into_bytes())
+                    Ok(render_figure_svg(&spec, spec.width, spec.height, physical)?.into_bytes())
+                } else if is_pdf {
+                    render_figure_pdf(&spec, spec.width, spec.height)
                 } else {
-                    render_figure_png(&spec, spec.width, spec.height)
+                    render_figure_png(&spec, spec.width, spec.height, dpi.unwrap_or(96))
                 }
             })
             .map_err(PyErr::from)?;
@@ -2058,30 +2715,71 @@ impl PyFigure {
     }
 
     #[pyo3(signature = (width=None, height=None))]
-    fn png<'py>(
+    /// Render to vector PDF bytes (single page, `px/96` inch; every
+    /// subplot stays true vector with selectable text; see `save` for
+    /// the size semantics). The GIL is released during rendering.
+    fn pdf<'py>(
         &self,
         py: Python<'py>,
         width: Option<u32>,
         height: Option<u32>,
     ) -> PyResult<Bound<'py, PyBytes>> {
+        if width == Some(0) || height == Some(0) {
+            return Err(PyValueError::new_err("width/height must be positive"));
+        }
         let spec = self.render_spec(width, height);
         let bytes = py
-            .detach(move || render_figure_png(&spec, spec.width, spec.height))
+            .detach(move || render_figure_pdf(&spec, spec.width, spec.height))
             .map_err(PyErr::from)?;
         Ok(PyBytes::new(py, &bytes))
     }
 
-    #[pyo3(signature = (width=None, height=None))]
-    fn svg(&self, py: Python<'_>, width: Option<u32>, height: Option<u32>) -> PyResult<String> {
+    #[pyo3(signature = (width=None, height=None, dpi=None))]
+    /// Render to PNG bytes at `width=` × `height=` px (None = the
+    /// figure's configured size) and `dpi=` raster density (default 96;
+    /// pixels, text and layout scale by dpi/96; max 9600). The GIL is
+    /// released during rendering.
+    fn png<'py>(
+        &self,
+        py: Python<'py>,
+        width: Option<u32>,
+        height: Option<u32>,
+        dpi: Option<u32>,
+    ) -> PyResult<Bound<'py, PyBytes>> {
+        check_dpi(dpi)?;
+        if width == Some(0) || height == Some(0) {
+            return Err(PyValueError::new_err("width/height must be positive"));
+        }
         let spec = self.render_spec(width, height);
-        py.detach(move || render_figure_svg(&spec, spec.width, spec.height))
+        let bytes = py
+            .detach(move || render_figure_png(&spec, spec.width, spec.height, dpi.unwrap_or(96)))
+            .map_err(PyErr::from)?;
+        Ok(PyBytes::new(py, &bytes))
+    }
+
+    #[pyo3(signature = (width=None, height=None, physical=false))]
+    /// Render to an SVG string at `width=` × `height=` px (None = the
+    /// figure's configured size); `physical=` tags the root with pt
+    /// print units (px × 72/96) so the document embeds at px/96 inch.
+    fn svg(
+        &self,
+        py: Python<'_>,
+        width: Option<u32>,
+        height: Option<u32>,
+        physical: bool,
+    ) -> PyResult<String> {
+        if width == Some(0) || height == Some(0) {
+            return Err(PyValueError::new_err("width/height must be positive"));
+        }
+        let spec = self.render_spec(width, height);
+        py.detach(move || render_figure_svg(&spec, spec.width, spec.height, physical))
             .map_err(PyErr::from)
     }
 
     /// Render the figure, write it to a temp file and open it in the
     /// system browser (for non-Jupyter use).
     fn show(&self, py: Python<'_>) -> PyResult<()> {
-        let bytes: Vec<u8> = self.png(py, None, None)?.as_bytes().to_vec();
+        let bytes: Vec<u8> = self.png(py, None, None, None)?.as_bytes().to_vec();
         let dir = std::env::temp_dir().join("gog-show");
         std::fs::create_dir_all(&dir).map_err(|e| PyIOError::new_err(e.to_string()))?;
         let path = dir.join(format!("figure-{}.png", std::process::id()));
@@ -2097,23 +2795,37 @@ impl PyFigure {
 
     /// Jupyter display hook: PNG bytes.
     fn _repr_png_<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
-        self.png(py, None, None)
+        self.png(py, None, None, None)
     }
 
     /// Jupyter display hook: SVG markup.
     fn _repr_svg_(&self, py: Python<'_>) -> PyResult<String> {
-        self.svg(py, None, None)
+        self.svg(py, None, None, false)
     }
 
-    /// Jupyter display hook: inline SVG markup (marimo checks this first).
+    /// Jupyter display hook: inline SVG markup (marimo checks this
+    /// first); dense compositions embed a compact PNG data URL instead
+    /// (see the plot hook docs).
     fn _repr_html_(&self, py: Python<'_>) -> PyResult<String> {
-        self.svg(py, None, None)
+        let svg = self.svg(py, None, None, false)?;
+        if svg.len() <= SVG_MIME_LIMIT {
+            return Ok(svg);
+        }
+        let png = self.png(py, None, None, None)?;
+        Ok(format!(
+            "<img src=\"data:image/png;base64,{}\" width=\"{}\" height=\"{}\"/>",
+            base64_encode(png.as_bytes()),
+            self.spec.width,
+            self.spec.height
+        ))
     }
 
     #[pyo3(signature = (include=None, exclude=None))]
     /// Rich-display mime bundle: SVG and PNG renditions at the figure's
     /// configured size, filtered by `include`/`exclude` lists of mime
-    /// strings; falls back to `text/plain` when nothing survives.
+    /// strings; falls back to `text/plain` when nothing survives. Very
+    /// dense compositions serve only the compact PNG (see the plot
+    /// bundle docs).
     fn _repr_mimebundle_<'py>(
         &self,
         py: Python<'py>,
@@ -2127,16 +2839,30 @@ impl PyFigure {
                 .unwrap_or(true);
             let exc = exclude
                 .as_ref()
-                .map(|v| !v.iter().any(|m| m.starts_with(mime)))
-                .unwrap_or(true);
-            inc && exc
+                .map(|v| v.iter().any(|m| m.starts_with(mime)))
+                .unwrap_or(false);
+            inc && !exc
         };
         let bundle = PyDict::new(py);
-        if wanted("image/svg+xml") {
-            bundle.set_item("image/svg+xml", self.svg(py, None, None)?)?;
+        // Render the SVG, then drop it when the composition proves too
+        // dense to parse quickly in a notebook frontend (the PNG stays).
+        let svg_wanted = wanted("image/svg+xml");
+        let png_wanted = wanted("image/png");
+        let svg: Option<String> = if svg_wanted {
+            let svg = self.svg(py, None, None, false)?;
+            if svg.len() > SVG_MIME_LIMIT && png_wanted {
+                None
+            } else {
+                Some(svg)
+            }
+        } else {
+            None
+        };
+        if let Some(s) = svg {
+            bundle.set_item("image/svg+xml", s)?;
         }
-        if wanted("image/png") {
-            bundle.set_item("image/png", self.png(py, None, None)?)?;
+        if png_wanted {
+            bundle.set_item("image/png", self.png(py, None, None, None)?)?;
         }
         if bundle.len() == 0 {
             bundle.set_item("text/plain", "gog.figure".to_string())?;
@@ -2153,7 +2879,10 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyAes>()?;
     m.add_class::<PyAfterStat>()?;
     m.add_class::<PyFigure>()?;
+    m.add_class::<PyTheme>()?;
     m.add_function(wrap_pyfunction!(after_stat, m)?)?;
+    m.add_function(wrap_pyfunction!(available_schemes, m)?)?;
+    m.add_function(wrap_pyfunction!(available_palettes, m)?)?;
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     Ok(())
 }

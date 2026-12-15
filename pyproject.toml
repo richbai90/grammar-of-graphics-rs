@@ -27,3 +27,12 @@ venvPath = "."
 venv = ".venv"
 extraPaths = ["python"]
 typeCheckingMode = "standard"
+
+[tool.uv.workspace]
+members = [
+    "tests",
+]
+
+
+[tool.marimo.runtime]
+output_max_bytes = 10_000_000

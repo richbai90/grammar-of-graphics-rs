@@ -22,15 +22,37 @@ ndarray = "0.17.2"
 palette = "0.7.6"
 plotters = "0.3.7"
 pyo3 = { version = "0.30.1", optional = true, features = ["multiple-pymethods"] }
-# Named color schemes (viridis, batlow, mako, …): 48 colormaps in the
-# default feature set (matplotlib + Crameri).
-prismatica = "1.0.0"
+# Named color schemes (viridis, batlow, mako, …) and qualitative
+# palettes (Set1, Tableau10, …): the full registry, all ten collections
+# (matplotlib + Crameri + CET + CMOcean + ColorBrewer + CMasher + NCAR +
+# CARTOColors + Moreland + D3) instead of the 48-map default core.
+prismatica = { version = "1.0.0", features = [
+    "cet",
+    "cmocean",
+    "colorbrewer",
+    "cmasher",
+    "ncar",
+    "cartocolors",
+    "moreland",
+    "d3",
+] }
 thiserror = "2.0.17"
 image = { version = "0.24.9", default-features = false, features = [
     "png",
     "jpeg",
     "gif",
     "bmp",
+] }
+# Final PNG encode (adds the pHYs density chunk); pinned to 0.17 to share
+# the vendored copy with image 0.24.
+png = "0.17"
+# Vector PDF export: converts the rendered SVG (px at the 96 dpi
+# reference) to a single-page PDF. `image` embeds raster data URIs
+# (image/raster geoms), `text` keeps text as selectable glyphs; the
+# `filters` feature (SVG filter effects, which gog never emits) is off.
+svg2pdf = { version = "0.13.0", default-features = false, features = [
+    "image",
+    "text",
 ] }
 # plotters-svg ships without default features: its `image` feature is what
 # makes SVGBackend::blit_bitmap embed images directly instead of falling

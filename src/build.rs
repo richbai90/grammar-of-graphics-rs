@@ -11,6 +11,7 @@ use crate::mapping::{AesSpec, Aesthetic, Mapping, Value};
 use crate::position::PositionKind;
 use crate::scale::{DomainKind, GuideBreak, Palette, Rgba, Scale, Transform, guide_breaks};
 use crate::stat::{self, StatKind, StatParams};
+use crate::theme::ThemeSpec;
 
 /// Plot annotations (title, axis labels).
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -38,6 +39,8 @@ pub struct PlotSpec {
     pub images: Vec<ImageSpec>,
     pub width: u32,
     pub height: u32,
+    /// Text sizes and layout metrics (see [`ThemeSpec`]).
+    pub theme: ThemeSpec,
 }
 
 impl Default for PlotSpec {
@@ -54,6 +57,7 @@ impl Default for PlotSpec {
             images: Vec::new(),
             width: 800,
             height: 600,
+            theme: ThemeSpec::default(),
         }
     }
 }
@@ -260,6 +264,12 @@ pub struct BuiltPlot {
     pub images: Vec<BuiltImage>,
     pub width: u32,
     pub height: u32,
+    /// Resolved theme (copied from the spec).
+    pub theme: ThemeSpec,
+    /// Multiplier for every hardcoded stroke width (grid lines, axis
+    /// ticks, legend keys, boxplot/errorbar strokes); 1.0 at the 96 dpi
+    /// reference, dpi/96 for print-density rendering.
+    pub stroke_scale: f64,
 }
 
 /// Per-layer working state.
@@ -282,12 +292,38 @@ pub fn build(spec: &PlotSpec) -> GogResult<BuiltPlot> {
             "plot has no layers; add e.g. geom_point()".into(),
         ));
     }
+    spec.theme.validate()?;
 
     // ---- Effective mappings and layer data --------------------------------
     let mut works: Vec<LayerWork> = Vec::with_capacity(spec.layers.len());
     for (idx, layer) in spec.layers.iter().enumerate() {
         let source: &Data = layer.data.as_ref().map(Arc::as_ref).unwrap_or(&spec.data);
         let mut mapping = Mapping::merge(&spec.mapping, &layer.mapping);
+        // 1-D array data (columns "index" + "value", e.g. ggplot(ndarray)):
+        // infer the position aesthetics the way matplotlib plots a bare
+        // vector — x is the row index and y the value. Stats that consume a
+        // single variable (bins over the samples, bar counts, densities, the
+        // qq sample) treat "value" as their variable instead; their stat-y
+        // defaults below still apply.
+        let has_index_value = source.column("index").is_some() && source.column("value").is_some();
+        if has_index_value {
+            let stat = layer.effective_stat();
+            let stat_consumes_values = matches!(
+                stat,
+                StatKind::Bin | StatKind::Count | StatKind::Density | StatKind::QQ
+            );
+            if mapping.get(Aesthetic::X).is_none() {
+                let x_name = if stat_consumes_values {
+                    "value"
+                } else {
+                    "index"
+                };
+                mapping.set(Aesthetic::X, AesSpec::Var(x_name.into()));
+            }
+            if mapping.get(Aesthetic::Y).is_none() && !stat_consumes_values {
+                mapping.set(Aesthetic::Y, AesSpec::Var("value".into()));
+            }
+        }
         // Bars and histograms default the bar height to the bin/level
         // count when y is not mapped (paper §6.1); qq plots map the sample.
         if mapping.get(Aesthetic::Y).is_none() {
@@ -449,6 +485,8 @@ pub fn build(spec: &PlotSpec) -> GogResult<BuiltPlot> {
         images,
         width: spec.width,
         height: spec.height,
+        theme: spec.theme.clone(),
+        stroke_scale: 1.0,
     })
 }
 

@@ -11,21 +11,52 @@ use crate::error::{GogError, GogResult};
 use crate::facet::Facet;
 use crate::mapping::Aesthetic;
 use crate::scale::{Rgba, SHAPES, dash_pattern, guide_breaks};
+#[cfg(test)]
+use crate::theme::ChromeColor;
+use crate::theme::ThemeSpec;
 
-/// Layout metrics (px).
-const MARGIN: u32 = 18;
-const AXIS_LABEL_H: u32 = 26;
-const AXIS_TITLE_H: u32 = 30;
-const AXIS_TICK_W: u32 = 46;
-const AXIS_TITLE_W: u32 = 36;
-const TITLE_H: u32 = 34;
-const STRIP_H: u32 = 20;
-const PANEL_GAP: u32 = 12;
-pub(crate) const LEGEND_MIN_W: u32 = 150;
+/// Reference density: a dpi of 96 reproduces today's output exactly.
+const REF_DPI: f64 = 96.0;
 
-const PANEL_BG: RGBColor = RGBColor(235, 240, 245);
-const PANEL_BG_RGB: [u8; 3] = [235, 240, 245];
+/// Scale a hardcoded stroke width by the plot's stroke scale, clamped to
+/// ≥ 1 px.
+fn stroke_w(w: u32, scale: f64) -> u32 {
+    ((w as f64 * scale).round().max(1.0)) as u32
+}
+
+/// Scale a pixel dimension, rejecting overflow (dpi² pixel growth is
+/// bounded by the dpi cap in the bindings).
+fn scale_dim(v: u32, scale: f64) -> GogResult<u32> {
+    let out = v as f64 * scale;
+    if !out.is_finite() || out > u32::MAX as f64 {
+        return Err(GogError::Spec(format!(
+            "scaled canvas dimension overflows: {v} × {scale}"
+        )));
+    }
+    Ok((out.round().max(1.0)) as u32)
+}
+
+/// Resolve the theme's panel background as an sRGB triple for the
+/// offscreen RGB buffers (image blits, dense tile rasterization).
+/// A blanked or fully transparent panel fill resolves to white in RGB
+/// buffers (they cannot represent transparency; SVG output skips the
+/// fill entirely).
+fn panel_bg_rgb(theme: &ThemeSpec) -> [u8; 3] {
+    let [r, g, b, _] = theme
+        .panel_bg()
+        .map(|c| if c[3] <= 0.0 { [1.0, 1.0, 1.0, 1.0] } else { c })
+        .unwrap_or([1.0, 1.0, 1.0, 1.0]);
+    [
+        (r * 255.0).round() as u8,
+        (g * 255.0).round() as u8,
+        (b * 255.0).round() as u8,
+    ]
+}
 const GEOM_DEFAULT_COLOR: Rgba = [0.35, 0.35, 0.35, 1.0];
+
+/// The historical canvas color; bitmaps with a blanked background fall
+/// back to it (PNG has no alpha channel to stay transparent on).
+const CANVAS_WHITE: Rgba = [1.0, 1.0, 1.0, 1.0];
 
 fn rgb(c: Rgba) -> RGBAColor {
     RGBAColor(
@@ -116,6 +147,7 @@ fn image_to_rgb(
 }
 
 /// Blit a decoded image into the drawing area at a top-left pixel position.
+#[allow(clippy::too_many_arguments)]
 fn blit_image<DB: DrawingBackend>(
     panel: &DrawingArea<DB, Shift>,
     img: &image::DynamicImage,
@@ -124,46 +156,152 @@ fn blit_image<DB: DrawingBackend>(
     w: u32,
     h: u32,
     alpha: f64,
+    bg: [u8; 3],
 ) -> GogResult<()> {
-    let buf = image_to_rgb(img, w, h, alpha, PANEL_BG_RGB)?;
+    let buf = image_to_rgb(img, w, h, alpha, bg)?;
     let elem = BitMapElement::with_owned_buffer((left, top), (w, h), buf)
         .ok_or_else(|| GogError::Render("image buffer size mismatch".into()))?;
     panel.draw(&elem).map_err(backend_err)?;
     Ok(())
 }
 
-/// Render a built plot to an SVG string.
-pub fn render_svg(built: &BuiltPlot) -> GogResult<String> {
+/// Render a built plot to an SVG string. With `physical`, the root tag
+/// carries print units: `width`/`height` in pt (px × 72/96) plus a
+/// viewBox in px, so the document renders identically in browsers but
+/// embeds at `px/96` inch physical size.
+pub fn render_svg(built: &BuiltPlot, physical: bool) -> GogResult<String> {
     let mut out = String::with_capacity(64 * 1024);
     {
         let root =
             SVGBackend::with_string(&mut out, (built.width, built.height)).into_drawing_area();
-        draw_plot(&root, built, false)?;
+        draw_plot(&root, built, false, false)?;
+    }
+    if physical {
+        out = tag_physical_units(&out, built.width, built.height)?;
     }
     Ok(out)
 }
 
-/// Render a built plot to PNG bytes.
-pub fn render_png(built: &BuiltPlot) -> GogResult<Vec<u8>> {
+/// Rewrite the root tag's pixel `width`/`height` to pt (1 px = 0.75 pt).
+/// The viewBox stays in px, so the rendering is unchanged.
+fn tag_physical_units(svg: &str, width: u32, height: u32) -> GogResult<String> {
+    let open = svg
+        .find('>')
+        .ok_or_else(|| GogError::Render("malformed svg".into()))?;
+    let (root, rest) = svg.split_at(open + 1);
+    let w_attr = format!("width=\"{width}\"");
+    let h_attr = format!("height=\"{height}\"");
+    if !root.contains(&w_attr) || !root.contains(&h_attr) {
+        return Err(GogError::Render(
+            "svg root is missing the expected pixel width/height attributes".into(),
+        ));
+    }
+    let root = root.replace(&w_attr, &format!("width=\"{}pt\"", pt_size(width)));
+    let root = root.replace(&h_attr, &format!("height=\"{}pt\"", pt_size(height)));
+    let mut out = String::with_capacity(svg.len());
+    out.push_str(&root);
+    out.push_str(rest);
+    Ok(out)
+}
+
+/// px → pt at the 96 dpi reference (0.75 pt per px).
+fn pt_size(px: u32) -> f64 {
+    px as f64 * 3.0 / 4.0
+}
+
+/// Render a built plot to PNG bytes at `dpi` raster density: the canvas
+/// dims, text and layout scale by dpi/96 while the physical size stays
+/// `px/96` inch (matplotlib print semantics). The PNG carries a pHYs
+/// chunk with the density.
+pub fn render_png(built: &BuiltPlot, dpi: u32) -> GogResult<Vec<u8>> {
+    if dpi == 0 {
+        return Err(GogError::Spec("dpi must be positive".into()));
+    }
+    let scale = dpi as f64 / REF_DPI;
+    let scaled;
+    let built: &BuiltPlot = if scale == 1.0 {
+        built
+    } else {
+        let mut b = built.clone();
+        b.width = scale_dim(built.width, scale)?;
+        b.height = scale_dim(built.height, scale)?;
+        b.theme = built.theme.scaled(scale);
+        b.stroke_scale = scale;
+        scaled = b;
+        &scaled
+    };
+    render_png_at(built, dpi)
+}
+
+/// Render at the built plot's exact pixel dims and tag the PNG with the
+/// given density (used by figure composition, which pre-scales its
+/// subplot dims, themes and stroke scales).
+pub(crate) fn render_png_at(built: &BuiltPlot, dpi: u32) -> GogResult<Vec<u8>> {
     let mut buf = vec![0u8; (built.width as usize) * (built.height as usize) * 3];
     let heavy = has_heavy_points(built);
     {
         let root =
             BitMapBackend::with_buffer(&mut buf, (built.width, built.height)).into_drawing_area();
-        draw_plot(&root, built, heavy)?;
+        draw_plot(&root, built, heavy, true)?;
     }
     if heavy {
         stamp_heavy_points(&mut buf, built)?;
     }
-    // The buffer backend stores raw RGB; encode to PNG ourselves.
-    let img = image::RgbImage::from_raw(built.width, built.height, buf)
-        .ok_or_else(|| GogError::Render("render buffer size mismatch".into()))?;
-    let mut bytes = Vec::new();
-    img.write_to(
-        &mut std::io::Cursor::new(&mut bytes),
-        image::ImageOutputFormat::Png,
+    encode_png(buf, built.width, built.height, dpi)
+}
+
+/// Render a built plot to PDF bytes (vector): the SVG document is
+/// converted with `svg2pdf` at the 96 dpi reference, so the page size is
+/// `px/96` inch (the same physical size the SVG carries via `physical`
+/// units) while text stays embedded as selectable glyphs and shapes stay
+/// true vectors. There is no dpi knob — PDF is resolution-independent.
+pub fn render_pdf(built: &BuiltPlot) -> GogResult<Vec<u8>> {
+    let svg = render_svg(built, false)?;
+    svg_to_pdf(&svg)
+}
+
+/// Convert an SVG document (px units at the 96 dpi reference) to a
+/// single-page PDF of `px/96` inch.
+pub(crate) fn svg_to_pdf(svg: &str) -> GogResult<Vec<u8>> {
+    let mut options = svg2pdf::usvg::Options::default();
+    // Text shaping needs fonts: scan the system (usvg resolves the
+    // generic "sans-serif"/"serif" families against fontdb).
+    options.fontdb_mut().load_system_fonts();
+    let tree = svg2pdf::usvg::Tree::from_str(svg, &options)
+        .map_err(|e| GogError::Render(format!("pdf svg parse: {e}")))?;
+    svg2pdf::to_pdf(
+        &tree,
+        svg2pdf::ConversionOptions::default(),
+        // SVG px sizes are 96 dpi-referenced; the PDF page is measured in
+        // points (72/inch), so px × 72/96 gives the exact physical size.
+        svg2pdf::PageOptions {
+            dpi: REF_DPI as f32,
+        },
     )
-    .map_err(|e| GogError::Render(format!("png encode: {e}")))?;
+    .map_err(|e| GogError::Render(format!("pdf convert: {e}")))
+}
+
+/// Encode RGB pixels as PNG through the `png` crate, tagging a pHYs
+/// chunk with the pixel density (px per meter from dpi).
+pub(crate) fn encode_png(rgb: Vec<u8>, width: u32, height: u32, dpi: u32) -> GogResult<Vec<u8>> {
+    let mut bytes = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut bytes, width, height);
+        encoder.set_color(png::ColorType::Rgb);
+        encoder.set_depth(png::BitDepth::Eight);
+        let ppm = (dpi as f64 * 39.3701).round() as u32;
+        encoder.set_pixel_dims(Some(png::PixelDimensions {
+            xppu: ppm,
+            yppu: ppm,
+            unit: png::Unit::Meter,
+        }));
+        let mut writer = encoder
+            .write_header()
+            .map_err(|e| GogError::Render(format!("png header: {e}")))?;
+        writer
+            .write_image_data(&rgb)
+            .map_err(|e| GogError::Render(format!("png encode: {e}")))?;
+    }
     Ok(bytes)
 }
 
@@ -205,11 +343,16 @@ fn legend_column_w(built: &BuiltPlot) -> u32 {
     if built.legends.is_empty() || built.legend.scheme == crate::build::LegendScheme::Hidden {
         return 0;
     }
-    LEGEND_MIN_W.max(colorbar_width_px(built) as u32 + 60)
+    built
+        .theme
+        .metrics()
+        .legend_min_w
+        .max(colorbar_width_px(built) as u32 + 60)
 }
 
 /// Compute the overall layout from the built plot.
 fn compute_layout(built: &BuiltPlot) -> Vec<PanelRect> {
+    let m = built.theme.metrics();
     let (ncols, nrows) = built.layout;
     let ncols = ncols.max(1);
     let nrows = nrows.max(1);
@@ -217,12 +360,12 @@ fn compute_layout(built: &BuiltPlot) -> Vec<PanelRect> {
     let legend_w = legend_column_w(built);
 
     let title_h = if built.labels.title.is_some() {
-        TITLE_H
+        m.title_h
     } else {
-        MARGIN / 2
+        m.margin / 2
     };
     let strip_h = if built.panels.len() > 1 && !built.panels.iter().all(|p| p.labels.is_empty()) {
-        STRIP_H
+        m.strip_h
     } else {
         0
     };
@@ -241,10 +384,10 @@ fn compute_layout(built: &BuiltPlot) -> Vec<PanelRect> {
         .unwrap_or(false);
     let non_empty = |l: &Option<String>| l.as_deref().is_some_and(|t| !t.is_empty());
     let tick_slot = 8;
-    let left = (MARGIN
-        + if y_ticks { AXIS_TICK_W } else { tick_slot }
+    let left = (m.margin
+        + if y_ticks { m.axis_tick_w } else { tick_slot }
         + if non_empty(&built.labels.y) {
-            AXIS_TITLE_W
+            m.axis_title_w
         } else {
             tick_slot
         }) as i32
@@ -254,18 +397,18 @@ fn compute_layout(built: &BuiltPlot) -> Vec<PanelRect> {
             0
         };
     let right = built.width as i32
-        - MARGIN as i32
+        - m.margin as i32
         - if built.legend.scheme == crate::build::LegendScheme::Left {
             0
         } else {
             legend_w as i32
         };
-    let top = MARGIN as i32 + title_h as i32;
+    let top = m.margin as i32 + title_h as i32;
     let bottom = built.height as i32
-        - MARGIN as i32
-        - if x_ticks { AXIS_LABEL_H } else { tick_slot } as i32
+        - m.margin as i32
+        - if x_ticks { m.axis_label_h } else { tick_slot } as i32
         - if non_empty(&built.labels.x) {
-            AXIS_TITLE_H
+            m.axis_title_h
         } else {
             tick_slot
         } as i32;
@@ -273,16 +416,16 @@ fn compute_layout(built: &BuiltPlot) -> Vec<PanelRect> {
     let grid_w = (right - left).max(50) as u32;
     // Strip labels take room above the panel rows.
     let grid_h = ((bottom - top) - strip_h as i32).max(50) as u32;
-    let pw = ((grid_w - PANEL_GAP * (ncols as u32 - 1)) / ncols as u32).max(10);
-    let ph = ((grid_h - PANEL_GAP * (nrows as u32 - 1)) / nrows as u32).max(10);
+    let pw = ((grid_w - m.panel_gap * (ncols as u32 - 1)) / ncols as u32).max(10);
+    let ph = ((grid_h - m.panel_gap * (nrows as u32 - 1)) / nrows as u32).max(10);
 
     (0..built.panels.len())
         .map(|i| {
             let r = built.panels[i].row as u32;
             let c = built.panels[i].col as u32;
             PanelRect {
-                x: left + ((pw + PANEL_GAP) * c) as i32,
-                y: top + strip_h as i32 + ((ph + PANEL_GAP) * r) as i32,
+                x: left + ((pw + m.panel_gap) * c) as i32,
+                y: top + strip_h as i32 + ((ph + m.panel_gap) * r) as i32,
                 w: pw,
                 h: ph,
             }
@@ -298,20 +441,44 @@ fn draw_plot<DB: DrawingBackend>(
     root: &DrawingArea<DB, Shift>,
     built: &BuiltPlot,
     skip_heavy_points: bool,
+    opaque_canvas: bool,
 ) -> GogResult<()> {
-    root.fill(&WHITE).map_err(backend_err)?;
+    // Canvas behind the margins and axis chrome (theme `background`).
+    // A blanked background leaves SVG transparent, but an opaque bitmap
+    // buffer starts black, so it must fill white — otherwise black axis
+    // text and ticks vanish into the canvas (PNG has no alpha channel).
+    // A fully transparent background color resolves the same way.
+    let canvas = built
+        .theme
+        .background()
+        .map(|c| {
+            if opaque_canvas && c[3] <= 0.0 {
+                CANVAS_WHITE
+            } else {
+                c
+            }
+        })
+        .or_else(|| opaque_canvas.then_some(CANVAS_WHITE));
+    if let Some(bg) = canvas {
+        root.fill(&rgb(bg)).map_err(backend_err)?;
+    }
 
+    let theme = &built.theme;
+    let family = theme.family.as_str();
+    let m = theme.metrics();
+    let text_c = rgb(theme.text().unwrap_or([0.0, 0.0, 0.0, 0.0])); // blanked text renders transparent
     let panels = compute_layout(built);
     let imgs = build_image_store(built)?;
 
     // Title.
     if let Some(title) = &built.labels.title {
-        let style = ("sans-serif", 18)
+        let style = (family, theme.title_size())
             .into_text_style(&root.dim_in_pixel())
-            .pos(Pos::new(HPos::Center, VPos::Top));
+            .pos(Pos::new(HPos::Center, VPos::Top))
+            .color(&text_c);
         root.draw(&Text::new(
             title.clone(),
-            ((root.dim_in_pixel().0 as i32) / 2, MARGIN as i32),
+            ((root.dim_in_pixel().0 as i32) / 2, m.margin as i32),
             style,
         ))
         .map_err(backend_err)?;
@@ -319,7 +486,7 @@ fn draw_plot<DB: DrawingBackend>(
 
     // Panels: background + grid + geoms, drawn in absolute coordinates.
     for (pi, pr) in panels.iter().enumerate() {
-        draw_panel(root, built, pi, pr, skip_heavy_points, &imgs)?;
+        draw_panel(root, built, pi, pr, skip_heavy_points, opaque_canvas, &imgs)?;
     }
 
     // Facet strip labels: grid puts column labels on top and row labels on
@@ -338,18 +505,20 @@ fn draw_plot<DB: DrawingBackend>(
             if is_grid && row_vars > 0 && col_vars > 0 && labels.len() >= 2 {
                 // Labels are ordered [row..., col...].
                 let (row_labels, col_labels) = labels.split_at(row_vars.min(labels.len()));
-                let col_style = ("sans-serif", 11)
+                let col_style = (family, theme.strip_text_size())
                     .into_text_style(&root.dim_in_pixel())
-                    .pos(Pos::new(HPos::Center, VPos::Bottom));
+                    .pos(Pos::new(HPos::Center, VPos::Bottom))
+                    .color(&text_c);
                 root.draw(&Text::new(
                     col_labels.join(" "),
                     (pr.x + (pr.w as i32) / 2, pr.y - 2),
                     col_style,
                 ))
                 .map_err(backend_err)?;
-                let row_style = ("sans-serif", 11)
+                let row_style = (family, theme.strip_text_size())
                     .into_text_style(&root.dim_in_pixel())
-                    .pos(Pos::new(HPos::Left, VPos::Center));
+                    .pos(Pos::new(HPos::Left, VPos::Center))
+                    .color(&text_c);
                 root.draw(&Text::new(
                     row_labels.join(" "),
                     (pr.x + pr.w as i32 + 4, pr.y + (pr.h as i32) / 2),
@@ -357,9 +526,10 @@ fn draw_plot<DB: DrawingBackend>(
                 ))
                 .map_err(backend_err)?;
             } else {
-                let style = ("sans-serif", 11)
+                let style = (family, theme.strip_text_size())
                     .into_text_style(&root.dim_in_pixel())
-                    .pos(Pos::new(HPos::Center, VPos::Bottom));
+                    .pos(Pos::new(HPos::Center, VPos::Bottom))
+                    .color(&text_c);
                 root.draw(&Text::new(
                     labels.join(" "),
                     (pr.x + (pr.w as i32) / 2, pr.y - 2),
@@ -385,38 +555,53 @@ fn draw_panel<DB: DrawingBackend>(
     pi: usize,
     pr: &PanelRect,
     skip_heavy_points: bool,
+    opaque_canvas: bool,
     imgs: &ImageStore,
 ) -> GogResult<()> {
-    // Panel background.
-    panel
-        .draw(&Rectangle::new(
-            [(pr.x, pr.y), (pr.x + pr.w as i32, pr.y + pr.h as i32)],
-            style_fill(PANEL_BG.to_rgba()),
-        ))
-        .map_err(backend_err)?;
+    let ss = built.stroke_scale;
+    // Panel background (theme `panel_bg`); blanked themes skip the fill.
+    // On opaque bitmaps a fully transparent fill is skipped too — the
+    // canvas below shows through, which is what transparency means there
+    // (plotters' bitmap fill ignores alpha and would paint black).
+    let panel_fill = built
+        .theme
+        .panel_bg()
+        .filter(|c| !(opaque_canvas && c[3] <= 0.0));
+    if let Some(bg) = panel_fill {
+        panel
+            .draw(&Rectangle::new(
+                [(pr.x, pr.y), (pr.x + pr.w as i32, pr.y + pr.h as i32)],
+                style_fill(rgb(bg)),
+            ))
+            .map_err(backend_err)?;
+    }
 
-    // Grid lines from scale breaks (white on the grey panel).
-    let grid = style_stroke(WHITE.to_rgba(), 1);
-    for (aes, vertical) in [(Aesthetic::X, true), (Aesthetic::Y, false)] {
-        if let Some(scale) = built.scales.get(aes) {
-            for brk in guide_breaks(scale) {
-                let off = (brk.pos * if vertical { pr.w } else { pr.h } as f64) as i32;
-                if vertical {
-                    let x = pr.x + off;
-                    panel
-                        .draw(&Rectangle::new(
-                            [(x, pr.y), (x + 1, pr.y + pr.h as i32)],
-                            grid,
-                        ))
-                        .map_err(backend_err)?;
-                } else {
-                    let y = pr.y + pr.h as i32 - off;
-                    panel
-                        .draw(&Rectangle::new(
-                            [(pr.x, y), (pr.x + pr.w as i32, y + 1)],
-                            grid,
-                        ))
-                        .map_err(backend_err)?;
+    // Grid lines from scale breaks (theme `grid`; white on the grey
+    // panel by default). A blanked grid draws nothing.
+    let grid_w = stroke_w(1, ss);
+    let grid = built.theme.grid().map(|c| style_stroke(rgb(c), grid_w));
+    if let Some(grid) = grid {
+        for (aes, vertical) in [(Aesthetic::X, true), (Aesthetic::Y, false)] {
+            if let Some(scale) = built.scales.get(aes) {
+                for brk in guide_breaks(scale) {
+                    let off = (brk.pos * if vertical { pr.w } else { pr.h } as f64) as i32;
+                    if vertical {
+                        let x = pr.x + off;
+                        panel
+                            .draw(&Rectangle::new(
+                                [(x, pr.y), (x + grid_w as i32, pr.y + pr.h as i32)],
+                                grid,
+                            ))
+                            .map_err(backend_err)?;
+                    } else {
+                        let y = pr.y + pr.h as i32 - off;
+                        panel
+                            .draw(&Rectangle::new(
+                                [(pr.x, y), (pr.x + pr.w as i32, y + grid_w as i32)],
+                                grid,
+                            ))
+                            .map_err(backend_err)?;
+                    }
                 }
             }
         }
@@ -439,6 +624,7 @@ fn draw_panel<DB: DrawingBackend>(
                 (right - left).max(1) as u32,
                 (bot - top).max(1) as u32,
                 1.0,
+                panel_bg_rgb(&built.theme),
             )?;
         }
     }
@@ -447,7 +633,7 @@ fn draw_panel<DB: DrawingBackend>(
             continue;
         }
         if let Some(md) = layer.panels.get(pi).and_then(|p| p.as_ref()) {
-            draw_layer(panel, layer, md, &tf, pr, imgs)?;
+            draw_layer(panel, layer, md, &tf, pr, imgs, &built.theme, ss)?;
         }
     }
     Ok(())
@@ -699,6 +885,7 @@ impl PanelTransform {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_layer<DB: DrawingBackend>(
     panel: &DrawingArea<DB, Shift>,
     layer: &BuiltLayer,
@@ -706,30 +893,32 @@ fn draw_layer<DB: DrawingBackend>(
     tf: &PanelTransform,
     pr: &PanelRect,
     imgs: &ImageStore,
+    theme: &ThemeSpec,
+    ss: f64,
 ) -> GogResult<()> {
     let kind = layer.geom.kind;
     match kind {
-        crate::geom::GeomKind::Point => draw_points(panel, md, tf, pr)?,
-        crate::geom::GeomKind::Text => draw_texts(panel, md, tf, pr)?,
-        crate::geom::GeomKind::Path => draw_paths(panel, md, tf, pr, false)?,
-        crate::geom::GeomKind::Line => draw_paths(panel, md, tf, pr, true)?,
-        crate::geom::GeomKind::Polygon => draw_polygons(panel, md, tf, pr)?,
+        crate::geom::GeomKind::Point => draw_points(panel, md, tf, pr, ss)?,
+        crate::geom::GeomKind::Text => draw_texts(panel, md, tf, pr, theme)?,
+        crate::geom::GeomKind::Path => draw_paths(panel, md, tf, pr, false, ss)?,
+        crate::geom::GeomKind::Line => draw_paths(panel, md, tf, pr, true, ss)?,
+        crate::geom::GeomKind::Polygon => draw_polygons(panel, md, tf, pr, ss)?,
         // Rectangle-cell renderings (heatmaps, rasters). Dense layers go
         // through an offscreen bitmap so SVG output stays small.
         crate::geom::GeomKind::Tile | crate::geom::GeomKind::Raster => {
             if is_heavy_tile_layer(layer) {
-                draw_tiles_offscreen(panel, md, tf, pr)?
+                draw_tiles_offscreen(panel, md, tf, pr, theme)?
             } else {
                 draw_tiles(panel, md, tf, pr)?
             }
         }
-        crate::geom::GeomKind::Image => draw_images(panel, md, tf, pr, imgs)?,
+        crate::geom::GeomKind::Image => draw_images(panel, md, tf, pr, imgs, theme)?,
         // Interval renderings (paper Fig. 6) all read the rect geometry.
         crate::geom::GeomKind::Bar
         | crate::geom::GeomKind::Histogram
         | crate::geom::GeomKind::Boxplot
         | crate::geom::GeomKind::Errorbar
-        | crate::geom::GeomKind::Ribbon => draw_intervals(panel, md, tf, pr, kind)?,
+        | crate::geom::GeomKind::Ribbon => draw_intervals(panel, md, tf, pr, kind, ss)?,
     }
     Ok(())
 }
@@ -763,6 +952,7 @@ fn draw_points<DB: DrawingBackend>(
     md: &MappedData,
     tf: &PanelTransform,
     pr: &PanelRect,
+    ss: f64,
 ) -> GogResult<()> {
     for i in 0..md.len() {
         if md.x[i].is_nan() || md.y[i].is_nan() {
@@ -773,12 +963,13 @@ fn draw_points<DB: DrawingBackend>(
         let color = rgb(with_alpha(point_color(md, i), point_alpha(md, i)));
         let fill = rgb(with_alpha(point_fill(md, i), point_alpha(md, i)));
         let shape = md.shape.get(i).map(String::as_str).unwrap_or("circle");
-        draw_glyph(panel, x, y, size, shape, color, fill)?;
+        draw_glyph(panel, x, y, size, shape, color, fill, ss)?;
     }
     Ok(())
 }
 
 /// Draw one point glyph by shape key.
+#[allow(clippy::too_many_arguments)]
 fn draw_glyph<DB: DrawingBackend>(
     panel: &DrawingArea<DB, Shift>,
     x: i32,
@@ -787,13 +978,14 @@ fn draw_glyph<DB: DrawingBackend>(
     shape: &str,
     color: RGBAColor,
     fill: RGBAColor,
+    ss: f64,
 ) -> GogResult<()> {
     let r = r.max(1.0) as i32;
     // Filled glyph when fill alpha > 0, outline otherwise.
     let style = if fill.3 > 0.0 {
         style_fill(fill)
     } else {
-        style_stroke(color, 1)
+        style_stroke(color, stroke_w(1, ss))
     };
     match shape {
         "square" => panel
@@ -819,7 +1011,7 @@ fn draw_glyph<DB: DrawingBackend>(
                     (x + r, y - r),
                     (x - r, y + r),
                 ],
-                style_stroke(color, 2),
+                style_stroke(color, stroke_w(2, ss)),
             ))
             .map_err(backend_err)?,
         "star" => {
@@ -846,6 +1038,7 @@ fn draw_texts<DB: DrawingBackend>(
     md: &MappedData,
     tf: &PanelTransform,
     pr: &PanelRect,
+    theme: &ThemeSpec,
 ) -> GogResult<()> {
     for i in 0..md.len() {
         if md.x[i].is_nan() || md.y[i].is_nan() {
@@ -856,9 +1049,14 @@ fn draw_texts<DB: DrawingBackend>(
             continue;
         }
         let (x, y) = tf.point(md.x[i], md.y[i], pr);
-        let size = (point_size(md, i).max(4.0) * 3.0) as u32;
+        // Explicit size= wins; otherwise the label defaults to the
+        // theme's axis text size.
+        let size = match md.size.get(i) {
+            Some(&s) => (s.max(4.0) * 3.0) as u32,
+            None => theme.axis_text_size() as u32,
+        };
         let tc = rgb(point_color(md, i));
-        let style = ("sans-serif", size)
+        let style = (theme.family.as_str(), size)
             .into_text_style(&panel.dim_in_pixel())
             .pos(Pos::new(HPos::Center, VPos::Center))
             .color(&tc);
@@ -876,6 +1074,7 @@ fn draw_paths<DB: DrawingBackend>(
     tf: &PanelTransform,
     pr: &PanelRect,
     sort_x: bool,
+    ss: f64,
 ) -> GogResult<()> {
     // Smooth layers carry an se band as rects: draw it under the line
     // (paper Fig. 13).
@@ -938,7 +1137,7 @@ fn draw_paths<DB: DrawingBackend>(
                 panel
                     .draw(&PathElement::new(
                         vec![pts[k - 1], pts[k]],
-                        style_stroke(c, 2),
+                        style_stroke(c, stroke_w(2, ss)),
                     ))
                     .map_err(backend_err)?;
             }
@@ -949,7 +1148,10 @@ fn draw_paths<DB: DrawingBackend>(
             ));
             let lt = md.linetype.first().map(String::as_str).unwrap_or("solid");
             panel
-                .draw(&PathElement::new(pts, style_stroke(dash_color(lt, c), 2)))
+                .draw(&PathElement::new(
+                    pts,
+                    style_stroke(dash_color(lt, c), stroke_w(2, ss)),
+                ))
                 .map_err(backend_err)?;
         }
     }
@@ -972,6 +1174,7 @@ fn draw_polygons<DB: DrawingBackend>(
     md: &MappedData,
     tf: &PanelTransform,
     pr: &PanelRect,
+    ss: f64,
 ) -> GogResult<()> {
     let mut groups: std::collections::HashMap<u32, Vec<usize>> = std::collections::HashMap::new();
     for (i, g) in md.group.iter().enumerate() {
@@ -1006,7 +1209,7 @@ fn draw_polygons<DB: DrawingBackend>(
                 ShapeStyle {
                     color: fill,
                     filled: true,
-                    stroke_width: 1,
+                    stroke_width: stroke_w(1, ss),
                 },
             ))
             .map_err(backend_err)?;
@@ -1023,6 +1226,7 @@ fn draw_intervals<DB: DrawingBackend>(
     tf: &PanelTransform,
     pr: &PanelRect,
     kind: crate::geom::GeomKind,
+    ss: f64,
 ) -> GogResult<()> {
     for i in 0..md.len().min(md.rects.len()) {
         let rect = &md.rects[i];
@@ -1044,7 +1248,7 @@ fn draw_intervals<DB: DrawingBackend>(
             panel
                 .draw(&PathElement::new(
                     vec![(x0, top), (x1, bot)],
-                    style_stroke(color, 1),
+                    style_stroke(color, stroke_w(1, ss)),
                 ))
                 .map_err(backend_err)?;
             for cy in [top, bot] {
@@ -1058,7 +1262,7 @@ fn draw_intervals<DB: DrawingBackend>(
             continue;
         }
         if tf.is_polar() {
-            draw_polar_rect(panel, md, tf, i, pr, fill, color)?;
+            draw_polar_rect(panel, md, tf, i, pr, fill, color, ss)?;
             continue;
         }
         let (x0, y0) = tf.point(rect.x0, rect.y0, pr);
@@ -1079,6 +1283,7 @@ fn draw_intervals<DB: DrawingBackend>(
                 bb.max(bb2).min(bot),
                 fill,
                 color,
+                ss,
             )?;
         } else if kind == crate::geom::GeomKind::Ribbon {
             // Ribbon: fill only, no stroke.
@@ -1099,7 +1304,7 @@ fn draw_intervals<DB: DrawingBackend>(
             panel
                 .draw(&Rectangle::new(
                     [(left, top), (right, bot)],
-                    style_stroke(color, 1),
+                    style_stroke(color, stroke_w(1, ss)),
                 ))
                 .map_err(backend_err)?;
         }
@@ -1167,10 +1372,12 @@ fn draw_tiles_offscreen<DB: DrawingBackend>(
     md: &MappedData,
     tf: &PanelTransform,
     pr: &PanelRect,
+    theme: &ThemeSpec,
 ) -> GogResult<()> {
     let (w, h) = (pr.w.max(1), pr.h.max(1));
     let len = w as usize * h as usize * 3;
-    let mut buf: Vec<u8> = PANEL_BG_RGB.iter().copied().cycle().take(len).collect();
+    let bg = panel_bg_rgb(theme);
+    let mut buf: Vec<u8> = bg.iter().copied().cycle().take(len).collect();
     {
         let offscreen = BitMapBackend::with_buffer(&mut buf, (w, h)).into_drawing_area();
         let local = PanelRect { x: 0, y: 0, w, h };
@@ -1187,6 +1394,7 @@ fn draw_tiles_offscreen<DB: DrawingBackend>(
         w,
         h,
         1.0,
+        bg,
     )
 }
 
@@ -1199,6 +1407,7 @@ fn draw_images<DB: DrawingBackend>(
     tf: &PanelTransform,
     pr: &PanelRect,
     imgs: &ImageStore,
+    theme: &ThemeSpec,
 ) -> GogResult<()> {
     if tf.is_polar() {
         return Ok(());
@@ -1225,6 +1434,7 @@ fn draw_images<DB: DrawingBackend>(
             w,
             h,
             point_alpha(md, i),
+            panel_bg_rgb(theme),
         )?;
     }
     Ok(())
@@ -1249,13 +1459,14 @@ fn draw_boxplot<DB: DrawingBackend>(
     box_bot: i32,
     fill: RGBAColor,
     color: RGBAColor,
+    ss: f64,
 ) -> GogResult<()> {
     let mid = left + (right - left) / 2;
     // Whiskers.
     panel
         .draw(&PathElement::new(
             vec![(mid, top), (mid, bot)],
-            style_stroke(color, 1),
+            style_stroke(color, stroke_w(1, ss)),
         ))
         .map_err(backend_err)?;
     // Box.
@@ -1268,7 +1479,7 @@ fn draw_boxplot<DB: DrawingBackend>(
     panel
         .draw(&Rectangle::new(
             [(left, box_top), (right, box_bot)],
-            style_stroke(color, 1),
+            style_stroke(color, stroke_w(1, ss)),
         ))
         .map_err(backend_err)?;
     // Median line.
@@ -1278,7 +1489,7 @@ fn draw_boxplot<DB: DrawingBackend>(
                 (left, (box_top + box_bot) / 2),
                 (right, (box_top + box_bot) / 2),
             ],
-            style_stroke(color, 2),
+            style_stroke(color, stroke_w(2, ss)),
         ))
         .map_err(backend_err)?;
     Ok(())
@@ -1294,6 +1505,7 @@ fn draw_polar_rect<DB: DrawingBackend>(
     pr: &PanelRect,
     fill: RGBAColor,
     color: RGBAColor,
+    ss: f64,
 ) -> GogResult<()> {
     let rect = &md.rects[i];
     let PanelTransform::Polar {
@@ -1320,7 +1532,10 @@ fn draw_polar_rect<DB: DrawingBackend>(
     let mut outline = pts;
     outline.push(outline[0]);
     panel
-        .draw(&PathElement::new(outline, style_stroke(color, 1)))
+        .draw(&PathElement::new(
+            outline,
+            style_stroke(color, stroke_w(1, ss)),
+        ))
         .map_err(backend_err)
 }
 
@@ -1354,6 +1569,15 @@ fn draw_axes<DB: DrawingBackend>(
     if panels.is_empty() {
         return Ok(());
     }
+    let theme = &built.theme;
+    let family = theme.family.as_str();
+    let m = theme.metrics();
+    let text_c = rgb(theme.text().unwrap_or([0.0, 0.0, 0.0, 0.0])); // blanked text renders transparent
+    let ss = built.stroke_scale;
+    // Tick marks share the chrome text color; blanked text removes them.
+    let tick_len = 4i32;
+    let tick_w = stroke_w(2, ss).max(1) as i32;
+    let tick = theme.text().map(|c| style_fill(rgb(c)));
     let max_y = panels
         .iter()
         .map(|p| p.y + p.h as i32)
@@ -1367,7 +1591,7 @@ fn draw_axes<DB: DrawingBackend>(
 
     let (ncols, _) = built.layout;
     let ncols = ncols.max(1);
-    let pw = panels.first().map(|p| p.w).unwrap_or(0) + PANEL_GAP;
+    let pw = panels.first().map(|p| p.w).unwrap_or(0) + m.panel_gap;
     let mut columns: Vec<PanelRect> = Vec::new();
     for c in 0..ncols {
         let cx = panels.first().map(|p| p.x).unwrap_or(0) + ((pw * c as u32) as i32);
@@ -1378,29 +1602,64 @@ fn draw_axes<DB: DrawingBackend>(
             columns.push(*p);
         }
     }
-    if let Some(xscale) = built.scales.get(Aesthetic::X) {
-        for col in &columns {
-            for brk in guide_breaks(xscale) {
-                let x = col.x + (brk.pos * col.w as f64) as i32;
-                let style = ("sans-serif", 11)
-                    .into_text_style(root)
-                    .pos(Pos::new(HPos::Center, VPos::Top));
-                root.draw(&Text::new(brk.label, (x, max_y + 6), style))
-                    .map_err(backend_err)?;
+    // Axis lines along the outer panel edges (bottom edge for x, left
+    // edge for y) in the chrome text color — the structural spines that
+    // keep the axes readable on any panel or canvas background. Polar
+    // coordinates map the axes onto the circle, so they draw no straight
+    // lines.
+    if !matches!(built.coord, Coord::Polar { .. }) {
+        let line_w = stroke_w(1, ss).max(1) as i32;
+        if let Some(line) = theme.text().map(|c| style_fill(rgb(c))) {
+            for col in &columns {
                 root.draw(&Rectangle::new(
-                    [(x, max_y), (x, max_y + 4)],
-                    style_stroke(BLACK.to_rgba(), 2),
+                    [(col.x, max_y), (col.x + col.w as i32, max_y + line_w)],
+                    line,
+                ))
+                .map_err(backend_err)?;
+            }
+            for p in panels.iter().filter(|p| p.x == min_x) {
+                root.draw(&Rectangle::new(
+                    [(min_x - line_w, p.y), (min_x, p.y + p.h as i32)],
+                    line,
                 ))
                 .map_err(backend_err)?;
             }
         }
+    }
+
+    if let Some(xscale) = built.scales.get(Aesthetic::X) {
+        for col in &columns {
+            for brk in guide_breaks(xscale) {
+                let x = col.x + (brk.pos * col.w as f64) as i32;
+                let style = (family, theme.axis_text_size())
+                    .into_text_style(root)
+                    .pos(Pos::new(HPos::Center, VPos::Top))
+                    .color(&text_c);
+                root.draw(&Text::new(brk.label, (x, max_y + 6), style))
+                    .map_err(backend_err)?;
+                // Tick mark: a small filled dash extending below the
+                // panel edge (a stroked zero-width rect renders as an
+                // invisible hairline in browsers).
+                if let Some(tick) = &tick {
+                    root.draw(&Rectangle::new(
+                        [
+                            (x - tick_w / 2, max_y),
+                            (x - tick_w / 2 + tick_w, max_y + tick_len),
+                        ],
+                        *tick,
+                    ))
+                    .map_err(backend_err)?;
+                }
+            }
+        }
         if let Some(title) = &built.labels.x {
-            let style = ("sans-serif", 13)
+            let style = (family, theme.axis_title_size())
                 .into_text_style(root)
-                .pos(Pos::new(HPos::Center, VPos::Top));
+                .pos(Pos::new(HPos::Center, VPos::Top))
+                .color(&text_c);
             root.draw(&Text::new(
                 title.clone(),
-                ((min_x + max_x) / 2, max_y + AXIS_LABEL_H as i32),
+                ((min_x + max_x) / 2, max_y + m.axis_label_h as i32),
                 style,
             ))
             .map_err(backend_err)?;
@@ -1411,21 +1670,34 @@ fn draw_axes<DB: DrawingBackend>(
         if let Some(row) = panels.iter().find(|p| p.x == min_x) {
             for brk in guide_breaks(yscale) {
                 let y = row.y + row.h as i32 - (brk.pos * row.h as f64) as i32;
-                let style = ("sans-serif", 11)
+                let style = (family, theme.axis_text_size())
                     .into_text_style(root)
-                    .pos(Pos::new(HPos::Right, VPos::Center));
+                    .pos(Pos::new(HPos::Right, VPos::Center))
+                    .color(&text_c);
                 root.draw(&Text::new(brk.label, (min_x - 6, y), style))
                     .map_err(backend_err)?;
+                // Tick mark: a small filled dash extending left of the
+                // panel edge (the y axis drew no marks before).
+                if let Some(tick) = &tick {
+                    root.draw(&Rectangle::new(
+                        [
+                            (min_x - tick_len, y - tick_w / 2),
+                            (min_x, y - tick_w / 2 + tick_w),
+                        ],
+                        *tick,
+                    ))
+                    .map_err(backend_err)?;
+                }
             }
         }
         if let Some(title) = &built.labels.y {
-            let style = ("sans-serif", 13)
+            let style = (family, theme.axis_title_size())
                 .into_text_style(root)
-                .transform(FontTransform::Rotate270)
-                .pos(Pos::new(HPos::Center, VPos::Center));
+                .pos(Pos::new(HPos::Center, VPos::Center))
+                .color(&text_c);
             root.draw(&Text::new(
                 title.clone(),
-                (min_x - AXIS_TICK_W as i32 - 10, (min_y + max_y) / 2),
+                (min_x - m.axis_tick_w as i32 - 10, (min_y + max_y) / 2),
                 style,
             ))
             .map_err(backend_err)?;
@@ -1442,12 +1714,16 @@ fn draw_legends<DB: DrawingBackend>(
     if built.legend.scheme == crate::build::LegendScheme::Hidden {
         return Ok(());
     }
+    let theme = &built.theme;
+    let family = theme.family.as_str();
+    let m = theme.metrics();
+    let text_c = rgb(theme.text().unwrap_or([0.0, 0.0, 0.0, 0.0])); // blanked text renders transparent
     let total_w = root.dim_in_pixel().0 as i32;
     let x0 = match built.legend.scheme {
-        crate::build::LegendScheme::Left => MARGIN as i32 + 4,
+        crate::build::LegendScheme::Left => m.margin as i32 + 4,
         _ => total_w - legend_column_w(built) as i32 + 12,
     };
-    let mut y = MARGIN as i32 + TITLE_H as i32;
+    let mut y = m.margin as i32 + m.title_h as i32;
     // Discrete legends stack from the top of the legend column.
     for legend in &built.legends {
         if let Legend::Discrete {
@@ -1457,17 +1733,27 @@ fn draw_legends<DB: DrawingBackend>(
             ..
         } = legend
         {
-            let style = ("sans-serif", 12)
+            let style = (family, theme.legend_title_size())
                 .into_text_style(root)
-                .pos(Pos::new(HPos::Left, VPos::Top));
+                .pos(Pos::new(HPos::Left, VPos::Top))
+                .color(&text_c);
             root.draw(&Text::new(title.clone(), (x0, y), style))
                 .map_err(backend_err)?;
             y += 20;
             for entry in entries {
-                draw_legend_key(root, *geom, x0 + 10, y + 8, entry)?;
-                let style = ("sans-serif", 11)
+                draw_legend_key(
+                    root,
+                    theme,
+                    built.stroke_scale,
+                    *geom,
+                    x0 + 10,
+                    y + 8,
+                    entry,
+                )?;
+                let style = (family, theme.legend_text_size())
                     .into_text_style(root)
-                    .pos(Pos::new(HPos::Left, VPos::Center));
+                    .pos(Pos::new(HPos::Left, VPos::Center))
+                    .color(&text_c);
                 root.draw(&Text::new(entry.label.clone(), (x0 + 28, y + 8), style))
                     .map_err(backend_err)?;
                 y += 20;
@@ -1491,8 +1777,8 @@ fn draw_legends<DB: DrawingBackend>(
     let panels = compute_layout(built);
     let (panel_top, panel_bottom) = if panels.is_empty() {
         (
-            MARGIN as i32 + TITLE_H as i32,
-            built.height as i32 - MARGIN as i32,
+            m.margin as i32 + m.title_h as i32,
+            built.height as i32 - m.margin as i32,
         )
     } else {
         (
@@ -1538,9 +1824,10 @@ fn draw_legends<DB: DrawingBackend>(
         } else {
             (slot_top + 18, slot_bot - 2, slot_top)
         };
-        let style = ("sans-serif", 12)
+        let style = (family, theme.legend_title_size())
             .into_text_style(root)
-            .pos(Pos::new(HPos::Left, VPos::Top));
+            .pos(Pos::new(HPos::Left, VPos::Top))
+            .color(&text_c);
         root.draw(&Text::new(title.clone(), (x0, title_y), style))
             .map_err(backend_err)?;
         let bar_x = x0 + 10;
@@ -1562,18 +1849,21 @@ fn draw_legends<DB: DrawingBackend>(
             ))
             .map_err(backend_err)?;
         }
-        let style_max = ("sans-serif", 10)
+        let cbs = theme.colorbar_text_size();
+        let style_max = (family, cbs)
             .into_text_style(&root.dim_in_pixel())
-            .pos(Pos::new(HPos::Left, VPos::Center));
+            .pos(Pos::new(HPos::Left, VPos::Center))
+            .color(&text_c);
         root.draw(&Text::new(
             max_label.clone(),
             (bar_x + bar_w + 4, bar_top + 5),
             style_max,
         ))
         .map_err(backend_err)?;
-        let style_min = ("sans-serif", 10)
+        let style_min = (family, cbs)
             .into_text_style(&root.dim_in_pixel())
-            .pos(Pos::new(HPos::Left, VPos::Center));
+            .pos(Pos::new(HPos::Left, VPos::Center))
+            .color(&text_c);
         root.draw(&Text::new(
             min_label.clone(),
             (bar_x + bar_w + 4, bar_bot - 5),
@@ -1596,6 +1886,8 @@ fn lerp_color(low: Rgba, high: Rgba, t: f64) -> Rgba {
 /// Legend key glyph responding to the geom kind (paper Fig. 7).
 fn draw_legend_key<DB: DrawingBackend>(
     root: &DrawingArea<DB, Shift>,
+    theme: &ThemeSpec,
+    ss: f64,
     geom: crate::geom::GeomKind,
     x: i32,
     y: i32,
@@ -1605,7 +1897,7 @@ fn draw_legend_key<DB: DrawingBackend>(
     let fill = rgb(entry.fill);
     match geom {
         crate::geom::GeomKind::Text => {
-            let style = ("sans-serif", 11)
+            let style = (theme.family.as_str(), theme.legend_text_size())
                 .into_text_style(root)
                 .pos(Pos::new(HPos::Center, VPos::Center))
                 .color(&color);
@@ -1615,7 +1907,7 @@ fn draw_legend_key<DB: DrawingBackend>(
         crate::geom::GeomKind::Path | crate::geom::GeomKind::Line => {
             root.draw(&PathElement::new(
                 vec![(x - 6, y), (x + 10, y)],
-                style_stroke(color, 2),
+                style_stroke(color, stroke_w(2, ss)),
             ))
             .map_err(backend_err)?;
         }
@@ -1630,7 +1922,7 @@ fn draw_legend_key<DB: DrawingBackend>(
             .map_err(backend_err)?;
             root.draw(&Rectangle::new(
                 [(x - 6, y - 6), (x + 10, y + 6)],
-                style_stroke(color, 1),
+                style_stroke(color, stroke_w(1, ss)),
             ))
             .map_err(backend_err)?;
         }
@@ -1651,19 +1943,20 @@ fn draw_legend_key<DB: DrawingBackend>(
         crate::geom::GeomKind::Errorbar | crate::geom::GeomKind::Boxplot => {
             root.draw(&PathElement::new(
                 vec![(x + 2, y - 6), (x + 2, y + 6)],
-                style_stroke(color, 1),
+                style_stroke(color, stroke_w(1, ss)),
             ))
             .map_err(backend_err)?;
         }
         _ => {
             // Fixed-size key glyph regardless of mapped size.
             let idx = SHAPES.iter().position(|s| *s == entry.shape).unwrap_or(0);
-            draw_glyph_named(root, x + 4, y, 5, SHAPES[idx], color, fill)?;
+            draw_glyph_named(root, x + 4, y, 5, SHAPES[idx], color, fill, ss)?;
         }
     }
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_glyph_named<DB: DrawingBackend>(
     root: &DrawingArea<DB, Shift>,
     x: i32,
@@ -1672,9 +1965,10 @@ fn draw_glyph_named<DB: DrawingBackend>(
     shape: &str,
     color: RGBAColor,
     fill: RGBAColor,
+    ss: f64,
 ) -> GogResult<()> {
     let style = style_fill(fill);
-    let outline = style_stroke(color, 1);
+    let outline = style_stroke(color, stroke_w(1, ss));
     match shape {
         "square" => {
             root.draw(&Rectangle::new([(x - r, y - r), (x + r, y + r)], style))
@@ -1708,7 +2002,7 @@ fn draw_glyph_named<DB: DrawingBackend>(
                     (x + r, y - r),
                     (x - r, y + r),
                 ],
-                style_stroke(color, 2),
+                style_stroke(color, stroke_w(2, ss)),
             ))
             .map_err(backend_err)?,
         _ => root
@@ -1762,7 +2056,7 @@ mod tests {
     #[test]
     fn svg_scatter_renders_elements() {
         let built = build(&scatter_spec()).unwrap();
-        let svg = render_svg(&built).unwrap();
+        let svg = render_svg(&built, false).unwrap();
         assert!(svg.contains("<svg"));
         assert!(svg.contains("circle"));
         // Axis tick labels present (1..5 nice breaks).
@@ -1777,10 +2071,135 @@ mod tests {
     #[test]
     fn png_scatter_is_valid_png() {
         let built = build(&scatter_spec()).unwrap();
-        let png = render_png(&built).unwrap();
+        let png = render_png(&built, 96).unwrap();
         // PNG magic + IHDR.
         assert_eq!(&png[..8], &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]);
         assert!(png.len() > 1000);
+    }
+
+    #[test]
+    fn png_blank_background_still_shows_axes() {
+        // A blanked background must fill the opaque bitmap with white —
+        // the buffer starts black, and black axis text on a black canvas
+        // reads as "the axes are gone".
+        let mut spec = scatter_spec();
+        spec.theme.background = Some(ChromeColor::Blank);
+        let built = build(&spec).unwrap();
+        let png = render_png(&built, 96).unwrap();
+        let img = image::load_from_memory(&png).unwrap().to_rgb8();
+        let (w, h) = (img.width(), img.height());
+        // Canvas corners are white, not the black of an unfilled buffer.
+        let corner = |x: u32, y: u32| {
+            let p = img.get_pixel(x, y).0;
+            p[0] > 250 && p[1] > 250 && p[2] > 250
+        };
+        assert!(corner(1, 1), "top-left canvas pixel is white");
+        assert!(corner(w - 2, h - 2), "bottom-right canvas pixel is white");
+        // Axis chrome is visible: dark text pixels exist along the bottom
+        // label strip (y tick labels) and the left tick area.
+        let dark_text = |band: (u32, u32, u32, u32), label: &str| {
+            for y in band.1..band.3 {
+                for x in band.0..band.2 {
+                    let p = img.get_pixel(x, y).0;
+                    if p[0] < 80 && p[1] < 80 && p[2] < 80 {
+                        return;
+                    }
+                }
+            }
+            panic!("no dark axis text found in the {label} band");
+        };
+        // Axis chrome is visible: dark text pixels exist below the
+        // panels (x tick labels + axis title) and in the left margin
+        // (y tick marks). Layout at base 12: margin 18, axis title 30,
+        // tick labels 26, tick marks 46.
+        let metrics = built.theme.metrics();
+        let title_end = h - metrics.margin; // axis title band ends at the margin
+        let labels_start = h - metrics.margin - metrics.axis_title_h - metrics.axis_label_h;
+        dark_text((0, labels_start, w, title_end), "x tick/label band");
+        // The left margin strip holds y tick marks and labels.
+        dark_text((0, 0, metrics.axis_tick_w, h), "left tick strip");
+        // The dark theme (background color set) keeps its dark canvas.
+        let mut spec = scatter_spec();
+        spec.theme.background = Some(ChromeColor::Spec("#101010".into()));
+        let img = image::load_from_memory(&render_png(&build(&spec).unwrap(), 96).unwrap())
+            .unwrap()
+            .to_rgb8();
+        let p = img.get_pixel(1, 1).0;
+        assert!(p[0] < 30, "dark background canvas renders dark");
+    }
+
+    #[test]
+    fn svg_tick_marks_render_on_both_axes() {
+        // Tick marks are small filled chrome-colored dashes: x ticks hang
+        // below the panel edge, y ticks stick out left of it. They must
+        // stay visible on any background (a zero-width stroked rect —
+        // the old x-tick form — renders as an invisible hairline).
+        let built = build(&scatter_spec()).unwrap();
+        let svg = render_svg(&built, false).unwrap();
+        let count_marks = |w_max: u32, h_max: u32| -> usize {
+            let mut n = 0;
+            for chunk in svg.split("<rect").skip(1) {
+                let tag = chunk.split("/>").next().unwrap_or("");
+                let attr = |name: &str| -> Option<u32> {
+                    let i = tag.find(name)?;
+                    let rest = &tag[i + name.len()..];
+                    let rest = rest.trim_start_matches(['=', '"']);
+                    let end = rest.find('"')?;
+                    rest[..end].parse::<u32>().ok()
+                };
+                let (Some(w), Some(h)) = (attr("width=\""), attr("height=\"")) else {
+                    continue;
+                };
+                if w <= w_max && h <= h_max && tag.contains("fill=\"#000000\"") {
+                    n += 1;
+                }
+            }
+            n
+        };
+        // x ticks: ~2 wide × 4 tall; y ticks: ~4 wide × 2 tall.
+        assert!(
+            count_marks(3, 5) >= 3,
+            "expected x-axis tick marks in the SVG"
+        );
+        assert!(
+            count_marks(5, 3) >= 3,
+            "expected y-axis tick marks in the SVG"
+        );
+    }
+
+    #[test]
+    fn svg_axis_lines_render_on_both_axes() {
+        // The axis "spines": a 1px line along the bottom panel edge and
+        // one along the left edge, in the chrome text color (black by
+        // default) — visible even on a white/transparent background.
+        let built = build(&scatter_spec()).unwrap();
+        let svg = render_svg(&built, false).unwrap();
+        let long_black = |horizontal: bool| -> bool {
+            for chunk in svg.split("<rect").skip(1) {
+                let tag = chunk.split("/>").next().unwrap_or("");
+                if !tag.contains("fill=\"#000000\"") {
+                    continue;
+                }
+                let num = |name: &str| -> Option<u32> {
+                    let i = tag.find(name)?;
+                    let rest = tag[i + name.len()..].trim_start_matches(['=', '"']);
+                    let end = rest.find('"')?;
+                    rest[..end].parse::<u32>().ok()
+                };
+                let (Some(w), Some(h)) = (num("width=\""), num("height=\"")) else {
+                    continue;
+                };
+                if horizontal && h <= 2 && w >= 50 {
+                    return true;
+                }
+                if !horizontal && w <= 2 && h >= 50 {
+                    return true;
+                }
+            }
+            false
+        };
+        assert!(long_black(true), "no x axis line (long thin black rect)");
+        assert!(long_black(false), "no y axis line (tall thin black rect)");
     }
 
     #[test]
@@ -1788,7 +2207,7 @@ mod tests {
         let mut spec = scatter_spec();
         spec.mapping.set(Aesthetic::Color, "g");
         let built = build(&spec).unwrap();
-        let svg = render_svg(&built).unwrap();
+        let svg = render_svg(&built, false).unwrap();
         assert!(svg.contains("<svg"));
         // Legend title from the variable name.
         assert!(text_content(&svg, "g"));
@@ -1814,7 +2233,7 @@ mod tests {
             ..PlotSpec::default()
         };
         let built = build(&spec).unwrap();
-        let svg = render_svg(&built).unwrap();
+        let svg = render_svg(&built, false).unwrap();
         assert!(svg.contains("rect"));
     }
 
@@ -1828,7 +2247,7 @@ mod tests {
             nrow: None,
         };
         let built = build(&spec).unwrap();
-        let svg = render_svg(&built).unwrap();
+        let svg = render_svg(&built, false).unwrap();
         // Strip labels for the two levels.
         assert!(text_content(&svg, "a"));
         assert!(text_content(&svg, "b"));
@@ -1853,7 +2272,7 @@ mod tests {
             ..PlotSpec::default()
         };
         let built = build(&spec).unwrap();
-        let svg = render_svg(&built).unwrap();
+        let svg = render_svg(&built, false).unwrap();
         assert!(svg.contains("circle"));
         assert!(svg.contains("<svg"));
     }
@@ -1867,7 +2286,7 @@ mod tests {
             y: Some("Custom Y".into()),
         };
         let built = build(&spec).unwrap();
-        let svg = render_svg(&built).unwrap();
+        let svg = render_svg(&built, false).unwrap();
         assert!(text_content(&svg, "Test Title"));
         assert!(text_content(&svg, "Custom X"));
         assert!(text_content(&svg, "Custom Y"));
@@ -1891,7 +2310,7 @@ mod tests {
             ..PlotSpec::default()
         };
         let built = build(&spec).unwrap();
-        let svg = render_svg(&built).unwrap();
+        let svg = render_svg(&built, false).unwrap();
         assert!(text_content(&svg, "Kowno"));
     }
 
@@ -1937,7 +2356,7 @@ mod tests {
     #[test]
     fn svg_raster_renders_rect_cells() {
         let built = build(&raster_spec()).unwrap();
-        let svg = render_svg(&built).unwrap();
+        let svg = render_svg(&built, false).unwrap();
         assert!(svg.contains("<svg"));
         assert!(svg.contains("<rect"));
     }
@@ -1945,7 +2364,7 @@ mod tests {
     #[test]
     fn png_raster_is_valid_png() {
         let built = build(&raster_spec()).unwrap();
-        let png = render_png(&built).unwrap();
+        let png = render_png(&built, 96).unwrap();
         assert_eq!(&png[..8], &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]);
     }
 
@@ -1960,7 +2379,7 @@ mod tests {
             ymax: 80.0,
         });
         let built = build(&spec).unwrap();
-        let svg = render_svg(&built).unwrap();
+        let svg = render_svg(&built, false).unwrap();
         // plotters-svg with its image feature embeds the bitmap directly.
         assert!(svg.contains("<image"));
     }
@@ -1976,7 +2395,190 @@ mod tests {
             ymax: 80.0,
         });
         let built = build(&spec).unwrap();
-        let png = render_png(&built).unwrap();
+        let png = render_png(&built, 96).unwrap();
         assert_eq!(&png[..8], &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]);
+    }
+
+    /// Decoded IHDR width/height of a PNG byte buffer.
+    fn png_dims(png: &[u8]) -> (u32, u32) {
+        // IHDR starts at byte 16; width and height are big-endian u32s.
+        let w = u32::from_be_bytes(png[16..20].try_into().unwrap());
+        let h = u32::from_be_bytes(png[20..24].try_into().unwrap());
+        (w, h)
+    }
+
+    /// PDF page size in pt from the `/MediaBox [0 0 W H]` entry.
+    fn pdf_page_pt(pdf: &[u8]) -> (u32, u32) {
+        let text = String::from_utf8_lossy(pdf);
+        let pos = text
+            .find("/MediaBox [0 0")
+            .unwrap_or_else(|| panic!("pdf has no MediaBox: {text}"));
+        let mut nums = text[pos + 14..].split_whitespace();
+        let w = nums.next().unwrap().parse::<u32>().unwrap();
+        let h = nums.next().unwrap().trim_end_matches(']').parse().unwrap();
+        (w, h)
+    }
+
+    #[test]
+    fn pdf_is_single_page_at_physical_size() {
+        let mut spec = scatter_spec();
+        spec.width = 800;
+        spec.height = 600;
+        let built = build(&spec).unwrap();
+        let pdf = render_pdf(&built).unwrap();
+        assert!(pdf.starts_with(b"%PDF-1."));
+        assert!(pdf.windows(5).any(|w| w == b"%%EOF"));
+        // 800×600 px at the 96 dpi reference → 600×450 pt = px/96 inch.
+        assert_eq!(pdf_page_pt(&pdf), (600, 450));
+        let mut small_spec = scatter_spec();
+        small_spec.width = 400;
+        small_spec.height = 300;
+        let small = render_pdf(&build(&small_spec).unwrap()).unwrap();
+        assert_eq!(pdf_page_pt(&small), (300, 225));
+    }
+
+    /// Extract the pHYs chunk's pixels-per-unit values, if present.
+    fn png_phys(png: &[u8]) -> Option<(u32, u32, u8)> {
+        let mut i = 8;
+        while i + 8 <= png.len() {
+            let len = u32::from_be_bytes(png[i..i + 4].try_into().unwrap()) as usize;
+            let kind = &png[i + 4..i + 8];
+            if kind == b"pHYs" {
+                let x = u32::from_be_bytes(png[i + 8..i + 12].try_into().unwrap());
+                let y = u32::from_be_bytes(png[i + 12..i + 16].try_into().unwrap());
+                return Some((x, y, png[i + 16]));
+            }
+            i += 12 + len;
+        }
+        None
+    }
+
+    #[test]
+    fn png_default_dpi_keeps_dims() {
+        let built = build(&scatter_spec()).unwrap();
+        let png = render_png(&built, 96).unwrap();
+        assert_eq!(png_dims(&png), (built.width, built.height));
+        // 96 dpi → 3780 px per meter (96 × 39.3701).
+        assert_eq!(png_phys(&png), Some((3780, 3780, 1)));
+    }
+
+    #[test]
+    fn png_dpi_scales_dims_and_physical_size_stays() {
+        let built = build(&scatter_spec()).unwrap();
+        let png96 = render_png(&built, 96).unwrap();
+        let png300 = render_png(&built, 300).unwrap();
+        let (w96, _h96) = png_dims(&png96);
+        let (w300, h300) = png_dims(&png300);
+        assert_eq!(w300, ((built.width as f64) * 300.0 / 96.0).round() as u32);
+        assert_eq!(h300, ((built.height as f64) * 300.0 / 96.0).round() as u32);
+        // Physical size is unchanged: w/dpi must agree.
+        assert!(
+            ((w300 as f64 / 300.0) - (w96 as f64 / 96.0)).abs() < 1e-6,
+            "physical width drifted"
+        );
+        assert_eq!(png_phys(&png300), Some((11811, 11811, 1)));
+    }
+
+    #[test]
+    fn png_dpi_zero_is_rejected() {
+        let built = build(&scatter_spec()).unwrap();
+        assert!(render_png(&built, 0).is_err());
+    }
+
+    /// plotters-svg writes font-size as the plotters px size ÷ 1.24.
+    fn svg_font_size(px: f64) -> String {
+        format!("font-size=\"{}\"", px / 1.24)
+    }
+
+    #[test]
+    fn theme_changes_svg_font_sizes() {
+        let mut spec = scatter_spec();
+        spec.labels = PlotLabels {
+            title: Some("T".into()),
+            x: Some("X".into()),
+            y: Some("Y".into()),
+        };
+        spec.theme.base_size = 24.0;
+        let built = build(&spec).unwrap();
+        let svg = render_svg(&built, false).unwrap();
+        assert!(svg.contains(&svg_font_size(36.0)), "title 1.5×24");
+        assert!(svg.contains(&svg_font_size(22.0)), "ticks 0.9×24");
+        assert!(svg.contains(&svg_font_size(26.0)), "axis title 1.1×24");
+        // Family override reaches the SVG too.
+        let mut spec2 = spec.clone();
+        spec2.theme.family = "serif".into();
+        let built2 = build(&spec2).unwrap();
+        let svg2 = render_svg(&built2, false).unwrap();
+        assert!(svg2.contains("font-family=\"serif\""));
+    }
+
+    #[test]
+    fn svg_physical_units_tag_root() {
+        let built = build(&scatter_spec()).unwrap();
+        let svg = render_svg(&built, true).unwrap();
+        let wpt = built.width as f64 * 0.75;
+        let hpt = built.height as f64 * 0.75;
+        assert!(
+            svg.contains(&format!("width=\"{wpt}pt\" height=\"{hpt}pt\"")),
+            "physical root tag missing: {}",
+            &svg[..svg.find('>').unwrap_or(0) + 1]
+        );
+        assert!(svg.contains(&format!("viewBox=\"0 0 {} {}\"", built.width, built.height)));
+        // Logical output stays plain px.
+        let logical = render_svg(&built, false).unwrap();
+        assert!(logical.contains(&format!(
+            "width=\"{}\" height=\"{}\"",
+            built.width, built.height
+        )));
+    }
+
+    #[test]
+    fn geom_text_default_follows_theme() {
+        let data = Data::from_columns(vec![
+            ("x".into(), Column::float(vec![1.0, 2.0])),
+            ("y".into(), Column::float(vec![2.0, 3.0])),
+        ])
+        .unwrap();
+        let mut mapping = Mapping::new();
+        mapping.set(Aesthetic::X, "x");
+        mapping.set(Aesthetic::Y, "y");
+        mapping.set(Aesthetic::Label, Value::Str("hi".into()));
+        let mut spec = PlotSpec {
+            data: Arc::new(data),
+            mapping,
+            layers: vec![Layer::new(Geom::new(crate::geom::GeomKind::Text))],
+            ..PlotSpec::default()
+        };
+        let built = build(&spec).unwrap();
+        let svg = render_svg(&built, false).unwrap();
+        assert!(svg.contains(&svg_font_size(11.0)));
+        spec.theme.base_size = 20.0;
+        let built = build(&spec).unwrap();
+        let svg = render_svg(&built, false).unwrap();
+        assert!(svg.contains(&svg_font_size(18.0)));
+    }
+
+    #[test]
+    fn explicit_geom_text_size_wins() {
+        let data = Data::from_columns(vec![
+            ("x".into(), Column::float(vec![1.0])),
+            ("y".into(), Column::float(vec![2.0])),
+        ])
+        .unwrap();
+        let mut mapping = Mapping::new();
+        mapping.set(Aesthetic::X, "x");
+        mapping.set(Aesthetic::Y, "y");
+        mapping.set(Aesthetic::Label, Value::Str("hi".into()));
+        mapping.set(Aesthetic::Size, Value::Num(5.0));
+        let spec = PlotSpec {
+            data: Arc::new(data),
+            mapping,
+            layers: vec![Layer::new(Geom::new(crate::geom::GeomKind::Text))],
+            ..PlotSpec::default()
+        };
+        let built = build(&spec).unwrap();
+        let svg = render_svg(&built, false).unwrap();
+        // Explicit size 5 → 5*3 = 15 px, untouched by the theme default.
+        assert!(svg.contains(&svg_font_size(15.0)));
     }
 }

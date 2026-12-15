@@ -16,9 +16,23 @@ Typical usage::
 
 Data may be any object exposing ``__arrow_c_stream__`` (polars, pandas,
 pyarrow), a plain dict of columns (1-D numpy arrays accepted as column
-values), or an ndarray (1-D → a ``value`` column, 2-D → an image for
-``geom_raster``). In Jupyter, plots render automatically via the
-PNG/SVG repr hooks.
+values), or an ndarray (1-D → ``index``/``value`` columns plotted as
+x = row index, y = value; 2-D → an image for ``geom_raster``). In
+Jupyter, plots render automatically via the PNG/SVG repr hooks — light
+plots display as crisp vectors, while dense plots (many marks)
+automatically fall back to a compact PNG so the frontend never parses
+megabyte-scale SVGs.
+
+Async cells (marimo, Jupyter): ``svg_async()``/``png_async()``/
+``pdf_async()``/``save_async()`` render off the GIL and return
+``asyncio`` futures, so the event loop stays live while large plots
+render — e.g. ``svg = await plot.svg_async(1200, 800)``.
+
+Themes (``theme(...)`` / ``Plot.theme(...)``) carry font sizes, layout
+metrics and chrome colors (``background=``, ``panel_bg=``, ``grid=``,
+``text=``). The full theme can also live in a flat ``.toml`` file whose
+keys are exactly the ``theme()`` argument names; pass the path as the
+first argument and explicit keyword arguments overrule the file.
 
 The public API here is plain, documented Python that wraps the compiled
 :gmod:`gog._native` module, so editors and ``help()`` show complete
@@ -26,20 +40,25 @@ documentation without needing the binary inspected. The native classes
 keep full type stubs in ``python/gog/_native.pyi``.
 """
 
+import asyncio
 from typing import Any, Sequence
 
 from gog import _native
-from gog._native import AfterStat, __version__
+from gog._native import AfterStat, Theme, __version__
 
 __all__ = [
     "AfterStat",
     "Figure",
     "Plot",
+    "Theme",
     "__version__",
     "aes",
     "after_stat",
+    "available_palettes",
+    "available_schemes",
     "figure",
     "ggplot",
+    "theme",
 ]
 
 __version__ = __version__
@@ -47,7 +66,7 @@ __version__ = __version__
 
 def aes(
     *args: "str | int | float | bool | AfterStat",
-    **kwargs: "str | int | float | bool | AfterStat",
+    **kwargs: "str | int | float | bool | AfterStat | Sequence[float]",
 ) -> "_native.aes":
     """Create an aesthetic mapping (the ``aes`` of the grammar).
 
@@ -57,7 +76,9 @@ def aes(
     ``group``.
 
     Values may be column names (``color="clarity"``), constants
-    (``x="", size=4``), or statistic-computed variables via
+    (``x="", size=4``), RGBA values for the color/fill aesthetics
+    (``fill=(0.2, 0.4, 0.8)`` — 3–4 numbers, floats in ``0.0..=1.0`` or
+    ints in ``0..=255``), or statistic-computed variables via
     :func:`after_stat` (``y=after_stat("count")``, paper §6.1).
 
     Examples:
@@ -86,6 +107,239 @@ def after_stat(name: str) -> AfterStat:
     return _native.after_stat(name)
 
 
+def available_schemes() -> "list[str]":
+    """List every continuous color scheme name usable with
+    :meth:`Plot.scale_color_cmap`, :meth:`Plot.scale_fill_cmap` and
+    ``colorbar(scheme=)``.
+
+    The full prismatica registry — 300+ colormaps across all ten
+    collections: matplotlib's ``viridis``/``magma``/``plasma``/
+    ``inferno``/``cividis``/``twilight``/``mako``/``rocket``, the
+    Crameri scientific maps (``batlow``, ``roma``/``romaO``,
+    ``batlowK``, ...), CET, CMOcean, ColorBrewer, CMasher, NCAR,
+    CARTOColors, Moreland and D3 — sorted case-insensitively. Lookups
+    accept any casing and ignore ``_``/``-`` (``"BatlowK"``,
+    ``"bat_low"`` and ``"batlow"`` all resolve).
+
+    Examples:
+        >>> "viridis" in available_schemes()
+        True
+    """
+    return list(_native.available_schemes())
+
+
+def available_palettes() -> "list[str]":
+    """List every qualitative palette name usable with
+    :meth:`Plot.scale_color_brewer` and :meth:`Plot.scale_fill_brewer`.
+
+    The registry's 70 discrete (qualitative) palettes: ColorBrewer's
+    ``Set1``/``Set2``/``Set3``/``Dark2``/``Paired``/``Pastel1``/
+    ``Pastel2``/``Accent``, D3's ``Tableau10``, CARTOColors'
+    qualitative sets and more, sorted case-insensitively. Lookups
+    accept any casing and ignore ``_``/``-``.
+
+    Examples:
+        >>> "Set1" in available_palettes()
+        True
+    """
+    return list(_native.available_palettes())
+
+
+class _Unset:
+    """Sentinel for unspecified theme keyword arguments — distinct from
+    ``None``, which explicitly blanks a chrome color (``theme(grid=None)``
+    removes the gridlines)."""
+
+    def __repr__(self) -> str:
+        return "<unset>"
+
+
+_UNSET = _Unset()
+
+# The four chrome colors; these accept color specs, RGBA values, and
+# explicit ``None`` to blank the element.
+_THEME_COLOR_KEYS = ("background", "panel_bg", "grid", "text")
+
+
+def _theme_kwargs(colors: "dict[str, Any]") -> "dict[str, Any]":
+    """Normalize theme keyword arguments: non-color arguments drop
+    ``None`` (unspecified); chrome colors use the ``_UNSET`` sentinel
+    instead, so an explicit ``None`` blanks the element (passed through
+    as the ``"none"`` spec)."""
+    out: "dict[str, Any]" = {}
+    for key, value in colors.items():
+        if key in _THEME_COLOR_KEYS:
+            if value is not _UNSET:
+                out[key] = "none" if value is None else value
+        elif value is not None:
+            out[key] = value
+    return out
+
+
+_TOML_THEME_KEYS = frozenset(
+    {
+        "base_size",
+        "family",
+        "title_size",
+        "axis_title_size",
+        "axis_text_size",
+        "strip_text_size",
+        "legend_title_size",
+        "legend_text_size",
+        "background",
+        "panel_bg",
+        "grid",
+        "text",
+    }
+)
+
+
+def _read_theme_toml(source: str) -> "dict[str, Any]":
+    """Read a flat theme file: every key names a :func:`theme` argument.
+
+    TOML parsing uses the standard library (`tomllib`, Python ≥ 3.11),
+    so theme files stay simple key = value tables — no nested objects to
+    learn. Unknown keys fail with the full key list.
+    """
+    try:
+        import tomllib
+    except ImportError as e:  # pragma: no cover - Python ≥ 3.11 in practice
+        raise ValueError("theme TOML files need Python ≥ 3.11 (tomllib)") from e
+    try:
+        with open(source, "rb") as f:
+            raw = tomllib.load(f)
+    except OSError as e:
+        raise ValueError(f"cannot read theme file {source!r}: {e}") from e
+    except tomllib.TOMLDecodeError as e:
+        raise ValueError(f"invalid TOML in theme file {source!r}: {e}") from e
+    unknown = sorted(set(raw) - _TOML_THEME_KEYS)
+    if unknown:
+        raise ValueError(
+            f"unknown key(s) {unknown} in theme file {source!r}; valid keys are "
+            f"{sorted(_TOML_THEME_KEYS)}"
+        )
+    for key, value in raw.items():
+        if key in _THEME_COLOR_KEYS:
+            # Chrome colors: a spec string, an RGBA array (3–4 numbers),
+            # or "none" to blank the element.
+            if not isinstance(value, (str, list)) or (
+                isinstance(value, list)
+                and (len(value) not in (3, 4) or not all(isinstance(v, (int, float)) for v in value))
+            ):
+                raise ValueError(
+                    f"theme file key {key!r} must be a color spec string or "
+                    f"an RGBA array of 3–4 numbers, got {type(value).__name__}"
+                )
+        elif not isinstance(value, (int, float, str)):
+            raise ValueError(
+                f"theme file key {key!r} must be a number or string, got "
+                f"{type(value).__name__}"
+            )
+    return raw
+
+
+def theme(
+    source: "str | None" = None,
+    base_size: "float | None" = None,
+    family: "str | None" = None,
+    title_size: "float | None" = None,
+    axis_title_size: "float | None" = None,
+    axis_text_size: "float | None" = None,
+    strip_text_size: "float | None" = None,
+    legend_title_size: "float | None" = None,
+    legend_text_size: "float | None" = None,
+    background: "str | Sequence[float] | None" = _UNSET,
+    panel_bg: "str | Sequence[float] | None" = _UNSET,
+    grid: "str | Sequence[float] | None" = _UNSET,
+    text: "str | Sequence[float] | None" = _UNSET,
+) -> "_native.Theme":
+    """Create a theme: one number derives every font size and layout
+    metric (ggplot2 ``theme_gray`` style), with optional per-element
+    overrides — and the full theme can come from a flat ``.toml`` file.
+
+    Sizes are px at the 96 dpi reference density: ``base_size=12`` (the
+    default) reproduces the historical output exactly (title 18, axis
+    ticks 11, axis titles 13, strips 11, legend 12/11, colorbar labels
+    10, figure titles 14). Layout metrics (margins, gaps, axis
+    reservations) scale by ``base_size / 12``.
+
+    The density for raster output is controlled separately via
+    ``save(..., dpi=N)`` / ``png(..., dpi=N)``, which scale the whole
+    design by ``N / 96`` while the physical size stays ``px / 96`` inch.
+
+    Args:
+        source: Optional path to a flat TOML theme file whose keys are
+            exactly the other arguments of this function, e.g.::
+
+                base_size = 12
+                family = "sans-serif"
+                background = "#FFFFFF"
+                panel_bg = "#EBF0F5"
+                grid = "#FFFFFF"
+                text = "#000000"
+
+            Explicit keyword arguments overrule values read from the
+            file. Chrome colors in the file accept the same forms as the
+            keyword arguments (a color spec string, an RGBA array, or
+            ``"none"`` to blank the element). Unknown keys are rejected
+            with the valid key list.
+        base_size: Reference text size in px (default 12); must be
+            positive.
+        family: Font family (default ``"sans-serif"``).
+        title_size: Plot title override in px (derived ``1.5 × base``).
+        axis_title_size: Axis title override in px (``1.1 × base``).
+        axis_text_size: Axis tick label override in px (``0.9 × base``);
+            also the default size for `geom_text` labels.
+        strip_text_size: Facet strip label override in px (``0.9 ×
+            base``).
+        legend_title_size: Legend title override in px (``1.0 × base``).
+        legend_text_size: Legend entry text override in px (``0.9 ×
+            base``).
+        background: Canvas color behind the margins and axis chrome
+            (default white) — a color spec (``#RRGGBB``/``#RRGGBBAA``,
+            ``greyNN``, common names), an RGBA value (3–4 numbers:
+            floats in ``0.0..=1.0`` or ints in ``0..=255``), or ``None``
+            to blank the canvas (transparent).
+        panel_bg: Panel fill behind the data (default ``#EBF0F5``, the
+            ggplot2 grey; same accepted forms; ``None`` removes the
+            panel fill).
+        grid: Grid line color (default white; same accepted forms).
+            ``None`` (or the string ``"none"``) removes the gridlines.
+        text: Chrome text and tick-mark color (title, axis text, strips,
+            legends; default black; same accepted forms; ``None`` makes
+            the chrome text invisible).
+
+    Returns:
+        A :class:`Theme` accepted by :func:`figure` (applies to the
+        figure chrome and every subplot) — a ``Plot`` picks its theme up
+        via ``Plot.theme(...)``.
+    """
+    explicit = _theme_kwargs(
+        {
+            "base_size": base_size,
+            "family": family,
+            "title_size": title_size,
+            "axis_title_size": axis_title_size,
+            "axis_text_size": axis_text_size,
+            "strip_text_size": strip_text_size,
+            "legend_title_size": legend_title_size,
+            "legend_text_size": legend_text_size,
+            "background": background,
+            "panel_bg": panel_bg,
+            "grid": grid,
+            "text": text,
+        }
+    )
+    props: "dict[str, Any]" = _read_theme_toml(source) if source is not None else {}
+    props.update(explicit)
+    return _native.Theme(**props)
+
+
+# Module-level alias: scopes that take a `theme` parameter (figure,
+# Plot.theme) shadow the public name and call through this instead.
+_theme = theme
+
+
 def _display_notebook(obj: "Plot | Figure") -> None:
     """Notebook display for plots and figures: IPython's `display` when
     available (Jupyter), otherwise render to a temp file and open a
@@ -98,6 +352,17 @@ def _display_notebook(obj: "Plot | Figure") -> None:
     ipython_display(obj)
 
 
+async def _render_off_loop(fn: Any, /, *args: Any) -> Any:
+    """Await a blocking native render call without blocking the loop.
+
+    The call runs on the default thread-pool executor; the native method
+    releases the GIL for the actual render, so the event loop, other
+    coroutines and threads keep running while large plots render.
+    """
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(None, lambda: fn(*args))
+
+
 def ggplot(data: Any | None = None, mapping: "_native.aes | None" = None) -> "Plot":
     """Create a new plot specification.
 
@@ -106,9 +371,11 @@ def ggplot(data: Any | None = None, mapping: "_native.aes | None" = None) -> "Pl
             pandas ≥ 2.2, pyarrow), a dict of columns (values may be
             lists, tuples, 1-D numpy arrays or other ``tolist()``-able
             array-likes, with numbers, strings, bools or ``None`` for
-            missing), or an ndarray: 1-D becomes a ``value`` column and
-            2-D is treated as an image (``x`` = column index, ``y`` =
-            row index, ``value`` = intensity) for `geom_raster`.
+            missing), or an ndarray: 1-D becomes ``index``/``value``
+            columns (a bare vector plots as x = row index, y = value
+            unless aesthetics are mapped explicitly) and 2-D is treated
+            as an image (``x`` = column index, ``y`` = row index,
+            ``value`` = intensity) for `geom_raster`.
         mapping: The plot-default aesthetic mapping from :func:`aes`.
             Layers may override any aesthetic per layer (paper §4).
 
@@ -130,8 +397,9 @@ class Plot:
 
     Layer kwargs shared by all geoms:
 
-    - aesthetic names mapped to column names, constants or
-      :func:`after_stat` values (``color="clarity"``,
+    - aesthetic names mapped to column names, constants (including RGBA
+      values for ``color=``/``fill=``) or :func:`after_stat` values
+      (``color="clarity"``, ``fill=(0.2, 0.4, 0.8)``,
       ``y=after_stat("count")``);
     - ``data=``: per-layer dataset override (Minard-style, paper §5);
     - ``position=``: ``"identity"`` (default), ``"stack"``, ``"dodge"``
@@ -505,10 +773,14 @@ class Plot:
             self._inner.scale_color_continuous(limits, breaks, labels, name)
         )
 
-    def scale_color_manual(self, values: "dict[str, str]") -> "Plot":
+    def scale_color_manual(
+        self, values: "dict[str, str | Sequence[float]]"
+    ) -> "Plot":
         """Map discrete color levels by name, e.g.
-        ``{"a": "red", "b": "#00FF00", "c": "grey50"}`` — keyed entries
-        match by level name with positional fallback."""
+        ``{"a": "red", "b": "#00FF00", "c": "grey50", "d": (0.2, 0.4, 0.8)}``
+        — keyed entries match by level name with positional fallback;
+        values are color specs or RGBA values (3–4 numbers, floats in
+        ``0.0..=1.0`` or ints in ``0..=255``)."""
         return Plot._from_inner(self._inner.scale_color_manual(values))
 
     def colorbar(
@@ -526,11 +798,12 @@ class Plot:
                 panels), ``"left"``, or ``"none"`` to hide all legends
                 (the panel reclaims the space).
             scheme: A named scientific color scheme for the fill
-                aesthetic — any of the ~48 built-in colormaps
+                aesthetic — any of the 300+ built-in colormaps
                 (``"viridis"``, ``"magma"``, ``"plasma"``, ``"inferno"``,
                 ``"cividis"``, ``"batlow"``, ``"mako"``, ``"rocket"``,
                 …). Names are case-insensitive. Equivalent to
-                :meth:`scale_fill_cmap`.
+                :meth:`scale_fill_cmap`; see :func:`available_schemes`
+                for the full list.
             height: Bar height as a fraction of the total figure height
                 when ≤ 1.0 (default 1.0 — the full panel height), or
                 absolute px when > 1.0. The bar is centered on the panel
@@ -546,9 +819,10 @@ class Plot:
 
     def scale_fill_cmap(self, name: str) -> "Plot":
         """Map the fill aesthetic through a named scientific color
-        scheme: ``"viridis"``, ``"magma"``, ``"plasma"``, ``"inferno"``,
-        ``"cividis"``, ``"batlow"``, ``"mako"``, ``"rocket"`` and more
-        (48 built-in colormaps; case-insensitive)."""
+        scheme: any of the registry's colormaps — ``"viridis"``,
+        ``"magma"``, ``"plasma"``, ``"inferno"``, ``"cividis"``,
+        ``"batlow"``, ``"mako"``, ``"rocket"``, ... (300+ built-in; see
+        :func:`available_schemes`; case-insensitive)."""
         return Plot._from_inner(self._inner.scale_fill_cmap(name))
 
     def scale_color_cmap(self, name: str) -> "Plot":
@@ -556,12 +830,30 @@ class Plot:
         scheme (see :meth:`scale_fill_cmap`)."""
         return Plot._from_inner(self._inner.scale_color_cmap(name))
 
-    def scale_colour_manual(self, values: "dict[str, str]") -> "Plot":
+    def scale_fill_brewer(self, name: str) -> "Plot":
+        """Map the fill aesthetic through a named qualitative palette —
+        ColorBrewer's ``"Set1"``, ``"Set2"``, ``"Set3"``, ``"Dark2"``,
+        ``"Paired"``, ``"Accent"``, D3's ``"Tableau10"`` and more
+        (see :func:`available_palettes`). Levels cycle through the fixed
+        colors when there are more categories than palette entries."""
+        return Plot._from_inner(self._inner.scale_fill_brewer(name))
+
+    def scale_color_brewer(self, name: str) -> "Plot":
+        """Map the color aesthetic through a named qualitative palette
+        (see :meth:`scale_fill_brewer`)."""
+        return Plot._from_inner(self._inner.scale_color_brewer(name))
+
+    def scale_colour_manual(
+        self, values: "dict[str, str | Sequence[float]]"
+    ) -> "Plot":
         """Alias for `scale_color_manual`."""
         return Plot._from_inner(self._inner.scale_colour_manual(values))
 
-    def scale_fill_manual(self, values: "dict[str, str]") -> "Plot":
-        """Map discrete fill levels to colors by name."""
+    def scale_fill_manual(
+        self, values: "dict[str, str | Sequence[float]]"
+    ) -> "Plot":
+        """Map discrete fill levels to colors by name (color specs or
+        RGBA values, as in :meth:`scale_color_manual`)."""
         return Plot._from_inner(self._inner.scale_fill_manual(values))
 
     def scale_size(
@@ -664,27 +956,199 @@ class Plot:
         """
         return Plot._from_inner(self._inner.coord_polar(theta, start, direction))
 
+    # -- Theme ---------------------------------------------------------------
+
+    def theme(
+        self,
+        source: "str | None" = None,
+        base_size: "float | None" = None,
+        family: "str | None" = None,
+        title_size: "float | None" = None,
+        axis_title_size: "float | None" = None,
+        axis_text_size: "float | None" = None,
+        strip_text_size: "float | None" = None,
+        legend_title_size: "float | None" = None,
+        legend_text_size: "float | None" = None,
+        background: "str | Sequence[float] | None" = _UNSET,
+        panel_bg: "str | Sequence[float] | None" = _UNSET,
+        grid: "str | Sequence[float] | None" = _UNSET,
+        text: "str | Sequence[float] | None" = _UNSET,
+    ) -> "Plot":
+        """Set the plot theme (chainable).
+
+        One ``base_size=`` derives every font size and layout metric
+        (see :func:`gog.theme` for the full semantics); per-element
+        overrides in px win over the derived sizes; chrome colors
+        (``background=``, ``panel_bg=``, ``grid=``, ``text=``) accept
+        color specs (hex like ``#RRGGBB``, ``greyNN``, common names),
+        RGBA values (3–4 numbers), or ``None`` to blank the element
+        (``theme(grid=None)`` removes the gridlines); unspecified
+        fields keep their current values.
+
+        ``source=`` (first positional argument) may be a path to a flat
+        TOML theme file whose keys match this method's arguments — the
+        file defines the base theme and explicit keyword arguments
+        overrule it. Unspecified properties then keep the plot's
+        existing values. ``base_size=12`` (the default) reproduces the
+        historical output exactly.
+        """
+        colors = {"background": background, "panel_bg": panel_bg, "grid": grid, "text": text}
+        if source is None:
+            return Plot._from_inner(
+                self._inner.theme(
+                    base_size=base_size,
+                    family=family,
+                    title_size=title_size,
+                    axis_title_size=axis_title_size,
+                    axis_text_size=axis_text_size,
+                    strip_text_size=strip_text_size,
+                    legend_title_size=legend_title_size,
+                    legend_text_size=legend_text_size,
+                    **_theme_kwargs(colors),
+                )
+            )
+        # TOML path: resolve the file into a concrete theme (explicit
+        # keyword arguments overrule the file), then apply its values
+        # onto the plot — unset properties keep the plot's current ones.
+        resolved = theme(
+            source,
+            base_size=base_size,
+            family=family,
+            title_size=title_size,
+            axis_title_size=axis_title_size,
+            axis_text_size=axis_text_size,
+            strip_text_size=strip_text_size,
+            legend_title_size=legend_title_size,
+            legend_text_size=legend_text_size,
+            background=background,
+            panel_bg=panel_bg,
+            grid=grid,
+            text=text,
+        )
+        return Plot._from_inner(
+            self._inner.theme(
+                base_size=resolved.base_size,
+                family=resolved.family,
+                title_size=resolved.title_size,
+                axis_title_size=resolved.axis_title_size,
+                axis_text_size=resolved.axis_text_size,
+                strip_text_size=resolved.strip_text_size,
+                legend_title_size=resolved.legend_title_size,
+                legend_text_size=resolved.legend_text_size,
+                background=resolved.background,
+                panel_bg=resolved.panel_bg,
+                grid=resolved.grid,
+                text=resolved.text,
+            )
+        )
+
     # -- Output -------------------------------------------------------------
 
     def save(
         self,
         path: str,
-        width: int = 800,
-        height: int = 600,
+        width: "int | None" = None,
+        height: "int | None" = None,
+        dpi: "int | None" = None,
+        physical: bool = False,
     ) -> None:
         """Render and write to ``path``: a ``.svg`` suffix writes SVG,
-        anything else writes PNG. ``width=``/``height=`` set the canvas
-        size in pixels."""
-        return self._inner.save(path, width, height)
+        ``.pdf`` writes vector PDF, anything else writes PNG.
 
-    def png(self, width: int = 800, height: int = 600) -> bytes:
-        """Render to PNG bytes (the GIL is released during
+        ``width=``/``height=`` set the canvas in px at the 96 dpi
+        reference density (``None`` = the plot's configured size);
+        ``physical=`` tags the SVG root with pt print units so the
+        document embeds at ``px / 96`` inch; ``dpi=`` sets the PNG raster
+        density — pixels, fonts, margins and stroke widths scale by
+        ``dpi / 96`` while the physical size stays ``px / 96`` inch
+        (default 96 = today's output; capped at 9600 since pixel count
+        grows with dpi²). A ``.pdf`` suffix writes a single-page vector
+        PDF of ``px / 96`` inch — resolution-independent, with the text
+        kept as selectable glyphs.
+        """
+        return self._inner.save(path, width, height, dpi, physical)
+
+    def png(
+        self,
+        width: "int | None" = None,
+        height: "int | None" = None,
+        dpi: "int | None" = None,
+    ) -> bytes:
+        """Render to PNG bytes at ``dpi=`` raster density (default 96;
+        see `save` for the density semantics; the GIL is released during
         rendering)."""
-        return self._inner.png(width, height)
+        return self._inner.png(width, height, dpi)
 
-    def svg(self, width: int = 800, height: int = 600) -> str:
-        """Render to an SVG string."""
-        return self._inner.svg(width, height)
+    def svg(
+        self,
+        width: "int | None" = None,
+        height: "int | None" = None,
+        physical: bool = False,
+    ) -> str:
+        """Render to an SVG string at ``width=`` × ``height=`` px
+        (``None`` = the plot's configured size); ``physical=`` tags the
+        root with pt print units (px × 72/96)."""
+        return self._inner.svg(width, height, physical)
+
+    def pdf(
+        self,
+        width: "int | None" = None,
+        height: "int | None" = None,
+    ) -> bytes:
+        """Render to a single-page vector PDF of ``px / 96`` inch
+        (``None`` = the plot's configured size): shapes stay true
+        vectors and text stays embedded as selectable glyphs, so the
+        page is resolution-independent — use ``width=``/``height=`` to
+        set the physical print size, not the pixel density."""
+        return self._inner.pdf(width, height)
+
+    async def svg_async(
+        self,
+        width: "int | None" = None,
+        height: "int | None" = None,
+        physical: bool = False,
+    ) -> str:
+        """Awaitable :meth:`svg` for large plots: renders off the GIL on
+        a thread-pool executor and returns an ``asyncio`` future, so the
+        event loop and other threads keep running while this plot
+        renders. Cancel the await to stop waiting (an in-flight render
+        still runs to completion in the background; its result is
+        discarded)."""
+        return await _render_off_loop(self._inner.svg, width, height, physical)
+
+    async def png_async(
+        self,
+        width: "int | None" = None,
+        height: "int | None" = None,
+        dpi: "int | None" = None,
+    ) -> bytes:
+        """Awaitable :meth:`png` for large plots — renders off the GIL
+        (see :meth:`svg_async` for the concurrency semantics)."""
+        return await _render_off_loop(self._inner.png, width, height, dpi)
+
+    async def pdf_async(
+        self,
+        width: "int | None" = None,
+        height: "int | None" = None,
+    ) -> bytes:
+        """Awaitable :meth:`pdf` for large plots — renders off the GIL
+        (see :meth:`svg_async` for the concurrency semantics)."""
+        return await _render_off_loop(self._inner.pdf, width, height)
+
+    async def save_async(
+        self,
+        path: str,
+        width: "int | None" = None,
+        height: "int | None" = None,
+        dpi: "int | None" = None,
+        physical: bool = False,
+    ) -> None:
+        """Awaitable :meth:`save` for large plots — renders off the GIL
+        (see :meth:`svg_async` for the concurrency semantics); the file
+        write happens after the render completes."""
+        return await _render_off_loop(
+            self._inner.save, path, width, height, dpi, physical
+        )
 
     def show(self) -> None:
         """Render the plot, write it to a temp file and open it in the
@@ -709,7 +1173,8 @@ class Plot:
 
     def _repr_html_(self) -> str:
         """Jupyter display hook: inline SVG markup (marimo checks this
-        first)."""
+        first). Dense plots embed a compact PNG data URL instead, so the
+        frontend never parses megabyte-scale SVGs."""
         return self._inner._repr_html_()
 
     def _repr_mimebundle_(
@@ -736,6 +1201,7 @@ def figure(
     title: "str | None" = None,
     width: "int | None" = None,
     height: "int | None" = None,
+    theme: "_native.Theme | str | None" = None,
 ) -> "Figure":
     """Compose independent plots onto one canvas.
 
@@ -744,6 +1210,13 @@ def figure(
     (where facets partition one graph, a figure juxtaposes finished
     graphs). Each subplot is re-laid-out at its cell size, so text stays
     crisp and every axis keeps its own range.
+
+    Sizing model: canvas ``width``/``height`` are px at the 96 dpi
+    reference density; the physical print size of any export is
+    ``px / 96`` inch; ``dpi=`` on the output methods (`save`, `png`)
+    scales the whole design (pixels, fonts, margins, strokes) by
+    ``dpi / 96`` to raise raster density without changing the physical
+    size.
 
     Args:
         plots: The subplots, in row-major order.
@@ -754,15 +1227,22 @@ def figure(
         heights: Relative row heights (default: equal); one value per
             row.
         title: Figure title drawn above the grid.
-        width: Canvas width in px (default 900).
+        width: Canvas width in px at the 96 dpi reference (default 900).
         height: Canvas height in px (default 600). The output methods
             (`save`/`png`/`svg`) and the notebook repr hooks render at
             this size unless overridden per call.
+        theme: Figure-level theme (:class:`gog.Theme`, or a path to a
+            flat TOML theme file read by :func:`gog.theme`); applies to
+            the figure chrome *and* every subplot (patchwork ``&
+            theme()`` semantics). Without one, each subplot keeps its
+            own theme.
 
     Returns:
         A :class:`Figure` with `save`/`png`/`svg` and the notebook
         display hooks.
     """
+    if isinstance(theme, str):
+        theme = _theme(theme)
     return Figure._from_inner(
         _native.Figure(
             [p._inner for p in plots],
@@ -773,6 +1253,7 @@ def figure(
             title=title,
             width=width,
             height=height,
+            theme=theme,
         )
     )
 
@@ -823,20 +1304,99 @@ class Figure:
         path: str,
         width: "int | None" = None,
         height: "int | None" = None,
+        dpi: "int | None" = None,
+        physical: bool = False,
     ) -> None:
         """Render and write to ``path``: a ``.svg`` suffix writes SVG,
-        anything else writes PNG. ``width=``/``height=`` override the
-        figure's configured canvas size."""
-        return self._inner.save(path, width, height)
+        ``.pdf`` writes vector PDF, anything else writes PNG.
 
-    def png(self, width: "int | None" = None, height: "int | None" = None) -> bytes:
-        """Render to PNG bytes (the GIL is released during
-        rendering)."""
-        return self._inner.png(width, height)
+        ``width=``/``height=`` override the figure's configured canvas
+        size in px at the 96 dpi reference; ``physical=`` tags the SVG
+        root with pt print units (px × 72/96); ``dpi=`` sets the PNG
+        raster density — pixels, fonts, margins and strokes scale by
+        ``dpi / 96`` while the physical size stays ``px / 96`` inch
+        (default 96; capped at 9600). A ``.pdf`` suffix writes a
+        single-page vector PDF of ``px / 96`` inch —
+        resolution-independent, with every subplot's text kept as
+        selectable glyphs."""
+        return self._inner.save(path, width, height, dpi, physical)
 
-    def svg(self, width: "int | None" = None, height: "int | None" = None) -> str:
-        """Render to an SVG string."""
-        return self._inner.svg(width, height)
+    def png(
+        self,
+        width: "int | None" = None,
+        height: "int | None" = None,
+        dpi: "int | None" = None,
+    ) -> bytes:
+        """Render to PNG bytes at ``dpi=`` raster density (default 96;
+        the GIL is released during rendering)."""
+        return self._inner.png(width, height, dpi)
+
+    def svg(
+        self,
+        width: "int | None" = None,
+        height: "int | None" = None,
+        physical: bool = False,
+    ) -> str:
+        """Render to an SVG string; ``physical=`` tags the root with pt
+        print units (px × 72/96)."""
+        return self._inner.svg(width, height, physical)
+
+    def pdf(
+        self,
+        width: "int | None" = None,
+        height: "int | None" = None,
+    ) -> bytes:
+        """Render to a single-page vector PDF of ``px / 96`` inch
+        (``None`` = the figure's configured size): every subplot stays
+        true vector and text stays embedded as selectable glyphs, so the
+        page is resolution-independent — use ``width=``/``height=`` to
+        set the physical print size, not the pixel density."""
+        return self._inner.pdf(width, height)
+
+    async def svg_async(
+        self,
+        width: "int | None" = None,
+        height: "int | None" = None,
+        physical: bool = False,
+    ) -> str:
+        """Awaitable :meth:`svg` for large figures — renders off the
+        GIL on a thread-pool executor and returns an ``asyncio`` future,
+        so the event loop and other threads keep running while the
+        figure renders (see :meth:`Plot.svg_async`)."""
+        return await _render_off_loop(self._inner.svg, width, height, physical)
+
+    async def png_async(
+        self,
+        width: "int | None" = None,
+        height: "int | None" = None,
+        dpi: "int | None" = None,
+    ) -> bytes:
+        """Awaitable :meth:`png` for large figures — renders off the
+        GIL (see :meth:`svg_async` for the concurrency semantics)."""
+        return await _render_off_loop(self._inner.png, width, height, dpi)
+
+    async def pdf_async(
+        self,
+        width: "int | None" = None,
+        height: "int | None" = None,
+    ) -> bytes:
+        """Awaitable :meth:`pdf` for large figures — renders off the
+        GIL (see :meth:`svg_async` for the concurrency semantics)."""
+        return await _render_off_loop(self._inner.pdf, width, height)
+
+    async def save_async(
+        self,
+        path: str,
+        width: "int | None" = None,
+        height: "int | None" = None,
+        dpi: "int | None" = None,
+        physical: bool = False,
+    ) -> None:
+        """Awaitable :meth:`save` for large figures — renders off the
+        GIL (see :meth:`svg_async` for the concurrency semantics)."""
+        return await _render_off_loop(
+            self._inner.save, path, width, height, dpi, physical
+        )
 
     def show(self) -> None:
         """Render the figure, write it to a temp file and open it in the
@@ -861,7 +1421,8 @@ class Figure:
 
     def _repr_html_(self) -> str:
         """Jupyter display hook: inline SVG markup (marimo checks this
-        first)."""
+        first). Dense plots embed a compact PNG data URL instead, so the
+        frontend never parses megabyte-scale SVGs."""
         return self._inner._repr_html_()
 
     def _repr_mimebundle_(
