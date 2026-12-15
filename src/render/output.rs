@@ -2,6 +2,10 @@
 
 use super::*;
 
+/// Render a built plot to an SVG string. With `physical`, the root tag
+/// carries print units: `width`/`height` in pt (px × 72/96) plus a
+/// viewBox in px, so the document renders identically in browsers but
+/// embeds at `px/96` inch physical size.
 pub fn render_svg(built: &BuiltPlot, physical: bool) -> GogResult<String> {
     let mut out = String::with_capacity(64 * 1024);
     {
