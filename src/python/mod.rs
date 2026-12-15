@@ -79,7 +79,7 @@ use crate::geom::{Geom, GeomKind};
 use crate::layer::Layer;
 use crate::mapping::{AesSpec, Aesthetic, Mapping, Value};
 use crate::position::PositionKind;
-use crate::scale::{Palette, Rgba, Scale, ScaleLimits, Transform};
+use crate::scale::{LineType, MarkerShape, Palette, Rgba, Scale, ScaleLimits, Transform};
 use crate::stat::{StatKind, StatParams};
 use crate::theme::{ChromeColor, ThemeSpec};
 
@@ -250,6 +250,130 @@ pub fn after_stat(name: String) -> PyAfterStat {
     PyAfterStat { name }
 }
 
+/// Marker glyph for the ``shape`` aesthetic: a closed, discoverable
+/// set. `aes(shape=Shape.Triangle)` is a constant glyph (validated at
+/// build); a plain string such as `aes(shape="cyl")` maps a column
+/// whose levels cycle through the whole set.
+#[pyclass(name = "Shape")]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum PyShape {
+    Circle,
+    Square,
+    Triangle,
+    Cross,
+    Diamond,
+    Star,
+}
+
+#[pymethods]
+impl PyShape {
+    /// Canonical glyph name.
+    #[getter]
+    fn value(&self) -> &'static str {
+        self.core().as_str()
+    }
+
+    /// Return a one-line summary of the spec.
+    fn __repr__(&self) -> String {
+        format!("Shape.{}", self.core().as_str())
+    }
+}
+
+impl PyShape {
+    fn core(self) -> MarkerShape {
+        match self {
+            PyShape::Circle => MarkerShape::Circle,
+            PyShape::Square => MarkerShape::Square,
+            PyShape::Triangle => MarkerShape::Triangle,
+            PyShape::Cross => MarkerShape::Cross,
+            PyShape::Diamond => MarkerShape::Diamond,
+            PyShape::Star => MarkerShape::Star,
+        }
+    }
+}
+
+/// Dash style for the ``linetype`` aesthetic: a closed, discoverable
+/// set used like [`PyShape`] — a member is a constant style, a plain
+/// string maps a column whose levels cycle through the whole set.
+#[pyclass(name = "LineType")]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum PyLineType {
+    Solid,
+    Dashed,
+    Dotted,
+    DashDot,
+    LongDash,
+    TwoDash,
+}
+
+#[pymethods]
+impl PyLineType {
+    /// Canonical style name.
+    #[getter]
+    fn value(&self) -> &'static str {
+        self.core().as_str()
+    }
+
+    /// Return a one-line summary of the spec.
+    fn __repr__(&self) -> String {
+        format!("LineType.{}", self.core().as_str())
+    }
+}
+
+impl PyLineType {
+    fn core(self) -> LineType {
+        match self {
+            PyLineType::Solid => LineType::Solid,
+            PyLineType::Dashed => LineType::Dashed,
+            PyLineType::Dotted => LineType::Dotted,
+            PyLineType::DashDot => LineType::DashDot,
+            PyLineType::LongDash => LineType::LongDash,
+            PyLineType::TwoDash => LineType::TwoDash,
+        }
+    }
+}
+
+/// Position adjustment for a layer: `geom_bar(position=Position.Stack)`
+/// or the equivalent string `"stack"`.
+#[pyclass(name = "Position")]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum PyPosition {
+    Identity,
+    Stack,
+    Dodge,
+    Jitter,
+}
+
+#[pymethods]
+impl PyPosition {
+    /// Canonical adjustment name.
+    #[getter]
+    fn value(&self) -> &'static str {
+        match self {
+            PyPosition::Identity => "identity",
+            PyPosition::Stack => "stack",
+            PyPosition::Dodge => "dodge",
+            PyPosition::Jitter => "jitter",
+        }
+    }
+
+    /// Return a one-line summary of the spec.
+    fn __repr__(&self) -> String {
+        format!("Position.{}", self.value())
+    }
+}
+
+impl PyPosition {
+    fn core(self) -> PositionKind {
+        match self {
+            PyPosition::Identity => PositionKind::Identity,
+            PyPosition::Stack => PositionKind::Stack,
+            PyPosition::Dodge => PositionKind::Dodge,
+            PyPosition::Jitter => PositionKind::Jitter,
+        }
+    }
+}
+
 /// Every continuous color scheme name usable with `scale_color_cmap`,
 /// `scale_fill_cmap`, and `colorbar(scheme=)`, sorted case-insensitively.
 #[pyfunction]
@@ -319,6 +443,21 @@ fn const_spec(aes: Aesthetic, value: &Bound<'_, PyAny>) -> PyResult<AesSpec> {
     {
         return Ok(AesSpec::Const(Value::Str(py_rgba_hex(aes.name(), value)?)));
     }
+    // Closed-set aesthetics: an enum member is a validated constant
+    // glyph/style; plain strings keep mapping columns (as everywhere
+    // else in aes()).
+    if matches!(aes, Aesthetic::Shape) && value.is_instance_of::<PyShape>() {
+        let member: PyRef<'_, PyShape> = value.extract()?;
+        return Ok(AesSpec::Const(Value::Str(
+            member.core().as_str().to_string(),
+        )));
+    }
+    if matches!(aes, Aesthetic::Linetype) && value.is_instance_of::<PyLineType>() {
+        let member: PyRef<'_, PyLineType> = value.extract()?;
+        return Ok(AesSpec::Const(Value::Str(
+            member.core().as_str().to_string(),
+        )));
+    }
     value_to_spec(value.clone())
 }
 
@@ -358,18 +497,23 @@ fn kwargs_to_layer(
             match name.as_str() {
                 "data" => params.data = Some(Arc::new(py_to_data(&value)?)),
                 "position" => {
-                    let pos: String = value.extract()?;
-                    params.position = match pos.as_str() {
-                        "identity" => PositionKind::Identity,
-                        "stack" => PositionKind::Stack,
-                        "dodge" => PositionKind::Dodge,
-                        "jitter" => PositionKind::Jitter,
-                        other => {
-                            return Err(PyValueError::new_err(format!(
-                                "unknown position {other:?}"
-                            )));
-                        }
-                    };
+                    if value.is_instance_of::<PyPosition>() {
+                        let member: PyRef<'_, PyPosition> = value.extract()?;
+                        params.position = member.core();
+                    } else {
+                        let pos: String = value.extract()?;
+                        params.position = match pos.as_str() {
+                            "identity" => PositionKind::Identity,
+                            "stack" => PositionKind::Stack,
+                            "dodge" => PositionKind::Dodge,
+                            "jitter" => PositionKind::Jitter,
+                            other => {
+                                return Err(PyValueError::new_err(format!(
+                                    "unknown position {other:?}"
+                                )));
+                            }
+                        };
+                    }
                 }
                 "width" => params.width = Some(value.extract()?),
                 "bin_width" => params.bin_width = Some(value.extract()?),
@@ -2878,6 +3022,9 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyPlot>()?;
     m.add_class::<PyAes>()?;
     m.add_class::<PyAfterStat>()?;
+    m.add_class::<PyShape>()?;
+    m.add_class::<PyLineType>()?;
+    m.add_class::<PyPosition>()?;
     m.add_class::<PyFigure>()?;
     m.add_class::<PyTheme>()?;
     m.add_function(wrap_pyfunction!(after_stat, m)?)?;

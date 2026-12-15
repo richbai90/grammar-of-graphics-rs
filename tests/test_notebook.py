@@ -7,19 +7,20 @@ app = marimo.App(width="medium")
 @app.cell
 def _():
     from gog import _native
-    from gog import after_stat, aes, figure, ggplot
+    from gog import after_stat, aes, figure, ggplot, Shape
     import numpy as np
     import os
-    os.environ["MARIMO_RUNTIME_OUTPUT_MAX_BYTES"] = "1000000000"
-    return ggplot, np
+
+    return aes, after_stat, figure, ggplot, np
 
 
 @app.cell
-def _(ggplot, np):
-
+def _(aes, after_stat, figure, ggplot, np):
     rng = np.random.default_rng()
-    normal = rng.standard_normal(size=100000)
-    ggplot(normal).geom_point().theme(base_size=18, background="transparent", panel_bg="#FFF", grid=None)
+    normal = rng.standard_normal(size=1000000)
+    p = ggplot(normal, aes(fill=after_stat("count"))).geom_histogram().theme(base_size=20, background=None, panel_bg="#FFF", grid=None).scale_fill_cmap("Temps")
+
+    figure([p], width=1200)
 
 
 if __name__ == "__main__":

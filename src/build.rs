@@ -9,7 +9,9 @@ use crate::geom::Geom;
 use crate::layer::Layer;
 use crate::mapping::{AesSpec, Aesthetic, Mapping, Value};
 use crate::position::PositionKind;
-use crate::scale::{DomainKind, GuideBreak, Palette, Rgba, Scale, Transform, guide_breaks};
+use crate::scale::{
+    DomainKind, GuideBreak, LineType, MarkerShape, Palette, Rgba, Scale, Transform, guide_breaks,
+};
 use crate::stat::{self, StatKind, StatParams};
 use crate::theme::ThemeSpec;
 
@@ -119,10 +121,10 @@ pub struct MappedData {
     pub y: Vec<f64>,
     pub color: Vec<crate::scale::Rgba>,
     pub fill: Vec<crate::scale::Rgba>,
-    pub shape: Vec<String>,
+    pub shape: Vec<MarkerShape>,
     pub size: Vec<f64>,
     pub alpha: Vec<f64>,
-    pub linetype: Vec<String>,
+    pub linetype: Vec<LineType>,
     pub label: Vec<String>,
     /// Group id per point (paths are split by group).
     pub group: Vec<u32>,
@@ -190,9 +192,9 @@ pub struct LegendEntry {
     pub label: String,
     pub color: crate::scale::Rgba,
     pub fill: crate::scale::Rgba,
-    pub shape: String,
+    pub shape: MarkerShape,
     pub size: f64,
-    pub linetype: String,
+    pub linetype: LineType,
 }
 
 /// Placement scheme of the legend column (colorbar): right of the panels
@@ -917,9 +919,9 @@ struct MapCtx {
     /// Per-level output tables.
     color_table: Vec<Rgba>,
     fill_table: Vec<Rgba>,
-    shape_table: Vec<String>,
+    shape_table: Vec<MarkerShape>,
     size_table: Vec<f64>,
-    linetype_table: Vec<String>,
+    linetype_table: Vec<LineType>,
     /// Gradient LUTs for continuous color scales.
     color_lut: Vec<Rgba>,
     fill_lut: Vec<Rgba>,
@@ -1399,7 +1401,7 @@ fn map_shape(
     mapping: &Mapping,
     scales: &ScaleSet,
     ctx: &MapCtx,
-    dest: &mut Vec<String>,
+    dest: &mut Vec<MarkerShape>,
 ) -> GogResult<()> {
     let n = out.nrows();
     let aes = Aesthetic::Shape;
@@ -1409,7 +1411,7 @@ fn map_shape(
     match spec {
         AesSpec::Const(v) => {
             let key = match v {
-                Value::Str(s) => s.clone(),
+                Value::Str(s) => MarkerShape::parse(s)?,
                 Value::Num(_) => {
                     return Err(GogError::Spec("shape constant must be a glyph name".into()));
                 }
@@ -1431,7 +1433,7 @@ fn map_shape(
                     .shape_table
                     .get(code as usize)
                     .ok_or_else(|| GogError::Scale("shape level code out of range".into()))?;
-                dest.push(key.clone());
+                dest.push(*key);
             }
         }
     }
@@ -1443,7 +1445,7 @@ fn map_linetype(
     mapping: &Mapping,
     scales: &ScaleSet,
     ctx: &MapCtx,
-    dest: &mut Vec<String>,
+    dest: &mut Vec<LineType>,
 ) -> GogResult<()> {
     let n = out.nrows();
     let aes = Aesthetic::Linetype;
@@ -1453,7 +1455,7 @@ fn map_linetype(
     match spec {
         AesSpec::Const(v) => {
             let key = match v {
-                Value::Str(s) => s.clone(),
+                Value::Str(s) => LineType::parse(s)?,
                 _ => return Err(GogError::Spec("linetype constant must be a name".into())),
             };
             *dest = vec![key; n];
@@ -1472,7 +1474,7 @@ fn map_linetype(
                     .linetype_table
                     .get(code as usize)
                     .ok_or_else(|| GogError::Scale("linetype level code out of range".into()))?;
-                dest.push(key.clone());
+                dest.push(*key);
             }
         }
     }
@@ -2151,9 +2153,9 @@ fn explicit_breaks_legend(
             label: brk.label.clone(),
             color,
             fill: color,
-            shape: "circle".to_string(),
+            shape: MarkerShape::Circle,
             size,
-            linetype: "solid".to_string(),
+            linetype: LineType::Solid,
         });
     }
     Ok(Legend::Discrete {
@@ -2178,8 +2180,8 @@ fn continuous_keys_legend(
         let color = scale.palette.color_at(t);
         let size = scale.palette.size_at(t);
         let alpha = scale.palette.alpha_at(t);
-        let shape = "circle".to_string();
-        let linetype = "solid".to_string();
+        let shape = MarkerShape::Circle;
+        let linetype = LineType::Solid;
         entries.push(LegendEntry {
             label: crate::scale::format_number(scale.transform.inverse(v_transformed)),
             color,
@@ -2331,6 +2333,49 @@ mod tests {
             layers: vec![Layer::new(Geom::new(GeomKind::Point))],
             ..PlotSpec::default()
         }
+    }
+
+    #[test]
+    fn build_shape_constants_are_validated() {
+        // A typo'd glyph name is a spec error listing the valid names —
+        // previously it silently drew circles.
+        let mut spec = scatter_spec(table_1_data());
+        spec.mapping.set(
+            Aesthetic::Shape,
+            AesSpec::Const(Value::Str("cirlce".into())),
+        );
+        let err = build(&spec).unwrap_err().to_string();
+        assert!(err.contains("valid shapes are"), "{err}");
+        assert!(err.contains("square"), "{err}");
+
+        let mut spec = scatter_spec(table_1_data());
+        spec.mapping.set(
+            Aesthetic::Shape,
+            AesSpec::Const(Value::Str("square".into())),
+        );
+        let built = build(&spec).unwrap();
+        let md = built.layers[0].panels[0].as_ref().unwrap();
+        assert!(md.shape.iter().all(|&s| s == MarkerShape::Square));
+    }
+
+    #[test]
+    fn build_linetype_constants_are_validated() {
+        let mut spec = scatter_spec(table_1_data());
+        spec.mapping.set(
+            Aesthetic::Linetype,
+            AesSpec::Const(Value::Str("dashed".into())),
+        );
+        let built = build(&spec).unwrap();
+        let md = built.layers[0].panels[0].as_ref().unwrap();
+        assert!(md.linetype.iter().all(|&lt| lt == LineType::Dashed));
+
+        let mut spec = scatter_spec(table_1_data());
+        spec.mapping.set(
+            Aesthetic::Linetype,
+            AesSpec::Const(Value::Str("solidd".into())),
+        );
+        let err = build(&spec).unwrap_err().to_string();
+        assert!(err.contains("valid linetypes are"), "{err}");
     }
 
     #[test]

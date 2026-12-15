@@ -23,6 +23,50 @@ class AfterStat:
 
     def __repr__(self) -> str: ...
 
+class Shape:
+    """Marker glyphs for the `shape` aesthetic (a closed set).
+
+    A member passed to `aes(shape=...)` is a constant glyph; a plain
+    string maps a column whose levels cycle through the set.
+    """
+
+    Circle: Shape
+    Square: Shape
+    Triangle: Shape
+    Cross: Shape
+    Diamond: Shape
+    Star: Shape
+
+    value: str
+
+    def __repr__(self) -> str: ...
+
+class LineType:
+    """Dash styles for the `linetype` aesthetic (a closed set)."""
+
+    Solid: LineType
+    Dashed: LineType
+    Dotted: LineType
+    DashDot: LineType
+    LongDash: LineType
+    TwoDash: LineType
+
+    value: str
+
+    def __repr__(self) -> str: ...
+
+class Position:
+    """Position adjustments for a layer (`position=...`)."""
+
+    Identity: Position
+    Stack: Position
+    Dodge: Position
+    Jitter: Position
+
+    value: str
+
+    def __repr__(self) -> str: ...
+
 class Theme:
     """A theme: one base size derives every font size and layout metric,
     with optional chrome colors (see `theme`)."""

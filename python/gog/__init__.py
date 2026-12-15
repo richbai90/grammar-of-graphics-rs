@@ -44,12 +44,15 @@ import asyncio
 from typing import Any, Sequence
 
 from gog import _native
-from gog._native import AfterStat, Theme, __version__
+from gog._native import AfterStat, LineType, Position, Shape, Theme, __version__
 
 __all__ = [
     "AfterStat",
     "Figure",
+    "LineType",
     "Plot",
+    "Position",
+    "Shape",
     "Theme",
     "__version__",
     "aes",
@@ -80,6 +83,13 @@ def aes(
     (``fill=(0.2, 0.4, 0.8)`` — 3–4 numbers, floats in ``0.0..=1.0`` or
     ints in ``0..=255``), or statistic-computed variables via
     :func:`after_stat` (``y=after_stat("count")``, paper §6.1).
+
+    The closed-set aesthetics take either a :class:`Shape` /
+    :class:`LineType` enum member as a constant — ``shape=Shape.Triangle``
+    draws every mark with that glyph (Shape members: Circle, Square,
+    Triangle, Cross, Diamond, Star; LineType members: Solid, Dashed,
+    Dotted, DashDot, LongDash, TwoDash) — or a plain string mapping a
+    column whose levels cycle through the set: ``shape="cyl"``.
 
     Examples:
         >>> aes(x="carat", y="price", color="clarity")
@@ -439,8 +449,9 @@ class Plot:
         """Add a point layer.
 
         Kwargs name aesthetics (``x=``, ``color=``, ``shape=``, ...);
-        ``data=`` overrides the layer dataset; ``position=`` may be
-        ``"identity"``, ``"stack"``, ``"dodge"`` or ``"jitter"``.
+        ``data=`` overrides the layer dataset; ``position=`` may be a
+        :class:`Position` member or one of ``"identity"``, ``"stack"``,
+        ``"dodge"``, ``"jitter"``.
         """
         return Plot._from_inner(self._inner.geom_point(**kwargs))
 

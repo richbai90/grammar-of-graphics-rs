@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+### Fixed
+- Dense scatter PNGs (the notebook display fallback above ~100k points)
+  now honor `shape=`: the heavy-point raster fast path stamped circles
+  for every marker shape, so `geom_point(shape=Shape.Square)` (and any
+  other glyph) rendered as round blobs that merged into star-like
+  clusters at the edge of a dense cloud. All six marker shapes are now
+  rasterized with the same geometry as the vector path.
+
+### Closed-set aesthetics as enums
+- Marker shapes and linetypes are now validated enums instead of raw
+  strings end to end (`MarkerShape`/`LineType` in the Rust core, the
+  built mark data, legend keys and the renderer). A typo'd glyph name
+  is a spec error listing the valid names — previously `aes(shape=...)`
+  constants with an unknown name were unreachable from Python and a
+  Rust-side typo silently drew circles.
+- Python API gains `gog.Shape`, `gog.LineType` and `gog.Position`
+  native enum classes (`Shape.Circle`, `Shape.Triangle`, ...,
+  `Position.Stack`, ...; `.value` gives the canonical name). An enum
+  member in `aes(shape=...)` / `aes(linetype=...)` is a constant
+  glyph/style; a plain string keeps mapping a column whose levels
+  cycle through the whole set, as before. `position=` accepts
+  `Position` members or the existing strings. Legend keys for `star`
+  also now draw an actual star instead of a circle.
+- Shapes permitted for `aes(shape=...)`: circle, square, triangle,
+  cross, diamond, star. Linetypes: solid, dashed, dotted, dashdot,
+  longdash, twodash. Positions: identity, stack, dodge, jitter.
+
 ### Async render off the GIL
 - Notebook display for dense plots: the rich-display hooks now fall
   back to a compact PNG when the serialized SVG would exceed ~1.5 MB

@@ -10,7 +10,7 @@ use crate::coord::{Coord, ThetaAxis};
 use crate::error::{GogError, GogResult};
 use crate::facet::Facet;
 use crate::mapping::Aesthetic;
-use crate::scale::{Rgba, SHAPES, dash_pattern, guide_breaks};
+use crate::scale::{LineType, MarkerShape, Rgba, guide_breaks};
 #[cfg(test)]
 use crate::theme::ChromeColor;
 use crate::theme::ThemeSpec;
@@ -672,10 +672,17 @@ fn has_heavy_points(built: &BuiltPlot) -> bool {
     (0..built.layers.len()).any(|li| is_heavy_layer(built, li))
 }
 
-/// Rasterize heavy point layers directly into the RGB buffer.
+/// Rasterize heavy point layers directly into the RGB buffer, honoring the
+/// mapped marker shape (same geometry as [`draw_glyph`]).
 fn stamp_heavy_points(buf: &mut [u8], built: &BuiltPlot) -> GogResult<()> {
     let (w, _h) = (built.width as usize, built.height as usize);
     let panels = compute_layout(built);
+    let ss = built.stroke_scale;
+    // Glyph masks are cached across points: a dense layer almost always
+    // repeats one (shape, radius, stroke) triple, so the per-shape
+    // rasterization runs once and stamping is a tight offset blit.
+    let mut cached: Option<(MarkerShape, i32, u32)> = None;
+    let mut mask: Vec<(i32, i32)> = Vec::new();
     for li in 0..built.layers.len() {
         if !is_heavy_layer(built, li) {
             continue;
@@ -698,7 +705,11 @@ fn stamp_heavy_points(buf: &mut [u8], built: &BuiltPlot) -> GogResult<()> {
                 }
                 let c = point_color(md, i);
                 let fill = point_fill(md, i);
-                let (r, g, b) = if fill[3] >= 0.999 {
+                // Bitmap fills paint the color channels solid regardless of
+                // alpha, so any positive fill alpha means a filled glyph
+                // (same branch draw_glyph takes); alpha 0 strokes instead.
+                let filled = fill[3] > 0.0;
+                let (r, g, b) = if filled {
                     (
                         (fill[0] * 255.0) as u8,
                         (fill[1] * 255.0) as u8,
@@ -719,31 +730,131 @@ fn stamp_heavy_points(buf: &mut [u8], built: &BuiltPlot) -> GogResult<()> {
                     buf[idx + 2] = b;
                     continue;
                 }
-                let r2 = rad * rad;
-                for dy in -rad..=rad {
+                let shape = md.shape.get(i).copied().unwrap_or(MarkerShape::Circle);
+                let stroke = match shape {
+                    // Cross is a stroked polyline regardless of fill.
+                    MarkerShape::Cross => stroke_w(2, ss),
+                    _ if filled => 0,
+                    _ => stroke_w(1, ss),
+                };
+                let key = (shape, rad, stroke);
+                if cached != Some(key) {
+                    mask = glyph_stamp(shape, rad as f64, stroke);
+                    cached = Some(key);
+                }
+                for &(dx, dy) in &mask {
+                    let xx = x + dx;
                     let yy = y + dy;
-                    if yy < py0 || yy >= py1 {
+                    if xx < px0 || xx >= px1 || yy < py0 || yy >= py1 {
                         continue;
                     }
-                    let row = yy as usize * w * 3;
-                    for dx in -rad..=rad {
-                        if dx * dx + dy * dy > r2 {
-                            continue;
-                        }
-                        let xx = x + dx;
-                        if xx < px0 || xx >= px1 {
-                            continue;
-                        }
-                        let idx = row + xx as usize * 3;
-                        buf[idx] = r;
-                        buf[idx + 1] = g;
-                        buf[idx + 2] = b;
-                    }
+                    let idx = (yy as usize * w + xx as usize) * 3;
+                    buf[idx] = r;
+                    buf[idx + 1] = g;
+                    buf[idx + 2] = b;
                 }
             }
         }
     }
     Ok(())
+}
+
+/// Vertex `k` (0..10) of the star polygon relative to its center, matching
+/// [`draw_glyph`]: outer vertices at radius `2r`, inner at `r`.
+fn star_vertex(k: usize, r: f64) -> (f64, f64) {
+    let ang = -std::f64::consts::FRAC_PI_2 + k as f64 * std::f64::consts::PI / 5.0;
+    let rad = if k.is_multiple_of(2) { 2.0 * r } else { r };
+    (rad * ang.cos(), -rad * ang.sin())
+}
+
+/// Pixel offsets covering one marker glyph for the heavy-point stamp,
+/// mirroring [`draw_glyph`]'s geometry at radius `r`: a filled body when
+/// `stroke` is 0, otherwise the boundary ring between the shape dilated
+/// and eroded by `stroke / 2`. Cross is the stroked polyline. Built once
+/// per (shape, radius, stroke) and blitted for every point.
+fn glyph_stamp(shape: MarkerShape, r: f64, stroke: u32) -> Vec<(i32, i32)> {
+    let mut pts = Vec::new();
+    if shape == MarkerShape::Cross {
+        let hw = (stroke as f64 / 2.0).max(0.5);
+        let segs = [[(-r, -r), (r, r)], [(r, r), (r, -r)], [(r, -r), (-r, r)]];
+        let ext = (r + hw).ceil() as i32;
+        for dy in -ext..=ext {
+            for dx in -ext..=ext {
+                let (px, py) = (dx as f64, dy as f64);
+                let mut hit = false;
+                for &[a, b] in &segs {
+                    let (ax, ay) = a;
+                    let (bx, by) = b;
+                    let (vx, vy) = (bx - ax, by - ay);
+                    let t = ((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy);
+                    let t = t.clamp(0.0, 1.0);
+                    let (ex, ey) = (ax + t * vx - px, ay + t * vy - py);
+                    if ex * ex + ey * ey <= hw * hw {
+                        hit = true;
+                        break;
+                    }
+                }
+                if hit {
+                    pts.push((dx, dy));
+                }
+            }
+        }
+        return pts;
+    }
+    // Interior test at radius `rad`: every vertex is an r-multiple of the
+    // unit glyph, so one test yields both the filled body (radius r) and
+    // the stroked ring (radii r ± stroke/2).
+    let inside = |dx: f64, dy: f64, rad: f64| -> bool {
+        match shape {
+            MarkerShape::Circle => dx * dx + dy * dy <= rad * rad,
+            MarkerShape::Square => dx.abs() <= rad && dy.abs() <= rad,
+            // Top vertex (0, -2r), base corners (±r, r): rows widen
+            // linearly toward the base.
+            MarkerShape::Triangle => {
+                dy >= -2.0 * rad && dy <= rad && 3.0 * dx.abs() <= dy + 2.0 * rad
+            }
+            MarkerShape::Diamond => 2.0 * dx.abs() + dy.abs() <= 2.0 * rad,
+            // Star: even-odd test against the 10-vertex polygon.
+            MarkerShape::Star => {
+                let mut hit = false;
+                let mut j = 9;
+                for k in 0..10 {
+                    let (x1, y1) = star_vertex(j, rad);
+                    let (x2, y2) = star_vertex(k, rad);
+                    if (y1 > dy) != (y2 > dy) && dx < (x2 - x1) * (dy - y1) / (y2 - y1) + x1 {
+                        hit = !hit;
+                    }
+                    j = k;
+                }
+                hit
+            }
+            MarkerShape::Cross => false,
+        }
+    };
+    let hw = stroke as f64 / 2.0;
+    let (r_out, r_in) = if stroke == 0 {
+        (r, f64::NAN) // filled: nothing is eroded away
+    } else {
+        (r + hw, r - hw)
+    };
+    let (h_ext, v_ext) = match shape {
+        MarkerShape::Triangle | MarkerShape::Diamond => (r_out, 2.0 * r_out),
+        MarkerShape::Star => (2.0 * r_out, 2.0 * r_out),
+        _ => (r_out, r_out),
+    };
+    for dy in -(v_ext.ceil() as i32)..=(v_ext.ceil() as i32) {
+        for dx in -(h_ext.ceil() as i32)..=(h_ext.ceil() as i32) {
+            let (fx, fy) = (dx as f64, dy as f64);
+            if !inside(fx, fy, r_out) {
+                continue;
+            }
+            if !r_in.is_nan() && inside(fx, fy, r_in) {
+                continue;
+            }
+            pts.push((dx, dy));
+        }
+    }
+    pts
 }
 
 /// Coordinate mapping for a panel: normalized units → pixel offsets inside
@@ -962,20 +1073,20 @@ fn draw_points<DB: DrawingBackend>(
         let size = point_size(md, i).max(0.5);
         let color = rgb(with_alpha(point_color(md, i), point_alpha(md, i)));
         let fill = rgb(with_alpha(point_fill(md, i), point_alpha(md, i)));
-        let shape = md.shape.get(i).map(String::as_str).unwrap_or("circle");
+        let shape = md.shape.get(i).copied().unwrap_or(MarkerShape::Circle);
         draw_glyph(panel, x, y, size, shape, color, fill, ss)?;
     }
     Ok(())
 }
 
-/// Draw one point glyph by shape key.
+/// Draw one point glyph.
 #[allow(clippy::too_many_arguments)]
 fn draw_glyph<DB: DrawingBackend>(
     panel: &DrawingArea<DB, Shift>,
     x: i32,
     y: i32,
     r: f64,
-    shape: &str,
+    shape: MarkerShape,
     color: RGBAColor,
     fill: RGBAColor,
     ss: f64,
@@ -988,22 +1099,22 @@ fn draw_glyph<DB: DrawingBackend>(
         style_stroke(color, stroke_w(1, ss))
     };
     match shape {
-        "square" => panel
+        MarkerShape::Square => panel
             .draw(&Rectangle::new([(x - r, y - r), (x + r, y + r)], style))
             .map_err(backend_err)?,
-        "triangle" => panel
+        MarkerShape::Triangle => panel
             .draw(&Polygon::new(
                 vec![(x, y - 2 * r), (x - r, y + r), (x + r, y + r)],
                 style,
             ))
             .map_err(backend_err)?,
-        "diamond" => panel
+        MarkerShape::Diamond => panel
             .draw(&Polygon::new(
                 vec![(x, y - 2 * r), (x + r, y), (x, y + 2 * r), (x - r, y)],
                 style,
             ))
             .map_err(backend_err)?,
-        "cross" => panel
+        MarkerShape::Cross => panel
             .draw(&PathElement::new(
                 vec![
                     (x - r, y - r),
@@ -1014,7 +1125,7 @@ fn draw_glyph<DB: DrawingBackend>(
                 style_stroke(color, stroke_w(2, ss)),
             ))
             .map_err(backend_err)?,
-        "star" => {
+        MarkerShape::Star => {
             let pts: Vec<(i32, i32)> = (0..10)
                 .map(|k| {
                     let ang = -std::f64::consts::FRAC_PI_2 + k as f64 * std::f64::consts::PI / 5.0;
@@ -1026,7 +1137,7 @@ fn draw_glyph<DB: DrawingBackend>(
             panel.draw(&Polygon::new(pts, style)).map_err(backend_err)?;
         }
         // Default glyph: circle.
-        _ => panel
+        MarkerShape::Circle => panel
             .draw(&Circle::new((x, y), r.max(1), style))
             .map_err(backend_err)?,
     }
@@ -1146,7 +1257,7 @@ fn draw_paths<DB: DrawingBackend>(
                 point_color(md, idxs[0]),
                 point_alpha(md, idxs[0]),
             ));
-            let lt = md.linetype.first().map(String::as_str).unwrap_or("solid");
+            let lt = md.linetype.first().copied().unwrap_or(LineType::Solid);
             panel
                 .draw(&PathElement::new(
                     pts,
@@ -1158,14 +1269,12 @@ fn draw_paths<DB: DrawingBackend>(
     Ok(())
 }
 
-/// plotters has no native dash patterns on Path; emulate dotted lines by
-/// lowering alpha and everything else as solid strokes.
-fn dash_color(key: &str, c: RGBAColor) -> RGBAColor {
-    match key {
-        "dotted" | "dashdot" | "twodash" | "dashed" | "longdash" if dash_pattern(key)[1] > 0.0 => {
-            RGBAColor(c.0, c.1, c.2, c.3 * 0.8)
-        }
-        _ => c,
+/// plotters has no native dash patterns on Path; emulate non-solid
+/// linetypes by lowering alpha and draw solid strokes otherwise.
+fn dash_color(lt: LineType, c: RGBAColor) -> RGBAColor {
+    match lt {
+        LineType::Solid => c,
+        _ => RGBAColor(c.0, c.1, c.2, c.3 * 0.8),
     }
 }
 
@@ -1949,8 +2058,7 @@ fn draw_legend_key<DB: DrawingBackend>(
         }
         _ => {
             // Fixed-size key glyph regardless of mapped size.
-            let idx = SHAPES.iter().position(|s| *s == entry.shape).unwrap_or(0);
-            draw_glyph_named(root, x + 4, y, 5, SHAPES[idx], color, fill, ss)?;
+            draw_glyph_named(root, x + 4, y, 5, entry.shape, color, fill, ss)?;
         }
     }
     Ok(())
@@ -1962,7 +2070,7 @@ fn draw_glyph_named<DB: DrawingBackend>(
     x: i32,
     y: i32,
     r: i32,
-    shape: &str,
+    shape: MarkerShape,
     color: RGBAColor,
     fill: RGBAColor,
     ss: f64,
@@ -1970,13 +2078,13 @@ fn draw_glyph_named<DB: DrawingBackend>(
     let style = style_fill(fill);
     let outline = style_stroke(color, stroke_w(1, ss));
     match shape {
-        "square" => {
+        MarkerShape::Square => {
             root.draw(&Rectangle::new([(x - r, y - r), (x + r, y + r)], style))
                 .map_err(backend_err)?;
             root.draw(&Rectangle::new([(x - r, y - r), (x + r, y + r)], outline))
                 .map_err(backend_err)?;
         }
-        "triangle" => {
+        MarkerShape::Triangle => {
             let pts = vec![(x, y - 2 * r), (x - r, y + r), (x + r, y + r)];
             root.draw(&Polygon::new(pts.clone(), style))
                 .map_err(backend_err)?;
@@ -1985,7 +2093,7 @@ fn draw_glyph_named<DB: DrawingBackend>(
             root.draw(&PathElement::new(o, outline))
                 .map_err(backend_err)?;
         }
-        "diamond" => {
+        MarkerShape::Diamond => {
             let pts = vec![(x, y - 2 * r), (x + r, y), (x, y + 2 * r), (x - r, y)];
             root.draw(&Polygon::new(pts.clone(), style))
                 .map_err(backend_err)?;
@@ -1994,7 +2102,7 @@ fn draw_glyph_named<DB: DrawingBackend>(
             root.draw(&PathElement::new(o, outline))
                 .map_err(backend_err)?;
         }
-        "cross" => root
+        MarkerShape::Cross => root
             .draw(&PathElement::new(
                 vec![
                     (x - r, y - r),
@@ -2005,7 +2113,23 @@ fn draw_glyph_named<DB: DrawingBackend>(
                 style_stroke(color, stroke_w(2, ss)),
             ))
             .map_err(backend_err)?,
-        _ => root
+        MarkerShape::Star => {
+            let pts: Vec<(i32, i32)> = (0..10)
+                .map(|k| {
+                    let ang = -std::f64::consts::FRAC_PI_2 + k as f64 * std::f64::consts::PI / 5.0;
+                    let rad = if k % 2 == 0 { r as f64 * 2.0 } else { r as f64 };
+                    (x as f64 + rad * ang.cos(), y as f64 - rad * ang.sin())
+                })
+                .map(|(fx, fy)| (fx as i32, fy as i32))
+                .collect();
+            root.draw(&Polygon::new(pts.clone(), style))
+                .map_err(backend_err)?;
+            let mut o = pts;
+            o.push(o[0]);
+            root.draw(&PathElement::new(o, outline))
+                .map_err(backend_err)?;
+        }
+        MarkerShape::Circle => root
             .draw(&Circle::new((x, y), r, style))
             .map_err(backend_err)?,
     }
@@ -2580,5 +2704,41 @@ mod tests {
         let svg = render_svg(&built, false).unwrap();
         // Explicit size 5 → 5*3 = 15 px, untouched by the theme default.
         assert!(svg.contains(&svg_font_size(15.0)));
+    }
+
+    #[test]
+    fn glyph_stamp_matches_draw_glyph_geometry() {
+        // Circle keeps rounded corners; square fills its bounding box.
+        let circle = glyph_stamp(MarkerShape::Circle, 3.0, 0);
+        let square = glyph_stamp(MarkerShape::Square, 3.0, 0);
+        assert!(!circle.contains(&(3, 3)));
+        assert!(circle.contains(&(3, 0)));
+        assert!(square.contains(&(3, 3)) && square.contains(&(-3, -3)));
+        assert_eq!(square.len(), 7 * 7);
+        // Triangle: single top vertex at (0, -2r), full base at (±r, r).
+        let tri = glyph_stamp(MarkerShape::Triangle, 3.0, 0);
+        assert!(tri.contains(&(0, -6)) && !tri.contains(&(1, -6)));
+        assert!(tri.contains(&(-3, 3)) && tri.contains(&(3, 3)));
+        // Diamond: single-pixel vertical tips, horizontal tips at ±r.
+        let dia = glyph_stamp(MarkerShape::Diamond, 3.0, 0);
+        assert!(dia.contains(&(0, -6)) && dia.contains(&(0, 6)));
+        assert!(!dia.contains(&(1, -6)) && !dia.contains(&(3, 1)));
+        assert!(dia.contains(&(3, 0)));
+        // Star: draw_glyph's first vertex points down (screen coords), so
+        // the bottom spike holds (0, 5) while (1, 5) and the region above
+        // the upper spikes stay empty.
+        let star = glyph_stamp(MarkerShape::Star, 3.0, 0);
+        assert!(star.contains(&(0, 5)));
+        assert!(!star.contains(&(1, 5)));
+        assert!(!star.contains(&(0, -5)));
+        assert!(!star.iter().any(|&(dx, dy)| dx.abs() > 6 || dy.abs() > 6));
+        // Cross: stroked polyline — on-arm pixels filled, off-arm empty.
+        let cross = glyph_stamp(MarkerShape::Cross, 3.0, 2);
+        assert!(cross.contains(&(0, 0)) && cross.contains(&(2, 2)) && cross.contains(&(3, 0)));
+        assert!(!cross.contains(&(0, 2)));
+        // Stroked (non-filled) square is a 1px boundary ring, not a body.
+        let ring = glyph_stamp(MarkerShape::Square, 3.0, 1);
+        assert!(ring.contains(&(3, 3)) && !ring.contains(&(2, 2)));
+        assert_eq!(ring.len(), 4 * 7 - 4);
     }
 }

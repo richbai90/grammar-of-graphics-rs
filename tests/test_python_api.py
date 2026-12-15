@@ -12,6 +12,9 @@ from pathlib import Path
 from gog import _native
 
 from gog import (
+    LineType,
+    Position,
+    Shape,
     after_stat,
     aes,
     available_palettes,
@@ -1420,6 +1423,64 @@ class TestNotebookDisplay(unittest.TestCase):
         bundle = p._repr_mimebundle_(include=["image/svg+xml"])
         self.assertIn("image/svg+xml", bundle)
         self.assertNotIn("image/png", bundle)
+
+    def test_dense_png_honors_marker_shape(self):
+        """The heavy-point raster fast path must respect shape=: before the
+        fix it stamped circles for every shape, so Square/Circle/Star PNGs
+        came out byte-identical."""
+        import numpy as np
+
+        rng = np.random.default_rng(3)
+        data = {"x": rng.standard_normal(100_000), "y": rng.standard_normal(100_000)}
+        pngs = [
+            ggplot(data, aes(x="x", y="y")).geom_point(shape=Shape.Square).png(),
+            ggplot(data, aes(x="x", y="y")).geom_point(shape=Shape.Circle).png(),
+            ggplot(data, aes(x="x", y="y")).geom_point(shape=Shape.Star).png(),
+        ]
+        # Same data and layout: the only difference is the stamped glyph.
+        self.assertEqual(len(set(pngs)), 3, "shapes rendered identical dense PNGs")
+        # Deterministic rerun for one shape.
+        again = ggplot(data, aes(x="x", y="y")).geom_point(shape=Shape.Square).png()
+        self.assertEqual(again, pngs[0])
+
+
+class TestClosedSetEnums(unittest.TestCase):
+    """Closed-set aesthetics: gog.Shape / gog.LineType / gog.Position
+    are native enum classes (discoverable via list()), enum members are
+    validated constant glyphs/styles, and plain strings keep mapping
+    columns whose levels cycle through the set."""
+
+    def test_enum_members_match_documented_names(self):
+        shape_names = ("Circle", "Square", "Triangle", "Cross", "Diamond", "Star")
+        self.assertEqual([getattr(Shape, n).value for n in shape_names],
+                         ["circle", "square", "triangle", "cross", "diamond", "star"])
+        lt_names = ("Solid", "Dashed", "Dotted", "DashDot", "LongDash", "TwoDash")
+        self.assertEqual([getattr(LineType, n).value for n in lt_names],
+                         ["solid", "dashed", "dotted", "dashdot", "longdash", "twodash"])
+        self.assertEqual([getattr(Position, n).value
+                          for n in ("Identity", "Stack", "Dodge", "Jitter")],
+                         ["identity", "stack", "dodge", "jitter"])
+
+    def test_shape_enum_member_renders(self):
+        p = ggplot(DF, aes(x="x", y="y", shape=Shape.Triangle)).geom_point()
+        self.assertIn("<polygon", p.svg())  # triangle glyphs are polygons
+
+    def test_shape_column_mapping_cycles_glyphs(self):
+        p = ggplot(DF, aes(x="x", y="y", shape="g")).geom_point()
+        self.assertIn("<circle", p.svg())
+        self.assertIn("<rect", p.svg())  # second level gets the square glyph
+
+    def test_unknown_shape_column_is_an_error(self):
+        # Plain strings name columns; a missing column stays an error.
+        p = ggplot(DF, aes(x="x", y="y", shape="cirlce")).geom_point()
+        with self.assertRaises(ValueError) as ctx:
+            p.svg()
+        self.assertIn("unknown variable", str(ctx.exception))
+
+    def test_position_enum_accepted(self):
+        # geom_bar computes y itself (after_stat("count")); x only.
+        p = ggplot(DF, aes(x="g")).geom_bar(position=Position.Stack)
+        self.assertIn("<svg", p.svg()[:200])
 
 
 if __name__ == "__main__":

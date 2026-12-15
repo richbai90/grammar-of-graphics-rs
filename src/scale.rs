@@ -82,13 +82,13 @@ pub enum Palette {
     /// Explicit values for a manual scale, keyed by level name.
     ManualColors(Vec<(String, Rgba)>),
     /// Explicit glyph keys for a manual shape scale.
-    ManualShapes(Vec<(String, String)>),
+    ManualShapes(Vec<(String, MarkerShape)>),
     /// Size output range (e.g. Minard's `scale_size(to = c(1, 10))`).
     SizeRange { min: f64, max: f64 },
     /// Alpha output range.
     AlphaRange { min: f64, max: f64 },
     /// Explicit dash keys for a manual linetype scale.
-    ManualLinetypes(Vec<(String, String)>),
+    ManualLinetypes(Vec<(String, LineType)>),
 }
 
 impl Default for Palette {
@@ -245,21 +245,21 @@ impl Palette {
         }
     }
 
-    /// Glyph key for level `i` (shape scales).
-    pub fn shape_at_index(&self, i: usize, _n: usize, level: &str) -> GogResult<String> {
+    /// Glyph for level `i` (shape scales).
+    pub fn shape_at_index(&self, i: usize, _n: usize, level: &str) -> GogResult<MarkerShape> {
         match self {
             Palette::ManualShapes(vals) => manual_lookup(vals, i, level)
-                .cloned()
+                .copied()
                 .ok_or_else(|| GogError::Scale("manual shape palette exhausted".into())),
             _ => Ok(default_shape(i)),
         }
     }
 
-    /// Dash key for level `i` (linetype scales).
-    pub fn linetype_at_index(&self, i: usize, _n: usize, level: &str) -> GogResult<String> {
+    /// Dash style for level `i` (linetype scales).
+    pub fn linetype_at_index(&self, i: usize, _n: usize, level: &str) -> GogResult<LineType> {
         match self {
             Palette::ManualLinetypes(vals) => manual_lookup(vals, i, level)
-                .cloned()
+                .copied()
                 .ok_or_else(|| GogError::Scale("manual linetype palette exhausted".into())),
             _ => Ok(default_linetype(i)),
         }
@@ -399,34 +399,132 @@ fn srgb_to_hcl(rgb: [f64; 3]) -> HclF64 {
     HclF64::from_color(Srgb::new(rgb[0], rgb[1], rgb[2]))
 }
 
-/// Ordered glyph keys available for shape scales.
-pub const SHAPES: [&str; 6] = ["circle", "square", "triangle", "cross", "diamond", "star"];
-
-fn default_shape(i: usize) -> String {
-    SHAPES[i % SHAPES.len()].to_string()
+/// Marker glyphs for the shape aesthetic. The closed set makes
+/// `aes(shape=...)` values validated at spec time — a typo is a spec
+/// error listing the valid names, not a silently drawn circle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MarkerShape {
+    Circle,
+    Square,
+    Triangle,
+    Cross,
+    Diamond,
+    Star,
 }
 
-/// Dash patterns: (name, on/off pattern in units of line width).
-pub const LINETYPES: [(&str, [f64; 4]); 6] = [
-    ("solid", [1.0, 0.0, 0.0, 0.0]),
-    ("dashed", [4.0, 2.0, 0.0, 0.0]),
-    ("dotted", [1.0, 2.0, 0.0, 0.0]),
-    ("dashdot", [4.0, 2.0, 1.0, 2.0]),
-    ("longdash", [8.0, 2.0, 0.0, 0.0]),
-    ("twodash", [4.0, 2.0, 2.0, 2.0]),
-];
+impl MarkerShape {
+    /// Every glyph, in default cycling order.
+    pub const ALL: [MarkerShape; 6] = [
+        MarkerShape::Circle,
+        MarkerShape::Square,
+        MarkerShape::Triangle,
+        MarkerShape::Cross,
+        MarkerShape::Diamond,
+        MarkerShape::Star,
+    ];
 
-fn default_linetype(i: usize) -> String {
-    LINETYPES[i % LINETYPES.len()].0.to_string()
+    pub fn as_str(self) -> &'static str {
+        match self {
+            MarkerShape::Circle => "circle",
+            MarkerShape::Square => "square",
+            MarkerShape::Triangle => "triangle",
+            MarkerShape::Cross => "cross",
+            MarkerShape::Diamond => "diamond",
+            MarkerShape::Star => "star",
+        }
+    }
+
+    /// Parse a glyph name, rejecting anything outside [`MarkerShape::ALL`].
+    pub fn parse(name: &str) -> GogResult<MarkerShape> {
+        MarkerShape::ALL
+            .iter()
+            .find(|s| s.as_str() == name)
+            .copied()
+            .ok_or_else(|| {
+                GogError::Spec(format!(
+                    "unknown shape {name:?}; valid shapes are {}",
+                    MarkerShape::ALL
+                        .iter()
+                        .map(|s| s.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ))
+            })
+    }
 }
 
-/// Look up a dash pattern by key.
-pub fn dash_pattern(key: &str) -> [f64; 4] {
-    LINETYPES
-        .iter()
-        .find(|(name, _)| *name == key)
-        .map(|(_, p)| *p)
-        .unwrap_or([1.0, 0.0, 0.0, 0.0])
+/// Line dash styles for the linetype aesthetic, validated the same way
+/// as [`MarkerShape`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LineType {
+    Solid,
+    Dashed,
+    Dotted,
+    DashDot,
+    LongDash,
+    TwoDash,
+}
+
+impl LineType {
+    /// Every style, in default cycling order.
+    pub const ALL: [LineType; 6] = [
+        LineType::Solid,
+        LineType::Dashed,
+        LineType::Dotted,
+        LineType::DashDot,
+        LineType::LongDash,
+        LineType::TwoDash,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            LineType::Solid => "solid",
+            LineType::Dashed => "dashed",
+            LineType::Dotted => "dotted",
+            LineType::DashDot => "dashdot",
+            LineType::LongDash => "longdash",
+            LineType::TwoDash => "twodash",
+        }
+    }
+
+    /// On/off/on/off dash lengths in units of line width (zeros mean a
+    /// solid run).
+    pub fn dash_pattern(self) -> [f64; 4] {
+        match self {
+            LineType::Solid => [1.0, 0.0, 0.0, 0.0],
+            LineType::Dashed => [4.0, 2.0, 0.0, 0.0],
+            LineType::Dotted => [1.0, 2.0, 0.0, 0.0],
+            LineType::DashDot => [4.0, 2.0, 1.0, 2.0],
+            LineType::LongDash => [8.0, 2.0, 0.0, 0.0],
+            LineType::TwoDash => [4.0, 2.0, 2.0, 2.0],
+        }
+    }
+
+    /// Parse a linetype name, rejecting anything outside [`LineType::ALL`].
+    pub fn parse(name: &str) -> GogResult<LineType> {
+        LineType::ALL
+            .iter()
+            .find(|lt| lt.as_str() == name)
+            .copied()
+            .ok_or_else(|| {
+                GogError::Spec(format!(
+                    "unknown linetype {name:?}; valid linetypes are {}",
+                    LineType::ALL
+                        .iter()
+                        .map(|lt| lt.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ))
+            })
+    }
+}
+
+fn default_shape(i: usize) -> MarkerShape {
+    MarkerShape::ALL[i % MarkerShape::ALL.len()]
+}
+
+fn default_linetype(i: usize) -> LineType {
+    LineType::ALL[i % LineType::ALL.len()]
 }
 
 /// Domain classification of a scale.
@@ -485,16 +583,16 @@ impl Scale {
             .collect()
     }
 
-    /// Shape glyph keys per trained level.
-    pub fn shape_table(&self) -> GogResult<Vec<String>> {
+    /// Shape glyphs per trained level.
+    pub fn shape_table(&self) -> GogResult<Vec<MarkerShape>> {
         let levels = self.level_table();
         (0..levels.len())
             .map(|i| self.palette.shape_at_index(i, levels.len(), &levels[i]))
             .collect()
     }
 
-    /// Dash keys per trained level.
-    pub fn linetype_table(&self) -> GogResult<Vec<String>> {
+    /// Dash styles per trained level.
+    pub fn linetype_table(&self) -> GogResult<Vec<LineType>> {
         let levels = self.level_table();
         (0..levels.len())
             .map(|i| self.palette.linetype_at_index(i, levels.len(), &levels[i]))
@@ -754,7 +852,7 @@ impl Scale {
     }
 
     /// Map a discrete level through a shape scale.
-    pub fn map_shape_level(&self, level: &str) -> GogResult<String> {
+    pub fn map_shape_level(&self, level: &str) -> GogResult<MarkerShape> {
         let levels = self.level_table();
         let i = self
             .level_index(level)
@@ -763,7 +861,7 @@ impl Scale {
     }
 
     /// Map a discrete level through a linetype scale.
-    pub fn map_linetype_level(&self, level: &str) -> GogResult<String> {
+    pub fn map_linetype_level(&self, level: &str) -> GogResult<LineType> {
         let levels = self.level_table();
         let i = self.level_index(level).ok_or_else(|| {
             GogError::Scale(format!("untrained level {level:?} in linetype scale"))
@@ -1116,6 +1214,27 @@ mod tests {
     fn shape_scale_rejects_continuous() {
         assert!(Scale::default_for(Aesthetic::Shape, DType::Continuous).is_err());
         assert!(Scale::default_for(Aesthetic::Linetype, DType::Continuous).is_err());
+    }
+
+    #[test]
+    fn marker_shape_parse_reports_valid_names() {
+        assert_eq!(MarkerShape::parse("diamond").unwrap(), MarkerShape::Diamond);
+        let err = MarkerShape::parse("cirlce").unwrap_err().to_string();
+        assert!(err.contains("valid shapes are"), "{err}");
+        assert!(err.contains("star"), "{err}");
+    }
+
+    #[test]
+    fn linetype_parse_and_dash_patterns() {
+        assert_eq!(LineType::parse("dashdot").unwrap(), LineType::DashDot);
+        assert_eq!(LineType::Solid.dash_pattern(), [1.0, 0.0, 0.0, 0.0]);
+        assert_eq!(LineType::Dashed.dash_pattern(), [4.0, 2.0, 0.0, 0.0]);
+        assert!(
+            LineType::parse("dashes")
+                .unwrap_err()
+                .to_string()
+                .contains("valid linetypes are")
+        );
     }
 
     #[test]
