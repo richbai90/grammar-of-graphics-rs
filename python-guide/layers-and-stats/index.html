@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title> | gog (gog-rs)</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --bg-sidebar: #f8fafc;
+      --text: #1e293b;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --code-bg: #f1f5f9;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      background: var(--bg);
+      line-height: 1.6;
+      display: flex;
+      min-height: 100vh;
+    }
+    .sidebar {
+      width: 270px;
+      flex-shrink: 0;
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border);
+      padding: 1.5rem 1.25rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+    }
+    .site-title {
+      font-size: 1.125rem;
+      font-weight: 700;
+      color: var(--text);
+      text-decoration: none;
+      display: block;
+      margin-bottom: 1.25rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-group {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin: 1.25rem 0 0.4rem;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.3rem 0.5rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.9rem;
+    }
+    .nav-link:hover { background: var(--border); }
+    .nav-link.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 880px;
+      padding: 2.5rem 3rem;
+    }
+    h1, h2, h3 { line-height: 1.25; margin-top: 1.75rem; }
+    h1 { margin-top: 0; font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.5rem; }
+    a { color: var(--accent); }
+    img {
+      max-width: 100%;
+      height: auto;
+      display: block;
+      margin: 1.25rem 0;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #ffffff;
+      padding: 0.5rem;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.88em;
+      background: var(--code-bg);
+      padding: 0.15em 0.35em;
+      border-radius: 4px;
+    }
+    pre {
+      background: var(--code-bg);
+      padding: 1rem;
+      border-radius: 8px;
+      overflow-x: auto;
+      border: 1px solid var(--border);
+    }
+    pre code { background: none; padding: 0; font-size: 0.85rem; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1.25rem 0;
+      font-size: 0.92rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.5rem 0.75rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-sidebar); font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.5rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: var(--accent-soft);
+      border-radius: 0 6px 6px 0;
+    }
+    @media (max-width: 860px) {
+      body { flex-direction: column; }
+      .sidebar { width: 100%; height: auto; position: static; border-right: none; border-bottom: 1px solid var(--border); }
+      main { padding: 1.5rem 1.25rem; }
+    }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="site-title" href="/grammar-of-graphics-rs/">gog (gog-rs)</a>
+    
+
+
+  
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/">Welcome to gog</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Getting started</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/getting-started/installation/">Installation</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/getting-started/quickstart-python/">Quickstart (Python)</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/getting-started/quickstart-rust/">Quickstart (Rust)</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Core concepts</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/concepts/layered-grammar/">The layered grammar</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/concepts/data-and-aesthetics/">Data and aesthetic mappings</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Python guide</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link active" href="/grammar-of-graphics-rs/python-guide/layers-and-stats/">Layers: geoms and statistics</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/scales-and-colors/">Scales and color schemes</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/facets-and-coordinates/">Facets and coordinates</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/labels-and-themes/">Labels and themes</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/images-and-matrices/">Images, rasters, and matrices</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/figures/">Multi-plot figures</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/output-and-notebooks/">Exporting, notebooks, and async</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Rust guide</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/rust-guide/overview/">Rust API guide</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Reference and internals</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/reference/troubleshooting/">Common errors and recipes</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/architecture/">Architecture</a>
+  
+
+  
+  
+
+
+  </aside>
+  <main>
+    
+  <article>
+    <h1 id="layers-geoms-and-statistics">Layers: geoms and statistics</h1>
+<p>Each <code>geom_*</code> or <code>stat_*</code> method adds one layer <code>(geom, stat, position)</code> to the plot. Layers draw in the order you chain them; later layers draw on top of earlier ones.</p>
+<h2 id="shared-layer-arguments">Shared layer arguments</h2>
+<p>Every layer method accepts:</p>
+<ul>
+<li>Aesthetic overrides (<code>x=</code>, <code>y=</code>, <code>color=</code>, <code>fill=</code>, <code>shape=</code>, <code>size=</code>, <code>alpha=</code>, <code>linetype=</code>, <code>weight=</code>, <code>label=</code>, <code>group=</code>) accept column names, constants, RGBA tuples, enum members, or <code>after_stat(...)</code>.</li>
+<li><code>data=</code> sets a per-layer dataset override for combining multiple tables on one plot.</li>
+<li><code>position=</code> accepts a <code>Position</code> enum (<code>Position.Identity</code>, <code>Position.Stack</code>, <code>Position.Dodge</code>, <code>Position.Jitter</code>) or string (<code>&quot;identity&quot;</code>, <code>&quot;stack&quot;</code>, <code>&quot;dodge&quot;</code>, <code>&quot;jitter&quot;</code>), defaulting to <code>&quot;stack&quot;</code> for <code>geom_bar</code> and <code>geom_histogram</code> and <code>&quot;identity&quot;</code> for all other layers.</li>
+</ul>
+<h2 id="geometric-layers-geom_">Geometric layers (<code>geom_*</code>)</h2>
+<table>
+	<thead>
+			<tr>
+					<th>Method</th>
+					<th>What it draws</th>
+					<th>Key parameters</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td><code>geom_point(**kwargs)</code></td>
+					<td>Scatter points</td>
+					<td><code>shape</code>, <code>size</code>, <code>color</code>, <code>alpha</code></td>
+			</tr>
+			<tr>
+					<td><code>geom_text(**kwargs)</code></td>
+					<td>Text labels from <code>label</code> at <code>(x, y)</code></td>
+					<td><code>size</code> (font size in px)</td>
+			</tr>
+			<tr>
+					<td><code>geom_path(**kwargs)</code></td>
+					<td>Points connected in row order, split by <code>group</code></td>
+					<td><code>linetype</code>, <code>size</code>, <code>color</code></td>
+			</tr>
+			<tr>
+					<td><code>geom_line(**kwargs)</code></td>
+					<td>Path sorted by <code>x</code> within each <code>group</code></td>
+					<td><code>linetype</code>, <code>size</code>, <code>color</code></td>
+			</tr>
+			<tr>
+					<td><code>geom_polygon(**kwargs)</code></td>
+					<td>Closed filled polygons per <code>group</code></td>
+					<td><code>fill</code>, <code>color</code>, <code>alpha</code></td>
+			</tr>
+			<tr>
+					<td><code>geom_bar(width=None, **kwargs)</code></td>
+					<td>Bar counts per discrete <code>x</code> level (stacked by <code>fill</code>)</td>
+					<td><code>width</code> (slot fraction; <code>1.0</code> fills slot)</td>
+			</tr>
+			<tr>
+					<td><code>geom_histogram(bin_width=None, bins=None, **kwargs)</code></td>
+					<td>Binned distribution bars</td>
+					<td><code>bin_width</code>, <code>bins</code> (default <code>30</code>), <code>breaks</code></td>
+			</tr>
+			<tr>
+					<td><code>geom_boxplot(**kwargs)</code></td>
+					<td>Per-group five-number summary (box, median, whiskers)</td>
+					<td><code>fill</code>, <code>color</code></td>
+			</tr>
+			<tr>
+					<td><code>geom_errorbar(**kwargs)</code></td>
+					<td>Vertical error bars</td>
+					<td>requires <code>ymin</code> and <code>ymax</code></td>
+			</tr>
+			<tr>
+					<td><code>geom_ribbon(**kwargs)</code></td>
+					<td>Shaded band spanning <code>ymin</code> to <code>ymax</code></td>
+					<td><code>fill</code>, <code>alpha</code></td>
+			</tr>
+			<tr>
+					<td><code>geom_tile(**kwargs)</code></td>
+					<td>Heatmap cells centered at <code>(x, y)</code> with gaps</td>
+					<td><code>width</code> (cell fraction, default <code>0.9</code>)</td>
+			</tr>
+			<tr>
+					<td><code>geom_raster(image=None, origin=None, **kwargs)</code></td>
+					<td>Gapless heatmap cells or 2-D/3-D array images</td>
+					<td><code>image</code>, <code>origin</code> (<code>&quot;upper&quot;</code> / <code>&quot;lower&quot;</code>)</td>
+			</tr>
+			<tr>
+					<td><code>geom_matrix(labels=None, **kwargs)</code></td>
+					<td>Contiguous matrix cells with contrast-colored labels</td>
+					<td><code>labels</code> (<code>True</code> or <code>&quot;percent&quot;</code>)</td>
+			</tr>
+			<tr>
+					<td><code>geom_image(image_path=None, **kwargs)</code></td>
+					<td>One image stamp per row at <code>(x, y)</code></td>
+					<td><code>image</code> (column) or <code>image_path</code>, <code>size</code> (px, default <code>48</code>)</td>
+			</tr>
+			<tr>
+					<td><code>geom_jitter(**kwargs)</code></td>
+					<td>Points with uniform random jitter</td>
+					<td><code>amount</code> (panel fraction)</td>
+			</tr>
+			<tr>
+					<td><code>geom_density(**kwargs)</code></td>
+					<td>Gaussian KDE drawn as a filled ribbon</td>
+					<td><code>bandwidth</code> (overrides Silverman rule), <code>n</code> (grid size, default <code>100</code>)</td>
+			</tr>
+			<tr>
+					<td><code>geom_contour(**kwargs)</code></td>
+					<td>2-D Gaussian KDE isolines via marching squares</td>
+					<td><code>n</code> (grid resolution, default <code>30</code>)</td>
+			</tr>
+	</tbody>
+</table>
+<table>
+	<thead>
+			<tr>
+					<th>Boxplot (<code>geom_boxplot</code>)</th>
+					<th>Density (<code>geom_density</code>)</th>
+					<th>2-D contour (<code>geom_contour</code>)</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td><img src="/grammar-of-graphics-rs/assets/tour_boxplot.svg" alt="Boxplot example"></td>
+					<td><img src="/grammar-of-graphics-rs/assets/tour_density.svg" alt="Density curve example"></td>
+					<td><img src="/grammar-of-graphics-rs/assets/tour_contour.svg" alt="Contour isolines example"></td>
+			</tr>
+	</tbody>
+</table>
+<h3 id="common-layer-patterns">Common layer patterns</h3>
+<h4 id="histograms-and-densities">Histograms and densities</h4>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">from</span> <span class="nn">gog</span> <span class="kn">import</span> <span class="n">ggplot</span><span class="p">,</span> <span class="n">aes</span><span class="p">,</span> <span class="n">after_stat</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Fixed bin width in data units</span>
+</span></span><span class="line"><span class="cl"><span class="n">ggplot</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">aes</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;price&#34;</span><span class="p">))</span><span class="o">.</span><span class="n">geom_histogram</span><span class="p">(</span><span class="n">bin_width</span><span class="o">=</span><span class="mi">500</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Density histogram with an overlaid KDE curve</span>
+</span></span><span class="line"><span class="cl"><span class="p">(</span>
+</span></span><span class="line"><span class="cl">    <span class="n">ggplot</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">aes</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;price&#34;</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="n">after_stat</span><span class="p">(</span><span class="s2">&#34;density&#34;</span><span class="p">)))</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">geom_histogram</span><span class="p">(</span><span class="n">bins</span><span class="o">=</span><span class="mi">25</span><span class="p">,</span> <span class="n">fill</span><span class="o">=</span><span class="p">(</span><span class="mf">0.7</span><span class="p">,</span> <span class="mf">0.8</span><span class="p">,</span> <span class="mf">0.9</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">geom_density</span><span class="p">(</span><span class="n">fill</span><span class="o">=</span><span class="p">(</span><span class="mf">0.2</span><span class="p">,</span> <span class="mf">0.4</span><span class="p">,</span> <span class="mf">0.8</span><span class="p">,</span> <span class="mf">0.3</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl"><span class="p">)</span>
+</span></span></code></pre></div><h4 id="grouped-bar-charts-stacked-vs-dodged">Grouped bar charts (stacked vs. dodged)</h4>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">from</span> <span class="nn">gog</span> <span class="kn">import</span> <span class="n">ggplot</span><span class="p">,</span> <span class="n">aes</span><span class="p">,</span> <span class="n">Position</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Stacked (default when fill is mapped)</span>
+</span></span><span class="line"><span class="cl"><span class="n">ggplot</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">aes</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;cut&#34;</span><span class="p">,</span> <span class="n">fill</span><span class="o">=</span><span class="s2">&#34;clarity&#34;</span><span class="p">))</span><span class="o">.</span><span class="n">geom_bar</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Side-by-side bars</span>
+</span></span><span class="line"><span class="cl"><span class="n">ggplot</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">aes</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;cut&#34;</span><span class="p">,</span> <span class="n">fill</span><span class="o">=</span><span class="s2">&#34;clarity&#34;</span><span class="p">))</span><span class="o">.</span><span class="n">geom_bar</span><span class="p">(</span><span class="n">position</span><span class="o">=</span><span class="n">Position</span><span class="o">.</span><span class="n">Dodge</span><span class="p">)</span>
+</span></span></code></pre></div><p>{% hint style=&ldquo;warning&rdquo; %}
+<code>geom_bar</code>, <code>geom_histogram</code>, and <code>stat_bin</code> accept numeric parameters (<code>width</code>, <code>bin_width</code>, <code>bins</code>) positionally before <code>**kwargs</code>. Pass aesthetic overrides by keyword to those methods: <code>geom_bar(x=&quot;cut&quot;)</code>, not <code>geom_bar(aes(x=&quot;cut&quot;))</code>.
+{% endhint %}</p>
+<h4 id="multi-table-layers">Multi-table layers</h4>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="c1"># Plot a path from `troops` and overlay city names from `cities`</span>
+</span></span><span class="line"><span class="cl"><span class="p">(</span>
+</span></span><span class="line"><span class="cl">    <span class="n">ggplot</span><span class="p">(</span><span class="n">troops</span><span class="p">,</span> <span class="n">aes</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;long&#34;</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="s2">&#34;lat&#34;</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">geom_path</span><span class="p">(</span><span class="n">size</span><span class="o">=</span><span class="s2">&#34;survivors&#34;</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">&#34;direction&#34;</span><span class="p">,</span> <span class="n">group</span><span class="o">=</span><span class="s2">&#34;group&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">geom_text</span><span class="p">(</span><span class="n">data</span><span class="o">=</span><span class="n">cities</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s2">&#34;city&#34;</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="p">)</span>
+</span></span></code></pre></div><p><img src="/grammar-of-graphics-rs/assets/fig12_minard.svg" alt="Minard&rsquo;s march combining path and text layers from two tables"></p>
+<h2 id="statistical-layers-stat_">Statistical layers (<code>stat_*</code>)</h2>
+<p>Some layers are phrased stat-first (pairing a statistical transformation with its natural geom):</p>
+<table>
+	<thead>
+			<tr>
+					<th>Method</th>
+					<th>What it computes</th>
+					<th>Key parameters</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td><code>stat_bin(bin_width=None, bins=None, breaks=None, **kwargs)</code></td>
+					<td>1-D bin counts rendered as bars</td>
+					<td><code>bin_width</code>, <code>bins</code> (default <code>30</code>), <code>breaks</code></td>
+			</tr>
+			<tr>
+					<td><code>stat_bin2d(bins=None, bin_width=None, bin_height=None, **kwargs)</code></td>
+					<td>2-D rectangular binning rendered as a raster (one cell per non-empty bin)</td>
+					<td><code>bins</code> (default <code>30</code>), <code>bin_width</code>, <code>bin_height</code></td>
+			</tr>
+			<tr>
+					<td><code>stat_smooth(se=None, **kwargs)</code></td>
+					<td>Least-squares regression line with optional standard-error band</td>
+					<td><code>se</code> (default <code>True</code>), <code>n</code> (grid points)</td>
+			</tr>
+			<tr>
+					<td><code>stat_qq(**kwargs)</code></td>
+					<td>Sample quantiles (from <code>y</code>, or <code>x</code> if <code>y</code> is absent) vs. theoretical normal quantiles</td>
+					<td></td>
+			</tr>
+			<tr>
+					<td><code>stat_quantile(**kwargs)</code></td>
+					<td>Quantile regression lines via IRLS</td>
+					<td><code>quantiles</code> (default <code>[0.25, 0.5, 0.75]</code>)</td>
+			</tr>
+	</tbody>
+</table>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">from</span> <span class="nn">gog</span> <span class="kn">import</span> <span class="n">ggplot</span><span class="p">,</span> <span class="n">aes</span><span class="p">,</span> <span class="n">after_stat</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Scatter with linear fit + 95% standard-error ribbon</span>
+</span></span><span class="line"><span class="cl"><span class="n">ggplot</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">aes</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;x&#34;</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="s2">&#34;y&#34;</span><span class="p">))</span><span class="o">.</span><span class="n">geom_point</span><span class="p">()</span><span class="o">.</span><span class="n">stat_smooth</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># 2-D binned heatmap</span>
+</span></span><span class="line"><span class="cl"><span class="p">(</span>
+</span></span><span class="line"><span class="cl">    <span class="n">ggplot</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">aes</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;x&#34;</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="s2">&#34;y&#34;</span><span class="p">,</span> <span class="n">fill</span><span class="o">=</span><span class="n">after_stat</span><span class="p">(</span><span class="s2">&#34;count&#34;</span><span class="p">)))</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">stat_bin2d</span><span class="p">(</span><span class="n">bins</span><span class="o">=</span><span class="mi">16</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Quantile regression at the 10th, 50th, and 90th percentiles</span>
+</span></span><span class="line"><span class="cl"><span class="p">(</span>
+</span></span><span class="line"><span class="cl">    <span class="n">ggplot</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">aes</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;x&#34;</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="s2">&#34;y&#34;</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">geom_point</span><span class="p">(</span><span class="n">alpha</span><span class="o">=</span><span class="mf">0.4</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">stat_quantile</span><span class="p">(</span><span class="n">quantiles</span><span class="o">=</span><span class="p">[</span><span class="mf">0.1</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.9</span><span class="p">])</span>
+</span></span><span class="line"><span class="cl"><span class="p">)</span>
+</span></span></code></pre></div><table>
+	<thead>
+			<tr>
+					<th>Linear smoother (<code>stat_smooth</code>)</th>
+					<th>2-D binned heatmap (<code>stat_bin2d</code>)</th>
+					<th>Q-Q plot (<code>stat_qq</code>)</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td><img src="/grammar-of-graphics-rs/assets/fig13_smooth.svg" alt="Scatter plot with linear fit and standard-error band"></td>
+					<td><img src="/grammar-of-graphics-rs/assets/tour_heatmap_bin2d.svg" alt="2-D binned heatmap"></td>
+					<td><img src="/grammar-of-graphics-rs/assets/tour_qq.svg" alt="Normal Q-Q plot"></td>
+			</tr>
+	</tbody>
+</table>
+<h2 id="image-annotations">Image annotations</h2>
+<p>Use <code>annotate_image()</code> to place a raster image (PNG, JPEG, GIF, or BMP) across a data-space rectangle <strong>underneath</strong> every layer in each panel:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="p">(</span>
+</span></span><span class="line"><span class="cl">    <span class="n">ggplot</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">aes</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;x&#34;</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="s2">&#34;y&#34;</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">annotate_image</span><span class="p">(</span><span class="s2">&#34;map.png&#34;</span><span class="p">,</span> <span class="n">xmin</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">xmax</span><span class="o">=</span><span class="mf">10.0</span><span class="p">,</span> <span class="n">ymin</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">ymax</span><span class="o">=</span><span class="mf">10.0</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">geom_point</span><span class="p">(</span><span class="n">color</span><span class="o">=</span><span class="p">(</span><span class="mi">220</span><span class="p">,</span> <span class="mi">40</span><span class="p">,</span> <span class="mi">40</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl"><span class="p">)</span>
+</span></span></code></pre></div><p><code>source</code> accepts either a file path (<code>str</code>) or raw encoded image <code>bytes</code>.</p>
+
+  </article>
+
+  </main>
+</body>
+</html>

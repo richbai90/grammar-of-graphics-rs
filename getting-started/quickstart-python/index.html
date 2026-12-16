@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title> | gog (gog-rs)</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --bg-sidebar: #f8fafc;
+      --text: #1e293b;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --code-bg: #f1f5f9;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      background: var(--bg);
+      line-height: 1.6;
+      display: flex;
+      min-height: 100vh;
+    }
+    .sidebar {
+      width: 270px;
+      flex-shrink: 0;
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border);
+      padding: 1.5rem 1.25rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+    }
+    .site-title {
+      font-size: 1.125rem;
+      font-weight: 700;
+      color: var(--text);
+      text-decoration: none;
+      display: block;
+      margin-bottom: 1.25rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-group {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin: 1.25rem 0 0.4rem;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.3rem 0.5rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.9rem;
+    }
+    .nav-link:hover { background: var(--border); }
+    .nav-link.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 880px;
+      padding: 2.5rem 3rem;
+    }
+    h1, h2, h3 { line-height: 1.25; margin-top: 1.75rem; }
+    h1 { margin-top: 0; font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.5rem; }
+    a { color: var(--accent); }
+    img {
+      max-width: 100%;
+      height: auto;
+      display: block;
+      margin: 1.25rem 0;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #ffffff;
+      padding: 0.5rem;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.88em;
+      background: var(--code-bg);
+      padding: 0.15em 0.35em;
+      border-radius: 4px;
+    }
+    pre {
+      background: var(--code-bg);
+      padding: 1rem;
+      border-radius: 8px;
+      overflow-x: auto;
+      border: 1px solid var(--border);
+    }
+    pre code { background: none; padding: 0; font-size: 0.85rem; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1.25rem 0;
+      font-size: 0.92rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.5rem 0.75rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-sidebar); font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.5rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: var(--accent-soft);
+      border-radius: 0 6px 6px 0;
+    }
+    @media (max-width: 860px) {
+      body { flex-direction: column; }
+      .sidebar { width: 100%; height: auto; position: static; border-right: none; border-bottom: 1px solid var(--border); }
+      main { padding: 1.5rem 1.25rem; }
+    }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="site-title" href="/grammar-of-graphics-rs/">gog (gog-rs)</a>
+    
+
+
+  
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/">Welcome to gog</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Getting started</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/getting-started/installation/">Installation</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link active" href="/grammar-of-graphics-rs/getting-started/quickstart-python/">Quickstart (Python)</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/getting-started/quickstart-rust/">Quickstart (Rust)</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Core concepts</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/concepts/layered-grammar/">The layered grammar</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/concepts/data-and-aesthetics/">Data and aesthetic mappings</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Python guide</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/layers-and-stats/">Layers: geoms and statistics</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/scales-and-colors/">Scales and color schemes</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/facets-and-coordinates/">Facets and coordinates</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/labels-and-themes/">Labels and themes</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/images-and-matrices/">Images, rasters, and matrices</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/figures/">Multi-plot figures</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/output-and-notebooks/">Exporting, notebooks, and async</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Rust guide</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/rust-guide/overview/">Rust API guide</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Reference and internals</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/reference/troubleshooting/">Common errors and recipes</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/architecture/">Architecture</a>
+  
+
+  
+  
+
+
+  </aside>
+  <main>
+    
+  <article>
+    <h1 id="quickstart-python">Quickstart (Python)</h1>
+<p>This walkthrough builds a scatter plot, layers on a log scale and facets, saves it in multiple formats, and shows how reusable specs work.</p>
+<h2 id="1-your-first-plot">1. Your first plot</h2>
+<p>Every plot starts with <code>ggplot(data, aes(...))</code>, adds one or more layers (<code>geom_*</code> or <code>stat_*</code>), and finishes with an output method (<code>save</code>, <code>svg</code>, <code>png</code>, <code>pdf</code>, <code>show</code>, or <code>display</code>).</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">from</span> <span class="nn">gog</span> <span class="kn">import</span> <span class="n">ggplot</span><span class="p">,</span> <span class="n">aes</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="n">df</span> <span class="o">=</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="s2">&#34;x&#34;</span><span class="p">:</span> <span class="p">[</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">,</span> <span class="mf">3.0</span><span class="p">,</span> <span class="mf">4.0</span><span class="p">,</span> <span class="mf">5.0</span><span class="p">],</span>
+</span></span><span class="line"><span class="cl">    <span class="s2">&#34;y&#34;</span><span class="p">:</span> <span class="p">[</span><span class="mf">2.0</span><span class="p">,</span> <span class="mf">1.5</span><span class="p">,</span> <span class="mf">3.3</span><span class="p">,</span> <span class="mf">3.0</span><span class="p">,</span> <span class="mf">4.8</span><span class="p">],</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="p">(</span>
+</span></span><span class="line"><span class="cl">    <span class="n">ggplot</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">aes</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;x&#34;</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="s2">&#34;y&#34;</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">geom_point</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">&#34;scatter.png&#34;</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mi">800</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">500</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="p">)</span>
+</span></span></code></pre></div><p><code>save()</code> writes SVG for a <code>.svg</code> path, vector PDF for a <code>.pdf</code> path, and PNG for everything else.</p>
+<p><img src="/grammar-of-graphics-rs/assets/quickstart_scatter.svg" alt="Basic scatter plot"></p>
+<h2 id="2-add-color-a-log-scale-and-facets">2. Add color, a log scale, and facets</h2>
+<p>Chain additional grammar components onto the same plot. Here we color by group, apply a base-10 log transform to the x-axis, pick a named qualitative palette, and split the plot into one panel per group:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">from</span> <span class="nn">gog</span> <span class="kn">import</span> <span class="n">ggplot</span><span class="p">,</span> <span class="n">aes</span>
+</span></span><span class="line"><span class="cl"><span class="kn">from</span> <span class="nn">gog.colors</span> <span class="kn">import</span> <span class="n">categorical</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="n">df</span> <span class="o">=</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="s2">&#34;x&#34;</span><span class="p">:</span> <span class="p">[</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">,</span> <span class="mf">5.0</span><span class="p">,</span> <span class="mf">10.0</span><span class="p">,</span> <span class="mf">1.5</span><span class="p">,</span> <span class="mf">3.0</span><span class="p">,</span> <span class="mf">8.0</span><span class="p">,</span> <span class="mf">15.0</span><span class="p">],</span>
+</span></span><span class="line"><span class="cl">    <span class="s2">&#34;y&#34;</span><span class="p">:</span> <span class="p">[</span><span class="mf">2.1</span><span class="p">,</span> <span class="mf">3.0</span><span class="p">,</span> <span class="mf">4.8</span><span class="p">,</span> <span class="mf">6.2</span><span class="p">,</span> <span class="mf">1.4</span><span class="p">,</span> <span class="mf">2.5</span><span class="p">,</span> <span class="mf">3.9</span><span class="p">,</span> <span class="mf">5.1</span><span class="p">],</span>
+</span></span><span class="line"><span class="cl">    <span class="s2">&#34;group&#34;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&#34;A&#34;</span><span class="p">,</span> <span class="s2">&#34;A&#34;</span><span class="p">,</span> <span class="s2">&#34;A&#34;</span><span class="p">,</span> <span class="s2">&#34;A&#34;</span><span class="p">,</span> <span class="s2">&#34;B&#34;</span><span class="p">,</span> <span class="s2">&#34;B&#34;</span><span class="p">,</span> <span class="s2">&#34;B&#34;</span><span class="p">,</span> <span class="s2">&#34;B&#34;</span><span class="p">],</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="p">(</span>
+</span></span><span class="line"><span class="cl">    <span class="n">ggplot</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">aes</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;x&#34;</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="s2">&#34;y&#34;</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">geom_point</span><span class="p">(</span><span class="n">color</span><span class="o">=</span><span class="s2">&#34;group&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">stat_smooth</span><span class="p">(</span><span class="n">color</span><span class="o">=</span><span class="p">(</span><span class="mf">0.3</span><span class="p">,</span> <span class="mf">0.3</span><span class="p">,</span> <span class="mf">0.3</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">scale_x_log10</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">scale_color_scheme</span><span class="p">(</span><span class="n">categorical</span><span class="o">.</span><span class="n">Set1</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">facet_wrap</span><span class="p">(</span><span class="s2">&#34;group&#34;</span><span class="p">,</span> <span class="n">ncol</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">labs</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">&#34;Response by group&#34;</span><span class="p">,</span> <span class="n">x</span><span class="o">=</span><span class="s2">&#34;Dose (log10)&#34;</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="s2">&#34;Response&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">&#34;grouped.svg&#34;</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mi">800</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">450</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="p">)</span>
+</span></span></code></pre></div><p><img src="/grammar-of-graphics-rs/assets/quickstart_grouped.svg" alt="Grouped scatter plot with log10 x-axis, trend lines, and facets"></p>
+<h2 id="3-reuse-partial-specs">3. Reuse partial specs</h2>
+<p>Every method on <code>Plot</code> returns a new independent copy. You can define a base specification and branch from it without side effects:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="n">base</span> <span class="o">=</span> <span class="n">ggplot</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">aes</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;x&#34;</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="s2">&#34;y&#34;</span><span class="p">))</span><span class="o">.</span><span class="n">geom_point</span><span class="p">(</span><span class="n">color</span><span class="o">=</span><span class="s2">&#34;group&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="n">with_trend</span> <span class="o">=</span> <span class="n">base</span><span class="o">.</span><span class="n">stat_smooth</span><span class="p">(</span><span class="n">color</span><span class="o">=</span><span class="p">(</span><span class="mf">0.3</span><span class="p">,</span> <span class="mf">0.3</span><span class="p">,</span> <span class="mf">0.3</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl"><span class="n">faceted</span> <span class="o">=</span> <span class="n">base</span><span class="o">.</span><span class="n">facet_wrap</span><span class="p">(</span><span class="s2">&#34;group&#34;</span><span class="p">,</span> <span class="n">ncol</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="c1"># `base` still has only the single point layer</span>
+</span></span></code></pre></div><h2 id="4-quick-plotting-a-1-d-or-2-d-array">4. Quick-plotting a 1-D or 2-D array</h2>
+<p>If you pass a 1-D NumPy array without an <code>aes()</code> mapping, <code>gog</code> automatically creates <code>index</code> and <code>value</code> columns and plots <code>x = index, y = value</code>:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">import</span> <span class="nn">numpy</span> <span class="k">as</span> <span class="nn">np</span>
+</span></span><span class="line"><span class="cl"><span class="kn">from</span> <span class="nn">gog</span> <span class="kn">import</span> <span class="n">ggplot</span><span class="p">,</span> <span class="n">aes</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="n">signal</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mf">6.28</span><span class="p">,</span> <span class="mi">200</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl"><span class="n">ggplot</span><span class="p">(</span><span class="n">signal</span><span class="p">)</span><span class="o">.</span><span class="n">geom_line</span><span class="p">()</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">&#34;signal.png&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Or plot its distribution by referencing the generated &#34;value&#34; column:</span>
+</span></span><span class="line"><span class="cl"><span class="n">ggplot</span><span class="p">(</span><span class="n">signal</span><span class="p">,</span> <span class="n">aes</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;value&#34;</span><span class="p">))</span><span class="o">.</span><span class="n">geom_histogram</span><span class="p">(</span><span class="n">bins</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">&#34;hist.png&#34;</span><span class="p">)</span>
+</span></span></code></pre></div><table>
+	<thead>
+			<tr>
+					<th>1-D line plot (<code>geom_line</code>)</th>
+					<th>Value distribution (<code>geom_histogram</code>)</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td><img src="/grammar-of-graphics-rs/assets/quickstart_signal.svg" alt="1-D sine wave line plot"></td>
+					<td><img src="/grammar-of-graphics-rs/assets/quickstart_hist.svg" alt="Histogram of sine wave values"></td>
+			</tr>
+	</tbody>
+</table>
+<p>Passing a 2-D NumPy array to <code>ggplot(arr).geom_raster()</code> renders it like <code>matplotlib.pyplot.imshow</code> (row 0 at the top, value mapped to fill).</p>
+<h2 id="5-interactive-display-in-notebooks-and-scripts">5. Interactive display in notebooks and scripts</h2>
+<ul>
+<li>Leave a <code>Plot</code> or <code>Figure</code> as the last expression in a Jupyter or marimo cell to render it via <code>_repr_html_</code> / <code>_repr_svg_</code> / <code>_repr_png_</code>.</li>
+<li>Call <code>plot.display()</code> to use <code>IPython.display</code> in notebooks, or open the system browser from a terminal script.</li>
+<li>Call <code>plot.show()</code> to render to a temporary file and open it in your default browser.</li>
+</ul>
+<h2 id="next-steps">Next steps</h2>
+<ul>
+<li>Learn how the grammar stages interact in <a href="/grammar-of-graphics-rs/concepts/layered-grammar/">The layered grammar</a>.</li>
+<li>See all supported inputs and <code>aes()</code> options in <a href="/grammar-of-graphics-rs/concepts/data-and-aesthetics/">Data and aesthetic mappings</a>.</li>
+<li>Explore every geom and stat in <a href="/grammar-of-graphics-rs/python-guide/layers-and-stats/">Layers: geoms and statistics</a>.</li>
+</ul>
+
+  </article>
+
+  </main>
+</body>
+</html>

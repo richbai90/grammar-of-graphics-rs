@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title> | gog (gog-rs)</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --bg-sidebar: #f8fafc;
+      --text: #1e293b;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --code-bg: #f1f5f9;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      background: var(--bg);
+      line-height: 1.6;
+      display: flex;
+      min-height: 100vh;
+    }
+    .sidebar {
+      width: 270px;
+      flex-shrink: 0;
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border);
+      padding: 1.5rem 1.25rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+    }
+    .site-title {
+      font-size: 1.125rem;
+      font-weight: 700;
+      color: var(--text);
+      text-decoration: none;
+      display: block;
+      margin-bottom: 1.25rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-group {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin: 1.25rem 0 0.4rem;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.3rem 0.5rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.9rem;
+    }
+    .nav-link:hover { background: var(--border); }
+    .nav-link.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 880px;
+      padding: 2.5rem 3rem;
+    }
+    h1, h2, h3 { line-height: 1.25; margin-top: 1.75rem; }
+    h1 { margin-top: 0; font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.5rem; }
+    a { color: var(--accent); }
+    img {
+      max-width: 100%;
+      height: auto;
+      display: block;
+      margin: 1.25rem 0;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #ffffff;
+      padding: 0.5rem;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.88em;
+      background: var(--code-bg);
+      padding: 0.15em 0.35em;
+      border-radius: 4px;
+    }
+    pre {
+      background: var(--code-bg);
+      padding: 1rem;
+      border-radius: 8px;
+      overflow-x: auto;
+      border: 1px solid var(--border);
+    }
+    pre code { background: none; padding: 0; font-size: 0.85rem; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1.25rem 0;
+      font-size: 0.92rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.5rem 0.75rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-sidebar); font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.5rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: var(--accent-soft);
+      border-radius: 0 6px 6px 0;
+    }
+    @media (max-width: 860px) {
+      body { flex-direction: column; }
+      .sidebar { width: 100%; height: auto; position: static; border-right: none; border-bottom: 1px solid var(--border); }
+      main { padding: 1.5rem 1.25rem; }
+    }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="site-title" href="/grammar-of-graphics-rs/">gog (gog-rs)</a>
+    
+
+
+  
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/">Welcome to gog</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Getting started</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/getting-started/installation/">Installation</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/getting-started/quickstart-python/">Quickstart (Python)</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/getting-started/quickstart-rust/">Quickstart (Rust)</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Core concepts</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/concepts/layered-grammar/">The layered grammar</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link active" href="/grammar-of-graphics-rs/concepts/data-and-aesthetics/">Data and aesthetic mappings</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Python guide</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/layers-and-stats/">Layers: geoms and statistics</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/scales-and-colors/">Scales and color schemes</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/facets-and-coordinates/">Facets and coordinates</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/labels-and-themes/">Labels and themes</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/images-and-matrices/">Images, rasters, and matrices</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/figures/">Multi-plot figures</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/output-and-notebooks/">Exporting, notebooks, and async</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Rust guide</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/rust-guide/overview/">Rust API guide</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Reference and internals</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/reference/troubleshooting/">Common errors and recipes</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/architecture/">Architecture</a>
+  
+
+  
+  
+
+
+  </aside>
+  <main>
+    
+  <article>
+    <h1 id="data-and-aesthetic-mappings">Data and aesthetic mappings</h1>
+<h2 id="supported-data-inputs-python">Supported data inputs (Python)</h2>
+<p><code>ggplot(data, mapping)</code> accepts five kinds of inputs:</p>
+<table>
+	<thead>
+			<tr>
+					<th>Input</th>
+					<th>How <code>gog</code> reads it</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td><code>dict</code> of columns</td>
+					<td>Values may be Python lists, tuples, 1-D NumPy arrays, or anything with <code>.tolist()</code>. Use <code>None</code> for missing values.</td>
+			</tr>
+			<tr>
+					<td>Arrow stream object</td>
+					<td>Any dataframe exposing <code>__arrow_c_stream__</code>: <strong>Polars</strong>, <strong>Pandas &gt;= 2.2</strong>, and <strong>PyArrow</strong> tables are ingested directly without Python row loops.</td>
+			</tr>
+			<tr>
+					<td>1-D NumPy <code>ndarray</code></td>
+					<td>Creates two columns: <code>index</code> (<code>0..N-1</code>) and <code>value</code>. Without an explicit <code>aes()</code>, <code>x</code> defaults to <code>&quot;index&quot;</code> and <code>y</code> defaults to <code>&quot;value&quot;</code>.</td>
+			</tr>
+			<tr>
+					<td>2-D NumPy <code>ndarray</code></td>
+					<td>Treated as an image/grid with <code>x</code> (column index), <code>y</code> (row index), and <code>value</code> (intensity) for <code>geom_raster()</code> and <code>geom_matrix()</code>.</td>
+			</tr>
+			<tr>
+					<td><code>None</code></td>
+					<td>Empty-data plot, useful when passing <code>image=</code> directly to <code>geom_raster()</code> or supplying <code>data=</code> per layer.</td>
+			</tr>
+	</tbody>
+</table>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">import</span> <span class="nn">numpy</span> <span class="k">as</span> <span class="nn">np</span>
+</span></span><span class="line"><span class="cl"><span class="kn">from</span> <span class="nn">gog</span> <span class="kn">import</span> <span class="n">ggplot</span><span class="p">,</span> <span class="n">aes</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Dict of columns</span>
+</span></span><span class="line"><span class="cl"><span class="n">ggplot</span><span class="p">({</span><span class="s2">&#34;x&#34;</span><span class="p">:</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="s2">&#34;y&#34;</span><span class="p">:</span> <span class="p">[</span><span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">6</span><span class="p">]},</span> <span class="n">aes</span><span class="p">(</span><span class="s2">&#34;x&#34;</span><span class="p">,</span> <span class="s2">&#34;y&#34;</span><span class="p">))</span><span class="o">.</span><span class="n">geom_point</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># 1-D array: plots index vs value automatically, or map &#34;value&#34; explicitly</span>
+</span></span><span class="line"><span class="cl"><span class="n">arr</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">1.2</span><span class="p">,</span> <span class="mf">2.5</span><span class="p">,</span> <span class="mf">1.8</span><span class="p">,</span> <span class="mf">3.1</span><span class="p">,</span> <span class="mf">2.9</span><span class="p">])</span>
+</span></span><span class="line"><span class="cl"><span class="n">ggplot</span><span class="p">(</span><span class="n">arr</span><span class="p">)</span><span class="o">.</span><span class="n">geom_line</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl"><span class="n">ggplot</span><span class="p">(</span><span class="n">arr</span><span class="p">,</span> <span class="n">aes</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;value&#34;</span><span class="p">))</span><span class="o">.</span><span class="n">geom_histogram</span><span class="p">(</span><span class="n">bins</span><span class="o">=</span><span class="mi">5</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># 2-D array: imshow-style raster</span>
+</span></span><span class="line"><span class="cl"><span class="n">grid</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">12</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="n">ggplot</span><span class="p">(</span><span class="n">grid</span><span class="p">)</span><span class="o">.</span><span class="n">geom_raster</span><span class="p">()</span>
+</span></span></code></pre></div><p>{% hint style=&ldquo;warning&rdquo; %}
+<code>geom_bar()</code> counts occurrences of a <strong>discrete</strong> <code>x</code> variable. If your <code>x</code> column is continuous (like a 1-D float array), use <code>geom_histogram()</code> instead.
+{% endhint %}</p>
+<h2 id="aesthetic-mappings-with-aes">Aesthetic mappings with <code>aes()</code></h2>
+<p><code>aes()</code> binds data columns, constants, or stat-computed variables to visual properties.</p>
+<p>The supported aesthetics are:</p>
+<p><code>x</code>, <code>y</code>, <code>color</code>, <code>fill</code>, <code>shape</code>, <code>size</code>, <code>alpha</code>, <code>linetype</code>, <code>weight</code>, <code>label</code>, and <code>group</code>.</p>
+<p>Positional arguments fill <code>x</code> first, then <code>y</code>. All other aesthetics are passed by keyword:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">from</span> <span class="nn">gog</span> <span class="kn">import</span> <span class="n">aes</span><span class="p">,</span> <span class="n">after_stat</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="n">aes</span><span class="p">(</span><span class="s2">&#34;carat&#34;</span><span class="p">,</span> <span class="s2">&#34;price&#34;</span><span class="p">)</span>                         <span class="c1"># x=&#34;carat&#34;, y=&#34;price&#34;</span>
+</span></span><span class="line"><span class="cl"><span class="n">aes</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;carat&#34;</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="s2">&#34;price&#34;</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">&#34;clarity&#34;</span><span class="p">)</span>    <span class="c1"># column mappings</span>
+</span></span><span class="line"><span class="cl"><span class="n">aes</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;x&#34;</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="s2">&#34;y&#34;</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">0.6</span><span class="p">)</span>          <span class="c1"># constants</span>
+</span></span><span class="line"><span class="cl"><span class="n">aes</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;price&#34;</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="n">after_stat</span><span class="p">(</span><span class="s2">&#34;density&#34;</span><span class="p">))</span>       <span class="c1"># stat-computed variable</span>
+</span></span></code></pre></div><h3 id="default-vs-per-layer-mappings">Default vs. per-layer mappings</h3>
+<p>A mapping passed to <code>ggplot(df, aes(...))</code> applies to every layer. Any aesthetic keyword passed directly to a <code>geom_*</code> or <code>stat_*</code> call overrides the plot default for that layer only:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="p">(</span>
+</span></span><span class="line"><span class="cl">    <span class="n">ggplot</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">aes</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;x&#34;</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="s2">&#34;y&#34;</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">geom_point</span><span class="p">(</span><span class="n">color</span><span class="o">=</span><span class="s2">&#34;group&#34;</span><span class="p">)</span>          <span class="c1"># points colored by &#34;group&#34;</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">stat_smooth</span><span class="p">(</span><span class="n">color</span><span class="o">=</span><span class="p">(</span><span class="mf">0.2</span><span class="p">,</span> <span class="mf">0.2</span><span class="p">,</span> <span class="mf">0.2</span><span class="p">))</span> <span class="c1"># single dark-grey trend line</span>
+</span></span><span class="line"><span class="cl"><span class="p">)</span>
+</span></span></code></pre></div><p>You can also pass <code>data=other_df</code> to any layer to combine multiple tables on the same canvas (for example, plotting city labels from a separate table over a path layer).</p>
+<h2 id="colors-and-rgba-values">Colors and RGBA values</h2>
+<p>In <code>aes()</code>, <code>geom_*()</code>, and <code>stat_*()</code>, a <strong>string</strong> passed to <code>color=</code> or <code>fill=</code> is always interpreted as a <strong>data column name</strong>. To set a <strong>constant</strong> color on a layer, pass an <strong>RGBA sequence</strong> (3 or 4 numbers):</p>
+<ul>
+<li>floats in <code>0.0..=1.0</code>, e.g. <code>(0.2, 0.4, 0.8)</code> or <code>(0.2, 0.4, 0.8, 0.5)</code></li>
+<li>ints in <code>0..=255</code>, e.g. <code>(51, 102, 204)</code> or <code>(51, 102, 204, 128)</code></li>
+</ul>
+<p>In <code>scale_color_manual()</code>, <code>scale_fill_manual()</code>, and <code>theme()</code>, both RGBA sequences <strong>and</strong> color spec strings (hex <code>&quot;#RRGGBB&quot;</code> or <code>&quot;#RRGGBBAA&quot;</code>, grayscale <code>&quot;grey50&quot;</code>, or common names <code>&quot;red&quot;</code>, <code>&quot;steelblue&quot;</code>, <code>&quot;white&quot;</code>, <code>&quot;black&quot;</code>) are accepted.</p>
+<p>Do not mix conventions (such as floats above <code>1.0</code>); out-of-range values raise a <code>ValueError</code>.</p>
+<h2 id="closed-set-aesthetics-shape-linetype-and-position">Closed-set aesthetics: <code>Shape</code>, <code>LineType</code>, and <code>Position</code></h2>
+<p><code>shape</code>, <code>linetype</code>, and <code>position</code> have typed enums exported from <code>gog</code>:</p>
+<table>
+	<thead>
+			<tr>
+					<th>Enum</th>
+					<th>Members</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td><code>Shape</code></td>
+					<td><code>Circle</code>, <code>Square</code>, <code>Triangle</code>, <code>Cross</code>, <code>Diamond</code>, <code>Star</code></td>
+			</tr>
+			<tr>
+					<td><code>LineType</code></td>
+					<td><code>Solid</code>, <code>Dashed</code>, <code>Dotted</code>, <code>DashDot</code>, <code>LongDash</code>, <code>TwoDash</code></td>
+			</tr>
+			<tr>
+					<td><code>Position</code></td>
+					<td><code>Identity</code>, <code>Stack</code>, <code>Dodge</code>, <code>Jitter</code></td>
+			</tr>
+	</tbody>
+</table>
+<p>Passing an enum member sets a <strong>constant</strong> style for every mark in the layer. Passing a <strong>string</strong> to <code>shape=</code> or <code>linetype=</code> maps a data column whose discrete levels cycle through the set:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">from</span> <span class="nn">gog</span> <span class="kn">import</span> <span class="n">ggplot</span><span class="p">,</span> <span class="n">aes</span><span class="p">,</span> <span class="n">Shape</span><span class="p">,</span> <span class="n">LineType</span><span class="p">,</span> <span class="n">Position</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Constant triangle markers, dashed lines</span>
+</span></span><span class="line"><span class="cl"><span class="p">(</span>
+</span></span><span class="line"><span class="cl">    <span class="n">ggplot</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">aes</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;x&#34;</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="s2">&#34;y&#34;</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">geom_point</span><span class="p">(</span><span class="n">shape</span><span class="o">=</span><span class="n">Shape</span><span class="o">.</span><span class="n">Triangle</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="mi">5</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">geom_line</span><span class="p">(</span><span class="n">linetype</span><span class="o">=</span><span class="n">LineType</span><span class="o">.</span><span class="n">Dashed</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Column-mapped shapes (each level of &#34;cyl&#34; gets a distinct glyph)</span>
+</span></span><span class="line"><span class="cl"><span class="n">ggplot</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">aes</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;x&#34;</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="s2">&#34;y&#34;</span><span class="p">,</span> <span class="n">shape</span><span class="o">=</span><span class="s2">&#34;cyl&#34;</span><span class="p">))</span><span class="o">.</span><span class="n">geom_point</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Position accepts either a Position enum or a string</span>
+</span></span><span class="line"><span class="cl"><span class="n">ggplot</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">aes</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;category&#34;</span><span class="p">,</span> <span class="n">fill</span><span class="o">=</span><span class="s2">&#34;group&#34;</span><span class="p">))</span><span class="o">.</span><span class="n">geom_bar</span><span class="p">(</span><span class="n">position</span><span class="o">=</span><span class="n">Position</span><span class="o">.</span><span class="n">Dodge</span><span class="p">)</span>
+</span></span></code></pre></div><h2 id="computed-variables-with-after_stat">Computed variables with <code>after_stat()</code></h2>
+<p>Statistics create new columns during step 4 of the pipeline. Reference those generated columns with <code>after_stat(name)</code>:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">from</span> <span class="nn">gog</span> <span class="kn">import</span> <span class="n">ggplot</span><span class="p">,</span> <span class="n">aes</span><span class="p">,</span> <span class="n">after_stat</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Plot density instead of raw counts on a histogram</span>
+</span></span><span class="line"><span class="cl"><span class="n">ggplot</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">aes</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;price&#34;</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="n">after_stat</span><span class="p">(</span><span class="s2">&#34;density&#34;</span><span class="p">)))</span><span class="o">.</span><span class="n">geom_histogram</span><span class="p">(</span><span class="n">bin_width</span><span class="o">=</span><span class="mi">500</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Map 2-D bin counts to fill color</span>
+</span></span><span class="line"><span class="cl"><span class="n">ggplot</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">aes</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;x&#34;</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="s2">&#34;y&#34;</span><span class="p">,</span> <span class="n">fill</span><span class="o">=</span><span class="n">after_stat</span><span class="p">(</span><span class="s2">&#34;count&#34;</span><span class="p">)))</span><span class="o">.</span><span class="n">stat_bin2d</span><span class="p">(</span><span class="n">bins</span><span class="o">=</span><span class="mi">16</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Format fill values as percentages (0.075 -&gt; &#34;7.5%&#34;) in cell labels</span>
+</span></span><span class="line"><span class="cl"><span class="n">ggplot</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">aes</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;col&#34;</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="s2">&#34;row&#34;</span><span class="p">,</span> <span class="n">fill</span><span class="o">=</span><span class="s2">&#34;corr&#34;</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="n">after_stat</span><span class="p">(</span><span class="s2">&#34;percent&#34;</span><span class="p">)))</span><span class="o">.</span><span class="n">geom_matrix</span><span class="p">()</span>
+</span></span></code></pre></div>
+  </article>
+
+  </main>
+</body>
+</html>

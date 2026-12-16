@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title> | gog (gog-rs)</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --bg-sidebar: #f8fafc;
+      --text: #1e293b;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --code-bg: #f1f5f9;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      background: var(--bg);
+      line-height: 1.6;
+      display: flex;
+      min-height: 100vh;
+    }
+    .sidebar {
+      width: 270px;
+      flex-shrink: 0;
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border);
+      padding: 1.5rem 1.25rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+    }
+    .site-title {
+      font-size: 1.125rem;
+      font-weight: 700;
+      color: var(--text);
+      text-decoration: none;
+      display: block;
+      margin-bottom: 1.25rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-group {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin: 1.25rem 0 0.4rem;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.3rem 0.5rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.9rem;
+    }
+    .nav-link:hover { background: var(--border); }
+    .nav-link.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 880px;
+      padding: 2.5rem 3rem;
+    }
+    h1, h2, h3 { line-height: 1.25; margin-top: 1.75rem; }
+    h1 { margin-top: 0; font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.5rem; }
+    a { color: var(--accent); }
+    img {
+      max-width: 100%;
+      height: auto;
+      display: block;
+      margin: 1.25rem 0;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #ffffff;
+      padding: 0.5rem;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.88em;
+      background: var(--code-bg);
+      padding: 0.15em 0.35em;
+      border-radius: 4px;
+    }
+    pre {
+      background: var(--code-bg);
+      padding: 1rem;
+      border-radius: 8px;
+      overflow-x: auto;
+      border: 1px solid var(--border);
+    }
+    pre code { background: none; padding: 0; font-size: 0.85rem; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1.25rem 0;
+      font-size: 0.92rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.5rem 0.75rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-sidebar); font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.5rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: var(--accent-soft);
+      border-radius: 0 6px 6px 0;
+    }
+    @media (max-width: 860px) {
+      body { flex-direction: column; }
+      .sidebar { width: 100%; height: auto; position: static; border-right: none; border-bottom: 1px solid var(--border); }
+      main { padding: 1.5rem 1.25rem; }
+    }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="site-title" href="/grammar-of-graphics-rs/">gog (gog-rs)</a>
+    
+
+
+  
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/">Welcome to gog</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Getting started</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link active" href="/grammar-of-graphics-rs/getting-started/installation/">Installation</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/getting-started/quickstart-python/">Quickstart (Python)</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/getting-started/quickstart-rust/">Quickstart (Rust)</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Core concepts</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/concepts/layered-grammar/">The layered grammar</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/concepts/data-and-aesthetics/">Data and aesthetic mappings</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Python guide</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/layers-and-stats/">Layers: geoms and statistics</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/scales-and-colors/">Scales and color schemes</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/facets-and-coordinates/">Facets and coordinates</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/labels-and-themes/">Labels and themes</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/images-and-matrices/">Images, rasters, and matrices</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/figures/">Multi-plot figures</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/output-and-notebooks/">Exporting, notebooks, and async</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Rust guide</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/rust-guide/overview/">Rust API guide</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Reference and internals</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/reference/troubleshooting/">Common errors and recipes</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/architecture/">Architecture</a>
+  
+
+  
+  
+
+
+  </aside>
+  <main>
+    
+  <article>
+    <h1 id="installation">Installation</h1>
+<p><code>gog</code> ships as a Rust crate (<code>gog-rs</code>) with a compiled Python extension (<code>gog._native</code>) built via Maturin.</p>
+<h2 id="python">Python</h2>
+<h3 id="prerequisites">Prerequisites</h3>
+<ul>
+<li>Python 3.9 or newer (Python 3.11 or newer if you load TOML theme files via <code>tomllib</code>)</li>
+<li>A Rust toolchain (<code>rustup</code> / <code>cargo</code>)</li>
+<li><code>uv</code> (recommended) or <code>maturin</code> inside a virtual environment</li>
+</ul>
+<h3 id="build-and-install-locally">Build and install locally</h3>
+<p>With <code>uv</code>:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-sh" data-lang="sh"><span class="line"><span class="cl">uv sync
+</span></span><span class="line"><span class="cl">uv run maturin develop
+</span></span></code></pre></div><p>With a standard virtual environment:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-sh" data-lang="sh"><span class="line"><span class="cl">python -m venv .venv
+</span></span><span class="line"><span class="cl"><span class="nb">source</span> .venv/bin/activate
+</span></span><span class="line"><span class="cl">pip install maturin
+</span></span><span class="line"><span class="cl">maturin develop
+</span></span></code></pre></div><p>For faster rendering on large datasets, build the extension in release mode:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-sh" data-lang="sh"><span class="line"><span class="cl">uv run maturin develop --release
+</span></span></code></pre></div><p>{% hint style=&ldquo;info&rdquo; %}
+Whenever you modify Rust files under <code>src/</code>, re-run <code>maturin develop</code> so Python picks up the updated <code>gog._native</code> binary.
+{% endhint %}</p>
+<h3 id="verify-the-python-install">Verify the Python install</h3>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-sh" data-lang="sh"><span class="line"><span class="cl">uv run python -c <span class="s2">&#34;import gog; print(gog.__version__)&#34;</span>
+</span></span></code></pre></div><p>You can also run the Python test suite or generate the example gallery:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-sh" data-lang="sh"><span class="line"><span class="cl">uv run python -m unittest tests.test_python_api
+</span></span><span class="line"><span class="cl">uv run python -m gog.gallery gallery_py/
+</span></span></code></pre></div><h3 id="editor-and-lsp-support">Editor and LSP support</h3>
+<p>The public Python API (<code>Plot</code>, <code>Figure</code>, <code>aes</code>, <code>after_stat</code>, <code>ggplot</code>, <code>figure</code>, <code>theme</code>, <code>gog.colors</code>) is written in documented Python wrapping <code>gog._native</code>, with full PEP 561 type stubs in <code>python/gog/_native.pyi</code> and a <code>py.typed</code> marker.</p>
+<ul>
+<li>
+<p>VS Code / Pylance uses <code>.vscode/settings.json</code> in this repository, which pins the interpreter to <code>.venv/bin/python</code> and adds <code>python/</code> to the analysis path.</p>
+</li>
+<li>
+<p>Neovim with <code>pyright</code> or <code>basedpyright</code> reads <code>[tool.pyright]</code> in <code>pyproject.toml</code>, which points to <code>.venv</code> and <code>python/</code> so hover documentation resolves without executing <code>.pth</code> files.</p>
+</li>
+<li>
+<p>Neovim with <code>python-lsp</code> (<code>pylsp</code> / <code>jedi</code>) needs Jedi pointed at the project virtual environment in your <code>lspconfig</code> setup:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-lua" data-lang="lua"><span class="line"><span class="cl"><span class="n">require</span><span class="p">(</span><span class="s1">&#39;lspconfig&#39;</span><span class="p">).</span><span class="n">pylsp.setup</span><span class="p">({</span>
+</span></span><span class="line"><span class="cl">  <span class="n">settings</span> <span class="o">=</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="n">pylsp</span> <span class="o">=</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">      <span class="n">plugins</span> <span class="o">=</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="n">jedi</span> <span class="o">=</span> <span class="p">{</span> <span class="n">environment</span> <span class="o">=</span> <span class="n">vim.fn</span><span class="p">.</span><span class="n">getcwd</span><span class="p">()</span> <span class="o">..</span> <span class="s1">&#39;/.venv/bin/python&#39;</span> <span class="p">},</span>
+</span></span><span class="line"><span class="cl">      <span class="p">},</span>
+</span></span><span class="line"><span class="cl">    <span class="p">},</span>
+</span></span><span class="line"><span class="cl">  <span class="p">},</span>
+</span></span><span class="line"><span class="cl"><span class="p">})</span>
+</span></span></code></pre></div></li>
+</ul>
+<h2 id="rust">Rust</h2>
+<p>Add <code>gog-rs</code> to your <code>Cargo.toml</code> (for local checkouts, use a path dependency):</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-toml" data-lang="toml"><span class="line"><span class="cl"><span class="p">[</span><span class="nx">dependencies</span><span class="p">]</span>
+</span></span><span class="line"><span class="cl"><span class="nx">gog-rs</span> <span class="p">=</span> <span class="p">{</span> <span class="nx">path</span> <span class="p">=</span> <span class="s2">&#34;../grammar-of-graphics-rs&#34;</span> <span class="p">}</span>
+</span></span></code></pre></div><h3 id="cargo-feature-flags">Cargo feature flags</h3>
+<table>
+	<thead>
+			<tr>
+					<th>Feature</th>
+					<th>Purpose</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td><em>(default)</em></td>
+					<td>Pure Rust plotting engine only; no Python dependency</td>
+			</tr>
+			<tr>
+					<td><code>python</code></td>
+					<td>Builds the PyO3 extension module (<code>cdylib</code>), used by <code>maturin</code></td>
+			</tr>
+			<tr>
+					<td><code>python-test</code></td>
+					<td>Links PyO3 without <code>extension-module</code> so <code>cargo test --features python-test</code> runs cleanly</td>
+			</tr>
+	</tbody>
+</table>
+<h3 id="verify-the-rust-build">Verify the Rust build</h3>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-sh" data-lang="sh"><span class="line"><span class="cl">cargo <span class="nb">test</span>
+</span></span><span class="line"><span class="cl">cargo run --release --example gallery gallery/
+</span></span></code></pre></div>
+  </article>
+
+  </main>
+</body>
+</html>

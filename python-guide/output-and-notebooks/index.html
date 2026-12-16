@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title> | gog (gog-rs)</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --bg-sidebar: #f8fafc;
+      --text: #1e293b;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --code-bg: #f1f5f9;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      background: var(--bg);
+      line-height: 1.6;
+      display: flex;
+      min-height: 100vh;
+    }
+    .sidebar {
+      width: 270px;
+      flex-shrink: 0;
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border);
+      padding: 1.5rem 1.25rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+    }
+    .site-title {
+      font-size: 1.125rem;
+      font-weight: 700;
+      color: var(--text);
+      text-decoration: none;
+      display: block;
+      margin-bottom: 1.25rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-group {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin: 1.25rem 0 0.4rem;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.3rem 0.5rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.9rem;
+    }
+    .nav-link:hover { background: var(--border); }
+    .nav-link.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 880px;
+      padding: 2.5rem 3rem;
+    }
+    h1, h2, h3 { line-height: 1.25; margin-top: 1.75rem; }
+    h1 { margin-top: 0; font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.5rem; }
+    a { color: var(--accent); }
+    img {
+      max-width: 100%;
+      height: auto;
+      display: block;
+      margin: 1.25rem 0;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #ffffff;
+      padding: 0.5rem;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.88em;
+      background: var(--code-bg);
+      padding: 0.15em 0.35em;
+      border-radius: 4px;
+    }
+    pre {
+      background: var(--code-bg);
+      padding: 1rem;
+      border-radius: 8px;
+      overflow-x: auto;
+      border: 1px solid var(--border);
+    }
+    pre code { background: none; padding: 0; font-size: 0.85rem; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1.25rem 0;
+      font-size: 0.92rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.5rem 0.75rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-sidebar); font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.5rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: var(--accent-soft);
+      border-radius: 0 6px 6px 0;
+    }
+    @media (max-width: 860px) {
+      body { flex-direction: column; }
+      .sidebar { width: 100%; height: auto; position: static; border-right: none; border-bottom: 1px solid var(--border); }
+      main { padding: 1.5rem 1.25rem; }
+    }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="site-title" href="/grammar-of-graphics-rs/">gog (gog-rs)</a>
+    
+
+
+  
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/">Welcome to gog</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Getting started</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/getting-started/installation/">Installation</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/getting-started/quickstart-python/">Quickstart (Python)</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/getting-started/quickstart-rust/">Quickstart (Rust)</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Core concepts</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/concepts/layered-grammar/">The layered grammar</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/concepts/data-and-aesthetics/">Data and aesthetic mappings</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Python guide</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/layers-and-stats/">Layers: geoms and statistics</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/scales-and-colors/">Scales and color schemes</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/facets-and-coordinates/">Facets and coordinates</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/labels-and-themes/">Labels and themes</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/images-and-matrices/">Images, rasters, and matrices</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/figures/">Multi-plot figures</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link active" href="/grammar-of-graphics-rs/python-guide/output-and-notebooks/">Exporting, notebooks, and async</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Rust guide</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/rust-guide/overview/">Rust API guide</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Reference and internals</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/reference/troubleshooting/">Common errors and recipes</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/architecture/">Architecture</a>
+  
+
+  
+  
+
+
+  </aside>
+  <main>
+    
+  <article>
+    <h1 id="exporting-notebooks-and-async">Exporting, notebooks, and async</h1>
+<p>Both <code>Plot</code> and <code>Figure</code> share the same output, notebook, and async rendering methods.</p>
+<h2 id="file-export-and-in-memory-bytes">File export and in-memory bytes</h2>
+<table>
+	<thead>
+			<tr>
+					<th>Method</th>
+					<th>Returns / Writes</th>
+					<th>Notes</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td><code>save(path, width=None, height=None, dpi=None, physical=False)</code></td>
+					<td>Writes file</td>
+					<td><code>.svg</code> writes SVG, <code>.pdf</code> writes vector PDF, anything else writes PNG</td>
+			</tr>
+			<tr>
+					<td><code>png(width=None, height=None, dpi=None)</code></td>
+					<td><code>bytes</code></td>
+					<td>PNG image bytes; releases the GIL during rendering</td>
+			</tr>
+			<tr>
+					<td><code>svg(width=None, height=None, physical=False)</code></td>
+					<td><code>str</code></td>
+					<td>SVG markup string</td>
+			</tr>
+			<tr>
+					<td><code>pdf(width=None, height=None)</code></td>
+					<td><code>bytes</code></td>
+					<td>Single-page vector PDF with selectable text</td>
+			</tr>
+			<tr>
+					<td><code>show()</code></td>
+					<td><code>None</code></td>
+					<td>Renders to a temporary file and opens it in the system browser</td>
+			</tr>
+			<tr>
+					<td><code>display()</code></td>
+					<td><code>None</code></td>
+					<td>Uses <code>IPython.display.display()</code> in notebooks; falls back to <code>show()</code> elsewhere</td>
+			</tr>
+	</tbody>
+</table>
+<h3 id="understanding-width-height-dpi-and-physical">Understanding <code>width</code>, <code>height</code>, <code>dpi</code>, and <code>physical</code></h3>
+<p><code>gog</code> uses a <strong>96 dpi reference canvas</strong>:</p>
+<ul>
+<li><code>width</code> and <code>height</code> set the logical canvas size in pixels at 96 dpi (defaults: <code>800×600</code> for <code>Plot</code>, <code>900×600</code> for <code>Figure</code>).</li>
+<li>The physical print size is always <code>width / 96</code> by <code>height / 96</code> inches.</li>
+<li><code>dpi=</code> (PNG only) increases raster density by scaling pixels, fonts, margins, and stroke widths by <code>dpi / 96</code> while keeping layout proportions and physical print size unchanged (default <code>96</code>, capped at <code>9600</code>).</li>
+<li><code>physical=True</code> (SVG only) tags the <code>&lt;svg&gt;</code> root with <code>pt</code> print units (<code>px × 72 / 96</code>) so the SVG embeds at its exact physical size in print tools.</li>
+<li>PDF output is always single-page vector at <code>width / 96</code> by <code>height / 96</code> inches, so adjust <code>width</code> and <code>height</code> to control print dimensions.</li>
+</ul>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="c1"># High-DPI PNG for slides or print</span>
+</span></span><span class="line"><span class="cl"><span class="n">plot</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">&#34;figure.png&#34;</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mi">800</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span> <span class="n">dpi</span><span class="o">=</span><span class="mi">300</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Print-sized vector SVG and PDF</span>
+</span></span><span class="line"><span class="cl"><span class="n">plot</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">&#34;figure.svg&#34;</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mi">800</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span> <span class="n">physical</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="n">plot</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">&#34;figure.pdf&#34;</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mi">800</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">500</span><span class="p">)</span>
+</span></span></code></pre></div><h2 id="jupyter-and-marimo-notebooks">Jupyter and marimo notebooks</h2>
+<p><code>Plot</code> and <code>Figure</code> implement <code>_repr_html_</code>, <code>_repr_svg_</code>, <code>_repr_png_</code>, and <code>_repr_mimebundle_</code>. Leaving a plot as the final expression in a notebook cell renders it automatically.</p>
+<h3 id="automatic-png-fallback-for-dense-plots">Automatic PNG fallback for dense plots</h3>
+<p>Light plots render as crisp inline vector SVG. When a plot&rsquo;s serialized SVG would exceed ~1.5 MB (for example, a 100,000-point scatter plot), <code>_repr_html_</code> and <code>_repr_mimebundle_</code> automatically serve a compact PNG instead. This keeps the browser from stalling while parsing megabytes of SVG.</p>
+<p>To force vector SVG explicitly, call <code>plot.svg()</code> or request <code>include=[&quot;image/svg+xml&quot;]</code> on <code>_repr_mimebundle_()</code>.</p>
+<h2 id="non-blocking-async-rendering">Non-blocking async rendering</h2>
+<p>For large plots in async environments (marimo, Jupyter async cells, FastAPI, or asyncio apps), use the awaitable methods:</p>
+<ul>
+<li><code>await plot.svg_async(width=None, height=None, physical=False)</code></li>
+<li><code>await plot.png_async(width=None, height=None, dpi=None)</code></li>
+<li><code>await plot.pdf_async(width=None, height=None)</code></li>
+<li><code>await plot.save_async(path, width=None, height=None, dpi=None, physical=False)</code></li>
+</ul>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">import</span> <span class="nn">asyncio</span>
+</span></span><span class="line"><span class="cl"><span class="kn">from</span> <span class="nn">gog</span> <span class="kn">import</span> <span class="n">ggplot</span><span class="p">,</span> <span class="n">aes</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="k">async</span> <span class="k">def</span> <span class="nf">render_dashboard</span><span class="p">(</span><span class="n">df</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">    <span class="n">p</span> <span class="o">=</span> <span class="n">ggplot</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">aes</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;x&#34;</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="s2">&#34;y&#34;</span><span class="p">))</span><span class="o">.</span><span class="n">geom_point</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">    <span class="n">svg_str</span> <span class="o">=</span> <span class="k">await</span> <span class="n">p</span><span class="o">.</span><span class="n">svg_async</span><span class="p">(</span><span class="n">width</span><span class="o">=</span><span class="mi">1200</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">800</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="k">await</span> <span class="n">p</span><span class="o">.</span><span class="n">save_async</span><span class="p">(</span><span class="s2">&#34;dashboard.png&#34;</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mi">1200</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">800</span><span class="p">,</span> <span class="n">dpi</span><span class="o">=</span><span class="mi">150</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="k">return</span> <span class="n">svg_str</span>
+</span></span></code></pre></div><p>Because the native Rust renderer releases the Python GIL, awaiting these methods runs the render on the default thread-pool executor while keeping the <code>asyncio</code> event loop, timers, and other coroutines responsive. Cancelling the await stops waiting, though an already-started native render runs to completion in the background and discards its result.</p>
+
+  </article>
+
+  </main>
+</body>
+</html>

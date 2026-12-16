@@ -1,0 +1,57 @@
+<svg width="800" height="500" viewBox="0 0 800 500" xmlns="http://www.w3.org/2000/svg">
+<rect x="0" y="0" width="800" height="500" opacity="1" fill="#FFFFFF" stroke="none"/>
+<rect x="100" y="27" width="682" height="399" opacity="1" fill="#EBF0F5" stroke="none"/>
+<rect x="131" y="27" width="1" height="399" opacity="1" fill="none" stroke="#FFFFFF"/>
+<rect x="286" y="27" width="1" height="399" opacity="1" fill="none" stroke="#FFFFFF"/>
+<rect x="441" y="27" width="1" height="399" opacity="1" fill="none" stroke="#FFFFFF"/>
+<rect x="596" y="27" width="1" height="399" opacity="1" fill="none" stroke="#FFFFFF"/>
+<rect x="751" y="27" width="1" height="399" opacity="1" fill="none" stroke="#FFFFFF"/>
+<rect x="100" y="353" width="682" height="1" opacity="1" fill="none" stroke="#FFFFFF"/>
+<rect x="100" y="243" width="682" height="1" opacity="1" fill="none" stroke="#FFFFFF"/>
+<rect x="100" y="134" width="682" height="1" opacity="1" fill="none" stroke="#FFFFFF"/>
+<circle cx="131" cy="353" r="3" opacity="1" fill="#595959" stroke="none" stroke-width="1"/>
+<circle cx="286" cy="408" r="3" opacity="1" fill="#595959" stroke="none" stroke-width="1"/>
+<circle cx="441" cy="211" r="3" opacity="1" fill="#595959" stroke="none" stroke-width="1"/>
+<circle cx="596" cy="243" r="3" opacity="1" fill="#595959" stroke="none" stroke-width="1"/>
+<circle cx="751" cy="46" r="3" opacity="1" fill="#595959" stroke="none" stroke-width="1"/>
+<rect x="100" y="426" width="682" height="1" opacity="1" fill="#000000" stroke="none"/>
+<rect x="99" y="27" width="1" height="399" opacity="1" fill="#000000" stroke="none"/>
+<text x="131" y="432" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
+1
+</text>
+<rect x="130" y="426" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
+<text x="286" y="432" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
+2
+</text>
+<rect x="285" y="426" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
+<text x="441" y="432" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
+3
+</text>
+<rect x="440" y="426" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
+<text x="596" y="432" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
+4
+</text>
+<rect x="595" y="426" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
+<text x="751" y="432" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
+5
+</text>
+<rect x="750" y="426" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
+<text x="441" y="452" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="10.483870967741936" opacity="1" fill="#000000">
+x
+</text>
+<text x="94" y="353" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
+2
+</text>
+<rect x="96" y="352" width="4" height="2" opacity="1" fill="#000000" stroke="none"/>
+<text x="94" y="243" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
+3
+</text>
+<rect x="96" y="242" width="4" height="2" opacity="1" fill="#000000" stroke="none"/>
+<text x="94" y="134" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
+4
+</text>
+<rect x="96" y="133" width="4" height="2" opacity="1" fill="#000000" stroke="none"/>
+<text x="44" y="226" dy="0.5ex" text-anchor="middle" font-family="sans-serif" font-size="10.483870967741936" opacity="1" fill="#000000">
+y
+</text>
+</svg>

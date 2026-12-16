@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title> | gog (gog-rs)</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --bg-sidebar: #f8fafc;
+      --text: #1e293b;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --code-bg: #f1f5f9;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      background: var(--bg);
+      line-height: 1.6;
+      display: flex;
+      min-height: 100vh;
+    }
+    .sidebar {
+      width: 270px;
+      flex-shrink: 0;
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border);
+      padding: 1.5rem 1.25rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+    }
+    .site-title {
+      font-size: 1.125rem;
+      font-weight: 700;
+      color: var(--text);
+      text-decoration: none;
+      display: block;
+      margin-bottom: 1.25rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-group {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin: 1.25rem 0 0.4rem;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.3rem 0.5rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.9rem;
+    }
+    .nav-link:hover { background: var(--border); }
+    .nav-link.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 880px;
+      padding: 2.5rem 3rem;
+    }
+    h1, h2, h3 { line-height: 1.25; margin-top: 1.75rem; }
+    h1 { margin-top: 0; font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.5rem; }
+    a { color: var(--accent); }
+    img {
+      max-width: 100%;
+      height: auto;
+      display: block;
+      margin: 1.25rem 0;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #ffffff;
+      padding: 0.5rem;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.88em;
+      background: var(--code-bg);
+      padding: 0.15em 0.35em;
+      border-radius: 4px;
+    }
+    pre {
+      background: var(--code-bg);
+      padding: 1rem;
+      border-radius: 8px;
+      overflow-x: auto;
+      border: 1px solid var(--border);
+    }
+    pre code { background: none; padding: 0; font-size: 0.85rem; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1.25rem 0;
+      font-size: 0.92rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.5rem 0.75rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-sidebar); font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.5rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: var(--accent-soft);
+      border-radius: 0 6px 6px 0;
+    }
+    @media (max-width: 860px) {
+      body { flex-direction: column; }
+      .sidebar { width: 100%; height: auto; position: static; border-right: none; border-bottom: 1px solid var(--border); }
+      main { padding: 1.5rem 1.25rem; }
+    }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="site-title" href="/grammar-of-graphics-rs/">gog (gog-rs)</a>
+    
+
+
+  
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/">Welcome to gog</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Getting started</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/getting-started/installation/">Installation</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/getting-started/quickstart-python/">Quickstart (Python)</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/getting-started/quickstart-rust/">Quickstart (Rust)</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Core concepts</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/concepts/layered-grammar/">The layered grammar</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/concepts/data-and-aesthetics/">Data and aesthetic mappings</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Python guide</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/layers-and-stats/">Layers: geoms and statistics</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/scales-and-colors/">Scales and color schemes</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/facets-and-coordinates/">Facets and coordinates</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/labels-and-themes/">Labels and themes</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/images-and-matrices/">Images, rasters, and matrices</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/figures/">Multi-plot figures</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/output-and-notebooks/">Exporting, notebooks, and async</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Rust guide</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/rust-guide/overview/">Rust API guide</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Reference and internals</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link active" href="/grammar-of-graphics-rs/reference/troubleshooting/">Common errors and recipes</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/architecture/">Architecture</a>
+  
+
+  
+  
+
+
+  </aside>
+  <main>
+    
+  <article>
+    <h1 id="common-errors-and-recipes">Common errors and recipes</h1>
+<h2 id="how-errors-work-in-python">How errors work in Python</h2>
+<p><code>gog</code> maps Rust <code>GogError</code> variants to two Python exceptions:</p>
+<ul>
+<li><code>ValueError</code> indicates an invalid plot specification, unknown column name, incompatible data type, invalid color or theme key, or mismatched scales in <code>gather_scales()</code>.</li>
+<li><code>RuntimeError</code> indicates a rendering or output failure (for example, an unwritable output path or corrupt image bytes).</li>
+</ul>
+<p>Some checks run <strong>immediately while chaining</strong>, while others run <strong>at render time</strong> when the compiler executes the pipeline:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="c1"># Chain-time ValueError: no positions and no image data</span>
+</span></span><span class="line"><span class="cl"><span class="n">ggplot</span><span class="p">(</span><span class="kc">None</span><span class="p">)</span><span class="o">.</span><span class="n">geom_raster</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Render-time ValueError: geom_bar() expects discrete x, not continuous floats</span>
+</span></span><span class="line"><span class="cl"><span class="n">ggplot</span><span class="p">({</span><span class="s2">&#34;v&#34;</span><span class="p">:</span> <span class="p">[</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">,</span> <span class="mf">3.0</span><span class="p">]})</span><span class="o">.</span><span class="n">geom_bar</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;v&#34;</span><span class="p">)</span><span class="o">.</span><span class="n">svg</span><span class="p">(</span><span class="mi">400</span><span class="p">,</span> <span class="mi">300</span><span class="p">)</span>
+</span></span></code></pre></div><h2 id="common-pitfalls-and-fixes">Common pitfalls and fixes</h2>
+<h3 id="stat-count-requires-a-discrete-x"><code>stat count requires a discrete x</code></h3>
+<p>Cause: Calling <code>geom_bar()</code> on a continuous numeric column.</p>
+<p>Fix: Use <code>geom_histogram()</code> to bin continuous values, or convert the column to strings if it represents discrete categories.</p>
+<h3 id="passing-aes-positionally-to-geom_bar-geom_histogram-or-stat_bin">Passing <code>aes(...)</code> positionally to <code>geom_bar</code>, <code>geom_histogram</code>, or <code>stat_bin</code></h3>
+<p>Cause: Those three methods take numeric parameters (<code>width</code>, <code>bin_width</code>, <code>bins</code>) as their first positional arguments.</p>
+<p>Fix: Pass aesthetic overrides as keyword arguments: <code>geom_bar(x=&quot;cut&quot;)</code>, not <code>geom_bar(aes(x=&quot;cut&quot;))</code>.</p>
+<h3 id="gather_scales-fails-at-render-time"><code>gather_scales()</code> fails at render time</h3>
+<p>Cause: Two subplots have different trained domains, breaks, labels, or palettes for the gathered aesthetic, and <code>gog</code> refuses to silently re-normalize mismatched scales.</p>
+<p>Fix: Pin identical <code>limits=(lo, hi)</code> (and matching schemes) on every subplot, for example <code>.scale_fill_continuous(limits=(0.0, 1.0))</code>.</p>
+<h3 id="colors-look-wrong-on-opencv-cv2-images">Colors look wrong on OpenCV (<code>cv2</code>) images</h3>
+<p>Cause: <code>cv2.imread()</code> returns BGR channel order, whereas <code>geom_raster(image=...)</code> expects RGB(A).</p>
+<p>Fix: Flip channels before plotting: <code>ggplot().geom_raster(image=img[:, :, ::-1])</code>.</p>
+<h3 id="themebackgroundnone-is-white-in-png-instead-of-transparent"><code>theme(background=None)</code> is white in PNG instead of transparent</h3>
+<p>Cause: Opaque bitmap buffers default to white for blanked backgrounds so dark axis text and ticks stay readable; SVG preserves full canvas transparency.</p>
+<p>Fix: Export to <code>.svg</code> when you need a transparent canvas.</p>
+<h3 id="aesthetic-color-references-unknown-variable-red-or-rrggbb"><code>aesthetic color references unknown variable &quot;red&quot;</code> (or <code>&quot;#RRGGBB&quot;</code>)</h3>
+<p>Cause: Passing a color string to <code>aes(color=...)</code> or <code>geom_point(color=...)</code>. In aesthetic mappings, strings name data columns.</p>
+<p>Fix: Pass a constant RGBA tuple instead: <code>geom_point(color=(220, 40, 40))</code> or <code>geom_point(color=(0.86, 0.16, 0.16))</code>.</p>
+<h3 id="cannot-resolve-color-in-stat-output-with-stat_smooth"><code>cannot resolve color in stat output</code> with <code>stat_smooth()</code></h3>
+<p>Cause: Mapping a discrete column like <code>color=&quot;group&quot;</code> on <code>ggplot()</code> and chaining <code>stat_smooth()</code>, which computes one regression fit per panel without carrying the discrete column.</p>
+<p>Fix: Map <code>color=&quot;group&quot;</code> on <code>geom_point(color=&quot;group&quot;)</code> instead of <code>ggplot()</code>, and optionally pass a constant RGBA color to <code>stat_smooth(color=(0.3, 0.3, 0.3))</code>.</p>
+<h3 id="mixing-float-and-int-rgba-channels">Mixing float and int RGBA channels</h3>
+<p>Cause: Passing an RGBA tuple with floats above <code>1.0</code> (e.g., <code>(255.0, 0.0, 0.0)</code>) or ints outside <code>0..=255</code>.</p>
+<p>Fix: Use floats in <code>0.0..=1.0</code> (e.g., <code>(1.0, 0.0, 0.0)</code>) <strong>or</strong> ints in <code>0..=255</code> (e.g., <code>(255, 0, 0)</code>).</p>
+<h2 id="quick-recipes">Quick recipes</h2>
+<h3 id="scatter-plot-with-linear-regression-and-log-x-axis">Scatter plot with linear regression and log x-axis</h3>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">from</span> <span class="nn">gog</span> <span class="kn">import</span> <span class="n">ggplot</span><span class="p">,</span> <span class="n">aes</span>
+</span></span><span class="line"><span class="cl"><span class="kn">from</span> <span class="nn">gog.colors</span> <span class="kn">import</span> <span class="n">categorical</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="p">(</span>
+</span></span><span class="line"><span class="cl">    <span class="n">ggplot</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">aes</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;x&#34;</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="s2">&#34;y&#34;</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">geom_point</span><span class="p">(</span><span class="n">color</span><span class="o">=</span><span class="s2">&#34;group&#34;</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">0.7</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">stat_smooth</span><span class="p">(</span><span class="n">color</span><span class="o">=</span><span class="p">(</span><span class="mf">0.3</span><span class="p">,</span> <span class="mf">0.3</span><span class="p">,</span> <span class="mf">0.3</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">scale_x_log10</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">scale_color_scheme</span><span class="p">(</span><span class="n">categorical</span><span class="o">.</span><span class="n">Set1</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="p">)</span>
+</span></span></code></pre></div><h3 id="pie-chart">Pie chart</h3>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="p">(</span>
+</span></span><span class="line"><span class="cl">    <span class="n">ggplot</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">aes</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;&#34;</span><span class="p">,</span> <span class="n">fill</span><span class="o">=</span><span class="s2">&#34;category&#34;</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">geom_bar</span><span class="p">(</span><span class="n">width</span><span class="o">=</span><span class="mf">1.0</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">coord_polar</span><span class="p">(</span><span class="s2">&#34;y&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">theme</span><span class="p">(</span><span class="n">panel_bg</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">grid</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">axis_line_size</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">axis_tick_size</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="p">)</span>
+</span></span></code></pre></div><h3 id="correlation-matrix-with-percentage-labels">Correlation matrix with percentage labels</h3>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">from</span> <span class="nn">gog</span> <span class="kn">import</span> <span class="n">ggplot</span>
+</span></span><span class="line"><span class="cl"><span class="kn">from</span> <span class="nn">gog.colors</span> <span class="kn">import</span> <span class="n">divergent</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="p">(</span>
+</span></span><span class="line"><span class="cl">    <span class="n">ggplot</span><span class="p">(</span><span class="n">corr_matrix</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">geom_matrix</span><span class="p">(</span><span class="n">labels</span><span class="o">=</span><span class="s2">&#34;percent&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">scale_fill_scheme</span><span class="p">(</span><span class="n">divergent</span><span class="o">.</span><span class="n">RdBu</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">scale_fill_continuous</span><span class="p">(</span><span class="n">limits</span><span class="o">=</span><span class="p">(</span><span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl"><span class="p">)</span>
+</span></span></code></pre></div><h3 id="high-dpi-publication-export">High-DPI publication export</h3>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="n">plot</span><span class="o">.</span><span class="n">theme</span><span class="p">(</span><span class="n">base_size</span><span class="o">=</span><span class="mi">11</span><span class="p">,</span> <span class="n">family</span><span class="o">=</span><span class="s2">&#34;serif&#34;</span><span class="p">,</span> <span class="n">panel_bg</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">grid</span><span class="o">=</span><span class="s2">&#34;#E0E0E0&#34;</span><span class="p">)</span><span class="o">.</span><span class="n">save</span><span class="p">(</span>
+</span></span><span class="line"><span class="cl">    <span class="s2">&#34;fig1.png&#34;</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mi">700</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">450</span><span class="p">,</span> <span class="n">dpi</span><span class="o">=</span><span class="mi">300</span>
+</span></span><span class="line"><span class="cl"><span class="p">)</span>
+</span></span></code></pre></div>
+  </article>
+
+  </main>
+</body>
+</html>

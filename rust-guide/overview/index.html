@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title> | gog (gog-rs)</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --bg-sidebar: #f8fafc;
+      --text: #1e293b;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --code-bg: #f1f5f9;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      background: var(--bg);
+      line-height: 1.6;
+      display: flex;
+      min-height: 100vh;
+    }
+    .sidebar {
+      width: 270px;
+      flex-shrink: 0;
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border);
+      padding: 1.5rem 1.25rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+    }
+    .site-title {
+      font-size: 1.125rem;
+      font-weight: 700;
+      color: var(--text);
+      text-decoration: none;
+      display: block;
+      margin-bottom: 1.25rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-group {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin: 1.25rem 0 0.4rem;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.3rem 0.5rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.9rem;
+    }
+    .nav-link:hover { background: var(--border); }
+    .nav-link.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 880px;
+      padding: 2.5rem 3rem;
+    }
+    h1, h2, h3 { line-height: 1.25; margin-top: 1.75rem; }
+    h1 { margin-top: 0; font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.5rem; }
+    a { color: var(--accent); }
+    img {
+      max-width: 100%;
+      height: auto;
+      display: block;
+      margin: 1.25rem 0;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #ffffff;
+      padding: 0.5rem;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.88em;
+      background: var(--code-bg);
+      padding: 0.15em 0.35em;
+      border-radius: 4px;
+    }
+    pre {
+      background: var(--code-bg);
+      padding: 1rem;
+      border-radius: 8px;
+      overflow-x: auto;
+      border: 1px solid var(--border);
+    }
+    pre code { background: none; padding: 0; font-size: 0.85rem; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1.25rem 0;
+      font-size: 0.92rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.5rem 0.75rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-sidebar); font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.5rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: var(--accent-soft);
+      border-radius: 0 6px 6px 0;
+    }
+    @media (max-width: 860px) {
+      body { flex-direction: column; }
+      .sidebar { width: 100%; height: auto; position: static; border-right: none; border-bottom: 1px solid var(--border); }
+      main { padding: 1.5rem 1.25rem; }
+    }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="site-title" href="/grammar-of-graphics-rs/">gog (gog-rs)</a>
+    
+
+
+  
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/">Welcome to gog</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Getting started</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/getting-started/installation/">Installation</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/getting-started/quickstart-python/">Quickstart (Python)</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/getting-started/quickstart-rust/">Quickstart (Rust)</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Core concepts</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/concepts/layered-grammar/">The layered grammar</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/concepts/data-and-aesthetics/">Data and aesthetic mappings</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Python guide</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/layers-and-stats/">Layers: geoms and statistics</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/scales-and-colors/">Scales and color schemes</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/facets-and-coordinates/">Facets and coordinates</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/labels-and-themes/">Labels and themes</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/images-and-matrices/">Images, rasters, and matrices</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/figures/">Multi-plot figures</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/output-and-notebooks/">Exporting, notebooks, and async</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Rust guide</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link active" href="/grammar-of-graphics-rs/rust-guide/overview/">Rust API guide</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Reference and internals</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/reference/troubleshooting/">Common errors and recipes</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/architecture/">Architecture</a>
+  
+
+  
+  
+
+
+  </aside>
+  <main>
+    
+  <article>
+    <h1 id="rust-api-guide">Rust API guide</h1>
+<p>The <code>gog_rs</code> crate compiles a declarative <code>PlotSpec</code> into a <code>BuiltPlot</code> and renders it to SVG, PNG, or PDF. For a minimal end-to-end example, see <a href="/grammar-of-graphics-rs/getting-started/quickstart-rust/">Quickstart (Rust)</a>; <code>examples/gallery.rs</code> demonstrates every pattern in this guide.</p>
+<h2 id="1-building-data">1. Building <code>Data</code></h2>
+<p>Construct tabular data from typed columns (<code>Column::float</code>, <code>Column::int</code>, <code>Column::str</code>) or import Apache Arrow data directly:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-rust" data-lang="rust"><span class="line"><span class="cl"><span class="k">use</span><span class="w"> </span><span class="n">gog_rs</span>::<span class="n">data</span>::<span class="p">{</span><span class="n">Column</span><span class="p">,</span><span class="w"> </span><span class="n">Data</span><span class="p">};</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="c1">// From Rust vectors
+</span></span></span><span class="line"><span class="cl"><span class="kd">let</span><span class="w"> </span><span class="n">data</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Data</span>::<span class="n">from_columns</span><span class="p">(</span><span class="fm">vec!</span><span class="p">[</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w">    </span><span class="p">(</span><span class="s">&#34;x&#34;</span><span class="p">.</span><span class="n">into</span><span class="p">(),</span><span class="w"> </span><span class="n">Column</span>::<span class="n">float</span><span class="p">(</span><span class="fm">vec!</span><span class="p">[</span><span class="mf">1.0</span><span class="p">,</span><span class="w"> </span><span class="mf">2.0</span><span class="p">,</span><span class="w"> </span><span class="mf">3.0</span><span class="p">])),</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w">    </span><span class="p">(</span><span class="s">&#34;y&#34;</span><span class="p">.</span><span class="n">into</span><span class="p">(),</span><span class="w"> </span><span class="n">Column</span>::<span class="n">float</span><span class="p">(</span><span class="fm">vec!</span><span class="p">[</span><span class="mf">2.5</span><span class="p">,</span><span class="w"> </span><span class="mf">3.1</span><span class="p">,</span><span class="w"> </span><span class="mf">4.8</span><span class="p">])),</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w">    </span><span class="p">(</span><span class="s">&#34;group&#34;</span><span class="p">.</span><span class="n">into</span><span class="p">(),</span><span class="w"> </span><span class="n">Column</span>::<span class="kt">str</span><span class="p">(</span><span class="fm">vec!</span><span class="p">[</span><span class="s">&#34;a&#34;</span><span class="p">.</span><span class="n">into</span><span class="p">(),</span><span class="w"> </span><span class="s">&#34;b&#34;</span><span class="p">.</span><span class="n">into</span><span class="p">(),</span><span class="w"> </span><span class="s">&#34;a&#34;</span><span class="p">.</span><span class="n">into</span><span class="p">()])),</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="p">])</span><span class="o">?</span><span class="p">;</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="c1">// From Apache Arrow (zero Python overhead)
+</span></span></span><span class="line"><span class="cl"><span class="c1">// let data = Data::from_record_batch(&amp;record_batch)?;
+</span></span></span><span class="line"><span class="cl"><span class="c1">// let col = Column::from_arrow(&amp;arrow_array)?;
+</span></span></span></code></pre></div><p>Columns store missing values via explicit validity masks (<code>src/data.rs</code>).</p>
+<h2 id="2-aesthetic-mappings">2. Aesthetic mappings</h2>
+<p><code>Mapping</code> binds each <code>Aesthetic</code> to a column name, a constant <code>Value</code>, or an <code>AesSpec::AfterStat</code> reference:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-rust" data-lang="rust"><span class="line"><span class="cl"><span class="k">use</span><span class="w"> </span><span class="n">gog_rs</span>::<span class="n">mapping</span>::<span class="p">{</span><span class="n">AesSpec</span><span class="p">,</span><span class="w"> </span><span class="n">Aesthetic</span><span class="p">,</span><span class="w"> </span><span class="n">Mapping</span><span class="p">,</span><span class="w"> </span><span class="n">Value</span><span class="p">};</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="kd">let</span><span class="w"> </span><span class="k">mut</span><span class="w"> </span><span class="n">mapping</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Mapping</span>::<span class="n">new</span><span class="p">();</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="n">mapping</span><span class="p">.</span><span class="n">set</span><span class="p">(</span><span class="n">Aesthetic</span>::<span class="n">X</span><span class="p">,</span><span class="w"> </span><span class="s">&#34;x&#34;</span><span class="p">);</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="n">mapping</span><span class="p">.</span><span class="n">set</span><span class="p">(</span><span class="n">Aesthetic</span>::<span class="n">Y</span><span class="p">,</span><span class="w"> </span><span class="s">&#34;y&#34;</span><span class="p">);</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="n">mapping</span><span class="p">.</span><span class="n">set</span><span class="p">(</span><span class="n">Aesthetic</span>::<span class="n">Color</span><span class="p">,</span><span class="w"> </span><span class="s">&#34;group&#34;</span><span class="p">);</span><span class="w">                         </span><span class="c1">// column
+</span></span></span><span class="line"><span class="cl"><span class="n">mapping</span><span class="p">.</span><span class="n">set</span><span class="p">(</span><span class="n">Aesthetic</span>::<span class="n">Size</span><span class="p">,</span><span class="w"> </span><span class="n">Value</span>::<span class="n">Num</span><span class="p">(</span><span class="mf">4.0</span><span class="p">));</span><span class="w">                  </span><span class="c1">// constant
+</span></span></span><span class="line"><span class="cl"><span class="n">mapping</span><span class="p">.</span><span class="n">set</span><span class="p">(</span><span class="n">Aesthetic</span>::<span class="n">Fill</span><span class="p">,</span><span class="w"> </span><span class="n">AesSpec</span>::<span class="n">AfterStat</span><span class="p">(</span><span class="s">&#34;count&#34;</span><span class="p">.</span><span class="n">into</span><span class="p">()));</span><span class="w"> </span><span class="c1">// stat output
+</span></span></span></code></pre></div><h2 id="3-layers-and-statistics">3. Layers and statistics</h2>
+<p>A <code>Layer</code> combines a <code>Geom</code> with an optional <code>StatKind</code>, <code>StatParams</code>, per-layer <code>mapping</code> overrides, and optional per-layer <code>data</code>:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-rust" data-lang="rust"><span class="line"><span class="cl"><span class="k">use</span><span class="w"> </span><span class="n">std</span>::<span class="n">sync</span>::<span class="n">Arc</span><span class="p">;</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="k">use</span><span class="w"> </span><span class="n">gog_rs</span>::<span class="n">geom</span>::<span class="p">{</span><span class="n">Geom</span><span class="p">,</span><span class="w"> </span><span class="n">GeomKind</span><span class="p">};</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="k">use</span><span class="w"> </span><span class="n">gog_rs</span>::<span class="n">layer</span>::<span class="n">Layer</span><span class="p">;</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="k">use</span><span class="w"> </span><span class="n">gog_rs</span>::<span class="n">mapping</span>::<span class="n">Aesthetic</span><span class="p">;</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="k">use</span><span class="w"> </span><span class="n">gog_rs</span>::<span class="n">stat</span>::<span class="n">StatKind</span><span class="p">;</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="c1">// 2-D binned raster layer with explicit stat and parameter
+</span></span></span><span class="line"><span class="cl"><span class="kd">let</span><span class="w"> </span><span class="k">mut</span><span class="w"> </span><span class="n">heatmap</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Layer</span>::<span class="n">new</span><span class="p">(</span><span class="n">Geom</span>::<span class="n">new</span><span class="p">(</span><span class="n">GeomKind</span>::<span class="n">Raster</span><span class="p">)).</span><span class="n">with_stat</span><span class="p">(</span><span class="n">StatKind</span>::<span class="n">Bin2d</span><span class="p">);</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="n">heatmap</span><span class="p">.</span><span class="n">stat_params</span><span class="p">.</span><span class="n">bins</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">16</span><span class="p">;</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="c1">// Text overlay backed by a separate table
+</span></span></span><span class="line"><span class="cl"><span class="kd">let</span><span class="w"> </span><span class="k">mut</span><span class="w"> </span><span class="n">labels</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Layer</span>::<span class="n">new</span><span class="p">(</span><span class="n">Geom</span>::<span class="n">new</span><span class="p">(</span><span class="n">GeomKind</span>::<span class="n">Text</span><span class="p">));</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="n">labels</span><span class="p">.</span><span class="n">data</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">Some</span><span class="p">(</span><span class="n">Arc</span>::<span class="n">new</span><span class="p">(</span><span class="n">cities_data</span><span class="p">));</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="n">labels</span><span class="p">.</span><span class="n">mapping</span><span class="p">.</span><span class="n">set</span><span class="p">(</span><span class="n">Aesthetic</span>::<span class="n">Label</span><span class="p">,</span><span class="w"> </span><span class="s">&#34;city&#34;</span><span class="p">);</span><span class="w">
+</span></span></span></code></pre></div><p>If you omit <code>with_stat(...)</code>, <code>build()</code> resolves the grammar&rsquo;s default statistic for the geom (for example, <code>GeomKind::Histogram</code> receives <code>StatKind::Bin</code>).</p>
+<h2 id="4-scales-and-palettes">4. Scales and palettes</h2>
+<p>User-supplied <code>Scale</code> entries in <code>PlotSpec::scales</code> override the compiler&rsquo;s defaults.</p>
+<h3 id="named-color-schemes">Named color schemes</h3>
+<p><code>Scale::scheme(aesthetic, name)</code> accepts any continuous colormap or qualitative palette from the bundled prismatica registry (300+ colormaps and 70 qualitative palettes):</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-rust" data-lang="rust"><span class="line"><span class="cl"><span class="k">use</span><span class="w"> </span><span class="n">gog_rs</span>::<span class="n">mapping</span>::<span class="n">Aesthetic</span><span class="p">;</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="k">use</span><span class="w"> </span><span class="n">gog_rs</span>::<span class="n">scale</span>::<span class="p">{</span><span class="n">Palette</span><span class="p">,</span><span class="w"> </span><span class="n">Scale</span><span class="p">};</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="kd">let</span><span class="w"> </span><span class="n">fill_scale</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Scale</span>::<span class="n">scheme</span><span class="p">(</span><span class="n">Aesthetic</span>::<span class="n">Fill</span><span class="p">,</span><span class="w"> </span><span class="s">&#34;viridis&#34;</span><span class="p">)</span><span class="o">?</span><span class="p">;</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="kd">let</span><span class="w"> </span><span class="n">color_scale</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Scale</span>::<span class="n">scheme</span><span class="p">(</span><span class="n">Aesthetic</span>::<span class="n">Color</span><span class="p">,</span><span class="w"> </span><span class="s">&#34;Set1&#34;</span><span class="p">)</span><span class="o">?</span><span class="p">;</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="c1">// Enumerate available registry names
+</span></span></span><span class="line"><span class="cl"><span class="kd">let</span><span class="w"> </span><span class="n">colormaps</span>: <span class="nb">Vec</span><span class="o">&lt;&amp;</span><span class="kt">str</span><span class="o">&gt;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Palette</span>::<span class="n">available_schemes</span><span class="p">();</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="kd">let</span><span class="w"> </span><span class="n">palettes</span>: <span class="nb">Vec</span><span class="o">&lt;&amp;</span><span class="kt">str</span><span class="o">&gt;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Palette</span>::<span class="n">available_palettes</span><span class="p">();</span><span class="w">
+</span></span></span></code></pre></div><p>Both colormaps and qualitative palettes sample in either domain (continuous or discrete), so scheme choice is independent of the column&rsquo;s data type.</p>
+<h3 id="custom-limits-breaks-labels-and-manual-palettes">Custom limits, breaks, labels, and manual palettes</h3>
+<p>Start from <code>Scale::default_for(aesthetic, dtype)</code> when customizing a scale directly:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-rust" data-lang="rust"><span class="line"><span class="cl"><span class="k">use</span><span class="w"> </span><span class="n">gog_rs</span>::<span class="n">data</span>::<span class="n">DType</span><span class="p">;</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="k">use</span><span class="w"> </span><span class="n">gog_rs</span>::<span class="n">mapping</span>::<span class="p">{</span><span class="n">Aesthetic</span><span class="p">,</span><span class="w"> </span><span class="n">Value</span><span class="p">};</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="k">use</span><span class="w"> </span><span class="n">gog_rs</span>::<span class="n">scale</span>::<span class="p">{</span><span class="n">Palette</span><span class="p">,</span><span class="w"> </span><span class="n">Scale</span><span class="p">,</span><span class="w"> </span><span class="n">ScaleLimits</span><span class="p">};</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="kd">let</span><span class="w"> </span><span class="k">mut</span><span class="w"> </span><span class="n">size_scale</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Scale</span>::<span class="n">default_for</span><span class="p">(</span><span class="n">Aesthetic</span>::<span class="n">Size</span><span class="p">,</span><span class="w"> </span><span class="n">DType</span>::<span class="n">Continuous</span><span class="p">)</span><span class="o">?</span><span class="p">;</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="n">size_scale</span><span class="p">.</span><span class="n">palette</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Palette</span>::<span class="n">SizeRange</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">min</span>: <span class="mf">1.0</span><span class="p">,</span><span class="w"> </span><span class="n">max</span>: <span class="mf">10.0</span><span class="w"> </span><span class="p">};</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="n">size_scale</span><span class="p">.</span><span class="n">breaks</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">Some</span><span class="p">(</span><span class="fm">vec!</span><span class="p">[</span><span class="n">Value</span>::<span class="n">Num</span><span class="p">(</span><span class="mf">50.0</span><span class="p">),</span><span class="w"> </span><span class="n">Value</span>::<span class="n">Num</span><span class="p">(</span><span class="mf">200.0</span><span class="p">)]);</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="n">size_scale</span><span class="p">.</span><span class="n">labels</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">Some</span><span class="p">(</span><span class="fm">vec!</span><span class="p">[</span><span class="n">Value</span>::<span class="n">Str</span><span class="p">(</span><span class="s">&#34;50&#34;</span><span class="p">.</span><span class="n">into</span><span class="p">()),</span><span class="w"> </span><span class="n">Value</span>::<span class="n">Str</span><span class="p">(</span><span class="s">&#34;200&#34;</span><span class="p">.</span><span class="n">into</span><span class="p">())]);</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="n">size_scale</span><span class="p">.</span><span class="n">limits</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">Some</span><span class="p">(</span><span class="n">ScaleLimits</span>::<span class="n">Continuous</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span><span class="w"> </span><span class="mf">340.0</span><span class="p">));</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="kd">let</span><span class="w"> </span><span class="k">mut</span><span class="w"> </span><span class="n">color_scale</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Scale</span>::<span class="n">default_for</span><span class="p">(</span><span class="n">Aesthetic</span>::<span class="n">Color</span><span class="p">,</span><span class="w"> </span><span class="n">DType</span>::<span class="n">Discrete</span><span class="p">)</span><span class="o">?</span><span class="p">;</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="n">color_scale</span><span class="p">.</span><span class="n">palette</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Palette</span>::<span class="n">ManualColors</span><span class="p">(</span><span class="fm">vec!</span><span class="p">[</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w">    </span><span class="p">(</span><span class="s">&#34;a&#34;</span><span class="p">.</span><span class="n">into</span><span class="p">(),</span><span class="w"> </span><span class="p">[</span><span class="mf">0.45</span><span class="p">,</span><span class="w"> </span><span class="mf">0.20</span><span class="p">,</span><span class="w"> </span><span class="mf">0.15</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">]),</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w">    </span><span class="p">(</span><span class="s">&#34;b&#34;</span><span class="p">.</span><span class="n">into</span><span class="p">(),</span><span class="w"> </span><span class="p">[</span><span class="mf">0.15</span><span class="p">,</span><span class="w"> </span><span class="mf">0.45</span><span class="p">,</span><span class="w"> </span><span class="mf">0.70</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">]),</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="p">]);</span><span class="w">
+</span></span></span></code></pre></div><h2 id="5-plotspec-fields">5. <code>PlotSpec</code> fields</h2>
+<table>
+	<thead>
+			<tr>
+					<th>Field</th>
+					<th>Type</th>
+					<th>Default / Purpose</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td><code>data</code></td>
+					<td><code>Arc&lt;Data&gt;</code></td>
+					<td>Default dataset shared by layers</td>
+			</tr>
+			<tr>
+					<td><code>mapping</code></td>
+					<td><code>Mapping</code></td>
+					<td>Plot-level aesthetic defaults</td>
+			</tr>
+			<tr>
+					<td><code>layers</code></td>
+					<td><code>Vec&lt;Layer&gt;</code></td>
+					<td>Layers in draw order</td>
+			</tr>
+			<tr>
+					<td><code>scales</code></td>
+					<td><code>Vec&lt;Scale&gt;</code></td>
+					<td>User scale overrides</td>
+			</tr>
+			<tr>
+					<td><code>coord</code></td>
+					<td><code>Coord</code></td>
+					<td><code>Coord::Cartesian</code> (default), <code>Coord::Polar { theta, start, direction, r_min }</code>, <code>Coord::SemiLog { log_x, log_y, base }</code>; helpers <code>Coord::cartesian()</code>, <code>Coord::polar_y()</code>, <code>Coord::polar_x()</code></td>
+			</tr>
+			<tr>
+					<td><code>facet</code></td>
+					<td><code>Facet</code></td>
+					<td><code>Facet::None</code>, <code>Facet::Wrap { vars, ncol, nrow }</code>, <code>Facet::Grid { rows, cols }</code></td>
+			</tr>
+			<tr>
+					<td><code>labels</code></td>
+					<td><code>PlotLabels</code></td>
+					<td><code>title</code>, <code>x</code>, <code>y</code> (<code>Option&lt;String&gt;</code>)</td>
+			</tr>
+			<tr>
+					<td><code>legend</code></td>
+					<td><code>LegendSpec</code></td>
+					<td>Colorbar placement, scheme, and dimensions</td>
+			</tr>
+			<tr>
+					<td><code>images</code></td>
+					<td><code>Vec&lt;ImageSpec&gt;</code></td>
+					<td>Background raster annotations under all layers</td>
+			</tr>
+			<tr>
+					<td><code>width</code>, <code>height</code></td>
+					<td><code>u32</code></td>
+					<td>Canvas size in px at 96 dpi (default <code>800 × 600</code>)</td>
+			</tr>
+			<tr>
+					<td><code>theme</code></td>
+					<td><code>ThemeSpec</code></td>
+					<td>Typography, chrome geometry, and <code>ChromeColor</code> settings</td>
+			</tr>
+	</tbody>
+</table>
+<h2 id="6-rendering-and-multi-plot-figures">6. Rendering and multi-plot figures</h2>
+<h3 id="single-plot-srcrenderrs">Single plot (<code>src/render.rs</code>)</h3>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-rust" data-lang="rust"><span class="line"><span class="cl"><span class="k">use</span><span class="w"> </span><span class="n">gog_rs</span>::<span class="n">build</span>::<span class="n">build</span><span class="p">;</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="k">use</span><span class="w"> </span><span class="n">gog_rs</span>::<span class="n">render</span>::<span class="p">{</span><span class="n">render_pdf</span><span class="p">,</span><span class="w"> </span><span class="n">render_png</span><span class="p">,</span><span class="w"> </span><span class="n">render_svg</span><span class="p">};</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="kd">let</span><span class="w"> </span><span class="n">built</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">build</span><span class="p">(</span><span class="o">&amp;</span><span class="n">spec</span><span class="p">)</span><span class="o">?</span><span class="p">;</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="kd">let</span><span class="w"> </span><span class="n">svg</span>: <span class="nb">String</span> <span class="o">=</span><span class="w"> </span><span class="n">render_svg</span><span class="p">(</span><span class="o">&amp;</span><span class="n">built</span><span class="p">,</span><span class="w"> </span><span class="kc">false</span><span class="p">)</span><span class="o">?</span><span class="p">;</span><span class="w">   </span><span class="c1">// physical = true adds pt print units
+</span></span></span><span class="line"><span class="cl"><span class="kd">let</span><span class="w"> </span><span class="n">png</span>: <span class="nb">Vec</span><span class="o">&lt;</span><span class="kt">u8</span><span class="o">&gt;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">render_png</span><span class="p">(</span><span class="o">&amp;</span><span class="n">built</span><span class="p">,</span><span class="w"> </span><span class="mi">150</span><span class="p">)</span><span class="o">?</span><span class="p">;</span><span class="w">    </span><span class="c1">// dpi = 150
+</span></span></span><span class="line"><span class="cl"><span class="kd">let</span><span class="w"> </span><span class="n">pdf</span>: <span class="nb">Vec</span><span class="o">&lt;</span><span class="kt">u8</span><span class="o">&gt;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">render_pdf</span><span class="p">(</span><span class="o">&amp;</span><span class="n">built</span><span class="p">)</span><span class="o">?</span><span class="p">;</span><span class="w">         </span><span class="c1">// single-page vector PDF
+</span></span></span></code></pre></div><h3 id="multi-plot-figures-srcfigurers">Multi-plot figures (<code>src/figure.rs</code>)</h3>
+<p>Use <code>FigureSpec</code> to arrange multiple <code>PlotSpec</code> instances in a grid (<code>rows</code>/<code>cols</code>, relative <code>widths</code>/<code>heights</code>, <code>title</code>, optional <code>theme</code>, and <code>gather_scales</code> for unified legends), then render with:</p>
+<ul>
+<li><code>render_figure_svg(&amp;fig_spec, width, height, physical)</code></li>
+<li><code>render_figure_png(&amp;fig_spec, width, height, dpi)</code></li>
+<li><code>render_figure_pdf(&amp;fig_spec, width, height)</code></li>
+</ul>
+<h2 id="7-error-handling">7. Error handling</h2>
+<p><code>build</code> and all renderers return <code>GogResult&lt;T&gt;</code> (<code>Result&lt;T, GogError&gt;</code>, defined in <code>src/error.rs</code>):</p>
+<ul>
+<li><code>GogError::Spec</code>, <code>GogError::Data</code>, <code>GogError::Scale</code>, <code>GogError::UnknownVariable</code>: invalid specifications, missing columns, or incompatible scale/stat settings.</li>
+<li><code>GogError::Render</code>: drawing or encoding failures.</li>
+</ul>
+
+  </article>
+
+  </main>
+</body>
+</html>

@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title> | gog (gog-rs)</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --bg-sidebar: #f8fafc;
+      --text: #1e293b;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --code-bg: #f1f5f9;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      background: var(--bg);
+      line-height: 1.6;
+      display: flex;
+      min-height: 100vh;
+    }
+    .sidebar {
+      width: 270px;
+      flex-shrink: 0;
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border);
+      padding: 1.5rem 1.25rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+    }
+    .site-title {
+      font-size: 1.125rem;
+      font-weight: 700;
+      color: var(--text);
+      text-decoration: none;
+      display: block;
+      margin-bottom: 1.25rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-group {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin: 1.25rem 0 0.4rem;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.3rem 0.5rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.9rem;
+    }
+    .nav-link:hover { background: var(--border); }
+    .nav-link.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 880px;
+      padding: 2.5rem 3rem;
+    }
+    h1, h2, h3 { line-height: 1.25; margin-top: 1.75rem; }
+    h1 { margin-top: 0; font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.5rem; }
+    a { color: var(--accent); }
+    img {
+      max-width: 100%;
+      height: auto;
+      display: block;
+      margin: 1.25rem 0;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #ffffff;
+      padding: 0.5rem;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.88em;
+      background: var(--code-bg);
+      padding: 0.15em 0.35em;
+      border-radius: 4px;
+    }
+    pre {
+      background: var(--code-bg);
+      padding: 1rem;
+      border-radius: 8px;
+      overflow-x: auto;
+      border: 1px solid var(--border);
+    }
+    pre code { background: none; padding: 0; font-size: 0.85rem; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1.25rem 0;
+      font-size: 0.92rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.5rem 0.75rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-sidebar); font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.5rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: var(--accent-soft);
+      border-radius: 0 6px 6px 0;
+    }
+    @media (max-width: 860px) {
+      body { flex-direction: column; }
+      .sidebar { width: 100%; height: auto; position: static; border-right: none; border-bottom: 1px solid var(--border); }
+      main { padding: 1.5rem 1.25rem; }
+    }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="site-title" href="/grammar-of-graphics-rs/">gog (gog-rs)</a>
+    
+
+
+  
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/">Welcome to gog</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Getting started</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/getting-started/installation/">Installation</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/getting-started/quickstart-python/">Quickstart (Python)</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/getting-started/quickstart-rust/">Quickstart (Rust)</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Core concepts</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/concepts/layered-grammar/">The layered grammar</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/concepts/data-and-aesthetics/">Data and aesthetic mappings</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Python guide</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/layers-and-stats/">Layers: geoms and statistics</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/scales-and-colors/">Scales and color schemes</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/facets-and-coordinates/">Facets and coordinates</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link active" href="/grammar-of-graphics-rs/python-guide/labels-and-themes/">Labels and themes</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/images-and-matrices/">Images, rasters, and matrices</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/figures/">Multi-plot figures</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/output-and-notebooks/">Exporting, notebooks, and async</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Rust guide</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/rust-guide/overview/">Rust API guide</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Reference and internals</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/reference/troubleshooting/">Common errors and recipes</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/architecture/">Architecture</a>
+  
+
+  
+  
+
+
+  </aside>
+  <main>
+    
+  <article>
+    <h1 id="labels-and-themes">Labels and themes</h1>
+<h2 id="titles-and-axis-labels">Titles and axis labels</h2>
+<p>Set titles individually or in a single <code>labs()</code> call:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="n">p</span> <span class="o">=</span> <span class="p">(</span>
+</span></span><span class="line"><span class="cl">    <span class="n">ggplot</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">aes</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;x&#34;</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="s2">&#34;y&#34;</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">geom_point</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">labs</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">&#34;Quarterly revenue&#34;</span><span class="p">,</span> <span class="n">x</span><span class="o">=</span><span class="s2">&#34;Quarter&#34;</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="s2">&#34;USD (millions)&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Equivalent individual methods:</span>
+</span></span><span class="line"><span class="cl"><span class="n">p</span> <span class="o">=</span> <span class="n">p</span><span class="o">.</span><span class="n">ggtitle</span><span class="p">(</span><span class="s2">&#34;Quarterly revenue&#34;</span><span class="p">)</span><span class="o">.</span><span class="n">xlab</span><span class="p">(</span><span class="s2">&#34;Quarter&#34;</span><span class="p">)</span><span class="o">.</span><span class="n">ylab</span><span class="p">(</span><span class="s2">&#34;USD (millions)&#34;</span><span class="p">)</span>
+</span></span></code></pre></div><p>Passing an empty string (<code>xlab(&quot;&quot;)</code> or <code>ylab(&quot;&quot;)</code>) collapses the reserved label band so the plot panel reclaims that space.</p>
+<h2 id="themes">Themes</h2>
+<p>Themes control everything that is <strong>not</strong> data: font family, text sizes, margins, axis spines, tick marks, gridlines, and background colors.</p>
+<h3 id="sizing-model">Sizing model</h3>
+<p>All sizes are specified in <strong>pixels at the 96 dpi reference density</strong>:</p>
+<ul>
+<li><code>base_size=12</code> is the default.</li>
+<li>Changing <code>base_size</code> automatically scales all derived text sizes (title <code>1.5×</code>, axis title <code>1.1×</code>, legend title <code>1.0×</code>, axis/strip/legend text <code>0.9×</code>) and layout margins proportionally.</li>
+<li>Any individual size argument overrides its derived value.</li>
+<li>When exporting high-DPI raster images via <code>save(..., dpi=300)</code>, <code>gog</code> scales pixels, fonts, margins, and stroke widths by <code>dpi / 96</code> automatically, keeping the physical print size (<code>px / 96</code> inches) identical.</li>
+</ul>
+<h3 id="theme-properties">Theme properties</h3>
+<table>
+	<thead>
+			<tr>
+					<th>Category</th>
+					<th>Argument</th>
+					<th>Default</th>
+					<th>Notes</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td><strong>Typography</strong></td>
+					<td><code>base_size</code></td>
+					<td><code>12</code></td>
+					<td>Positive float; derives all other text sizes and margins</td>
+			</tr>
+			<tr>
+					<td></td>
+					<td><code>family</code></td>
+					<td><code>&quot;sans-serif&quot;</code></td>
+					<td>Font family name (e.g., <code>&quot;serif&quot;</code>, <code>&quot;monospace&quot;</code>)</td>
+			</tr>
+			<tr>
+					<td></td>
+					<td><code>title_size</code></td>
+					<td><code>1.5 × base</code></td>
+					<td>Plot title size</td>
+			</tr>
+			<tr>
+					<td></td>
+					<td><code>axis_title_size</code></td>
+					<td><code>1.1 × base</code></td>
+					<td>Axis title size</td>
+			</tr>
+			<tr>
+					<td></td>
+					<td><code>axis_text_size</code></td>
+					<td><code>0.9 × base</code></td>
+					<td>Tick label size (and default <code>geom_text</code> size)</td>
+			</tr>
+			<tr>
+					<td></td>
+					<td><code>strip_text_size</code></td>
+					<td><code>0.9 × base</code></td>
+					<td>Facet strip label size</td>
+			</tr>
+			<tr>
+					<td></td>
+					<td><code>legend_title_size</code></td>
+					<td><code>1.0 × base</code></td>
+					<td>Legend title size</td>
+			</tr>
+			<tr>
+					<td></td>
+					<td><code>legend_text_size</code></td>
+					<td><code>0.9 × base</code></td>
+					<td>Legend entry text size</td>
+			</tr>
+			<tr>
+					<td><strong>Chrome geometry</strong></td>
+					<td><code>axis_line_size</code></td>
+					<td><code>1</code></td>
+					<td>Spine thickness; <code>0</code> removes axis spines</td>
+			</tr>
+			<tr>
+					<td></td>
+					<td><code>axis_tick_size</code></td>
+					<td><code>2</code></td>
+					<td>Tick mark thickness; <code>0</code> removes tick marks</td>
+			</tr>
+			<tr>
+					<td></td>
+					<td><code>axis_tick_length</code></td>
+					<td><code>4</code></td>
+					<td>Tick mark length</td>
+			</tr>
+			<tr>
+					<td></td>
+					<td><code>tick_label_margin</code></td>
+					<td><code>6</code></td>
+					<td>Gap between panel edge and tick labels</td>
+			</tr>
+			<tr>
+					<td></td>
+					<td><code>plot_margin</code></td>
+					<td><code>18</code></td>
+					<td>Outer canvas padding</td>
+			</tr>
+			<tr>
+					<td></td>
+					<td><code>panel_spacing</code></td>
+					<td><code>12</code></td>
+					<td>Gap between facet panels</td>
+			</tr>
+			<tr>
+					<td></td>
+					<td><code>grid_size</code></td>
+					<td><code>1</code></td>
+					<td>Gridline thickness; <code>0</code> removes gridlines</td>
+			</tr>
+			<tr>
+					<td><strong>Chrome colors</strong></td>
+					<td><code>background</code></td>
+					<td><code>&quot;#FFFFFF&quot;</code></td>
+					<td>Outer canvas background (<code>None</code> = transparent in SVG)</td>
+			</tr>
+			<tr>
+					<td></td>
+					<td><code>panel_bg</code></td>
+					<td><code>&quot;#EBF0F5&quot;</code></td>
+					<td>Panel fill behind data (<code>None</code> removes panel fill)</td>
+			</tr>
+			<tr>
+					<td></td>
+					<td><code>grid</code></td>
+					<td><code>&quot;#FFFFFF&quot;</code></td>
+					<td>Gridline color (<code>None</code> removes gridlines)</td>
+			</tr>
+			<tr>
+					<td></td>
+					<td><code>text</code></td>
+					<td><code>&quot;#000000&quot;</code></td>
+					<td>Titles, axis labels, strips, legends, spines, and ticks (<code>None</code> hides them)</td>
+			</tr>
+	</tbody>
+</table>
+<p>Chrome colors accept color strings (<code>&quot;#1A1A2E&quot;</code>, <code>&quot;grey90&quot;</code>, <code>&quot;white&quot;</code>), RGBA tuples (<code>(0.1, 0.1, 0.2)</code> or <code>(26, 26, 46)</code>), or <code>None</code> to blank the element.</p>
+<h3 id="inline-theme-examples">Inline theme examples</h3>
+<h4 id="dark-theme">Dark theme</h4>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="p">(</span>
+</span></span><span class="line"><span class="cl">    <span class="n">ggplot</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">aes</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;x&#34;</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="s2">&#34;y&#34;</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">geom_point</span><span class="p">(</span><span class="n">color</span><span class="o">=</span><span class="p">(</span><span class="mi">88</span><span class="p">,</span> <span class="mi">166</span><span class="p">,</span> <span class="mi">255</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">ggtitle</span><span class="p">(</span><span class="s2">&#34;Dark mode&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">theme</span><span class="p">(</span>
+</span></span><span class="line"><span class="cl">        <span class="n">base_size</span><span class="o">=</span><span class="mi">13</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">        <span class="n">background</span><span class="o">=</span><span class="s2">&#34;#101010&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">        <span class="n">panel_bg</span><span class="o">=</span><span class="s2">&#34;#1A1A2E&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">        <span class="n">grid</span><span class="o">=</span><span class="s2">&#34;#3E4A61&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">        <span class="n">text</span><span class="o">=</span><span class="s2">&#34;#E0E0E0&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="p">)</span>
+</span></span></code></pre></div><h4 id="minimal--publication-theme-white-panel-no-gridlines-or-spines">Minimal / publication theme (white panel, no gridlines or spines)</h4>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="p">(</span>
+</span></span><span class="line"><span class="cl">    <span class="n">ggplot</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">aes</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;x&#34;</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="s2">&#34;y&#34;</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">geom_point</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">    <span class="o">.</span><span class="n">theme</span><span class="p">(</span>
+</span></span><span class="line"><span class="cl">        <span class="n">family</span><span class="o">=</span><span class="s2">&#34;serif&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">        <span class="n">panel_bg</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">        <span class="n">grid</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">        <span class="n">axis_line_size</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">        <span class="n">axis_tick_length</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">        <span class="n">plot_margin</span><span class="o">=</span><span class="mi">24</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="p">)</span>
+</span></span></code></pre></div><h2 id="reusable-toml-theme-files">Reusable TOML theme files</h2>
+<p>Save a theme as a flat <code>.toml</code> file whose keys match the <code>theme()</code> argument names (no nested tables):</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-toml" data-lang="toml"><span class="line"><span class="cl"><span class="c"># dark.toml</span>
+</span></span><span class="line"><span class="cl"><span class="nx">base_size</span> <span class="p">=</span> <span class="mi">12</span>
+</span></span><span class="line"><span class="cl"><span class="nx">family</span> <span class="p">=</span> <span class="s2">&#34;sans-serif&#34;</span>
+</span></span><span class="line"><span class="cl"><span class="nx">background</span> <span class="p">=</span> <span class="s2">&#34;#101010&#34;</span>
+</span></span><span class="line"><span class="cl"><span class="nx">panel_bg</span> <span class="p">=</span> <span class="s2">&#34;#1A1A2E&#34;</span>
+</span></span><span class="line"><span class="cl"><span class="nx">grid</span> <span class="p">=</span> <span class="s2">&#34;#3E4A61&#34;</span>
+</span></span><span class="line"><span class="cl"><span class="nx">text</span> <span class="p">=</span> <span class="s2">&#34;#E0E0E0&#34;</span>
+</span></span><span class="line"><span class="cl"><span class="nx">axis_line_size</span> <span class="p">=</span> <span class="mi">1</span>
+</span></span><span class="line"><span class="cl"><span class="nx">grid_size</span> <span class="p">=</span> <span class="mi">1</span>
+</span></span></code></pre></div><p>In TOML files, chrome colors accept color strings, RGBA arrays (<code>[26, 26, 46]</code>), or <code>&quot;none&quot;</code> to blank an element.</p>
+<p>Load the file by passing its path as the first argument to <code>Plot.theme()</code>, <code>gog.theme()</code>, or <code>figure(..., theme=)</code>:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">from</span> <span class="nn">gog</span> <span class="kn">import</span> <span class="n">ggplot</span><span class="p">,</span> <span class="n">aes</span><span class="p">,</span> <span class="n">theme</span><span class="p">,</span> <span class="n">figure</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Apply a TOML theme to a single plot</span>
+</span></span><span class="line"><span class="cl"><span class="n">p</span> <span class="o">=</span> <span class="n">ggplot</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">aes</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;x&#34;</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="s2">&#34;y&#34;</span><span class="p">))</span><span class="o">.</span><span class="n">geom_point</span><span class="p">()</span><span class="o">.</span><span class="n">theme</span><span class="p">(</span><span class="s2">&#34;dark.toml&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Load the file and override one property inline</span>
+</span></span><span class="line"><span class="cl"><span class="n">p2</span> <span class="o">=</span> <span class="n">ggplot</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">aes</span><span class="p">(</span><span class="n">x</span><span class="o">=</span><span class="s2">&#34;x&#34;</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="s2">&#34;y&#34;</span><span class="p">))</span><span class="o">.</span><span class="n">geom_point</span><span class="p">()</span><span class="o">.</span><span class="n">theme</span><span class="p">(</span><span class="s2">&#34;dark.toml&#34;</span><span class="p">,</span> <span class="n">base_size</span><span class="o">=</span><span class="mi">16</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Apply a shared Theme object (or TOML path) across a whole figure</span>
+</span></span><span class="line"><span class="cl"><span class="n">dark</span> <span class="o">=</span> <span class="n">theme</span><span class="p">(</span><span class="s2">&#34;dark.toml&#34;</span><span class="p">,</span> <span class="n">family</span><span class="o">=</span><span class="s2">&#34;serif&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="n">fig</span> <span class="o">=</span> <span class="n">figure</span><span class="p">([</span><span class="n">p</span><span class="p">,</span> <span class="n">p2</span><span class="p">],</span> <span class="n">ncol</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">theme</span><span class="o">=</span><span class="n">dark</span><span class="p">)</span>
+</span></span></code></pre></div><p><strong>Precedence order:</strong> explicit keyword arguments &gt; TOML file &gt; the plot&rsquo;s existing theme values. Unknown keys or invalid colors raise a <code>ValueError</code> listing the valid keys.</p>
+
+  </article>
+
+  </main>
+</body>
+</html>

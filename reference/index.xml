@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+	<channel>
+		<title>References on gog (gog-rs)</title>
+		<link>https://richbai90.github.io/grammar-of-graphics-rs/reference/</link>
+		<description>Recent content in References on gog (gog-rs)</description>
+		<generator>Hugo</generator>
+		<language>en-us</language>
+		
+		
+		
+		
+			<atom:link href="https://richbai90.github.io/grammar-of-graphics-rs/reference/index.xml" rel="self" type="application/rss+xml" />
+			<item>
+				<title></title>
+				<link>https://richbai90.github.io/grammar-of-graphics-rs/reference/troubleshooting/</link>
+				<pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate>
+				<guid>https://richbai90.github.io/grammar-of-graphics-rs/reference/troubleshooting/</guid>
+				<description>&lt;h1 id=&#34;common-errors-and-recipes&#34;&gt;Common errors and recipes&lt;/h1&gt;&#xA;&lt;h2 id=&#34;how-errors-work-in-python&#34;&gt;How errors work in Python&lt;/h2&gt;&#xA;&lt;p&gt;&lt;code&gt;gog&lt;/code&gt; maps Rust &lt;code&gt;GogError&lt;/code&gt; variants to two Python exceptions:&lt;/p&gt;&#xA;&lt;ul&gt;&#xA;&lt;li&gt;&lt;code&gt;ValueError&lt;/code&gt; indicates an invalid plot specification, unknown column name, incompatible data type, invalid color or theme key, or mismatched scales in &lt;code&gt;gather_scales()&lt;/code&gt;.&lt;/li&gt;&#xA;&lt;li&gt;&lt;code&gt;RuntimeError&lt;/code&gt; indicates a rendering or output failure (for example, an unwritable output path or corrupt image bytes).&lt;/li&gt;&#xA;&lt;/ul&gt;&#xA;&lt;p&gt;Some checks run &lt;strong&gt;immediately while chaining&lt;/strong&gt;, while others run &lt;strong&gt;at render time&lt;/strong&gt; when the compiler executes the pipeline:&lt;/p&gt;</description>
+			</item>
+	</channel>
+</rss>

@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title> | gog (gog-rs)</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --bg-sidebar: #f8fafc;
+      --text: #1e293b;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --code-bg: #f1f5f9;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      background: var(--bg);
+      line-height: 1.6;
+      display: flex;
+      min-height: 100vh;
+    }
+    .sidebar {
+      width: 270px;
+      flex-shrink: 0;
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border);
+      padding: 1.5rem 1.25rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+    }
+    .site-title {
+      font-size: 1.125rem;
+      font-weight: 700;
+      color: var(--text);
+      text-decoration: none;
+      display: block;
+      margin-bottom: 1.25rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-group {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin: 1.25rem 0 0.4rem;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.3rem 0.5rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.9rem;
+    }
+    .nav-link:hover { background: var(--border); }
+    .nav-link.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 880px;
+      padding: 2.5rem 3rem;
+    }
+    h1, h2, h3 { line-height: 1.25; margin-top: 1.75rem; }
+    h1 { margin-top: 0; font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.5rem; }
+    a { color: var(--accent); }
+    img {
+      max-width: 100%;
+      height: auto;
+      display: block;
+      margin: 1.25rem 0;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #ffffff;
+      padding: 0.5rem;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.88em;
+      background: var(--code-bg);
+      padding: 0.15em 0.35em;
+      border-radius: 4px;
+    }
+    pre {
+      background: var(--code-bg);
+      padding: 1rem;
+      border-radius: 8px;
+      overflow-x: auto;
+      border: 1px solid var(--border);
+    }
+    pre code { background: none; padding: 0; font-size: 0.85rem; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1.25rem 0;
+      font-size: 0.92rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.5rem 0.75rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-sidebar); font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.5rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: var(--accent-soft);
+      border-radius: 0 6px 6px 0;
+    }
+    @media (max-width: 860px) {
+      body { flex-direction: column; }
+      .sidebar { width: 100%; height: auto; position: static; border-right: none; border-bottom: 1px solid var(--border); }
+      main { padding: 1.5rem 1.25rem; }
+    }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="site-title" href="/grammar-of-graphics-rs/">gog (gog-rs)</a>
+    
+
+
+  
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/">Welcome to gog</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Getting started</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/getting-started/installation/">Installation</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/getting-started/quickstart-python/">Quickstart (Python)</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/getting-started/quickstart-rust/">Quickstart (Rust)</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Core concepts</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/concepts/layered-grammar/">The layered grammar</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/concepts/data-and-aesthetics/">Data and aesthetic mappings</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Python guide</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/layers-and-stats/">Layers: geoms and statistics</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/scales-and-colors/">Scales and color schemes</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/facets-and-coordinates/">Facets and coordinates</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/labels-and-themes/">Labels and themes</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/images-and-matrices/">Images, rasters, and matrices</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/figures/">Multi-plot figures</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/python-guide/output-and-notebooks/">Exporting, notebooks, and async</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Rust guide</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/rust-guide/overview/">Rust API guide</a>
+  
+
+  
+  
+
+  
+  
+    <div class="nav-group">Reference and internals</div>
+  
+
+  
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link" href="/grammar-of-graphics-rs/reference/troubleshooting/">Common errors and recipes</a>
+  
+
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <a class="nav-link active" href="/grammar-of-graphics-rs/architecture/">Architecture</a>
+  
+
+  
+  
+
+
+  </aside>
+  <main>
+    
+  <article>
+    <h1 id="architecture">Architecture</h1>
+<p>How the crate is organized and how a plot flows through it. Read
+<a href="/grammar-of-graphics-rs/getting-started/quickstart-python/">Quickstart (Python)</a> or the
+<a href="/grammar-of-graphics-rs/rust-guide/overview/">Rust API guide</a> first if you only want to use the
+library; this document is for changing it.</p>
+<h2 id="the-one-invariant-the-pipeline-order">The one invariant: the pipeline order</h2>
+<p><code>src/build.rs</code> (<code>build()</code>) compiles a <code>PlotSpec</code> into a <code>BuiltPlot</code> in a fixed
+order (paper §2.2):</p>
+<ol>
+<li>materialize mapped columns per layer</li>
+<li>scale transform</li>
+<li>facet split</li>
+<li>stat (per facet subset)</li>
+<li>global scale training (across all layers and panels)</li>
+<li>scale mapping</li>
+<li>position adjustment</li>
+</ol>
+<p>The coordinate transform is step 8 and runs at render time (paper
+§6.3), which is why <code>coord_log</code> curves straight geoms while
+<code>scale_x_log10</code> reshapes the data before statistics. Behavior changes
+belong in the stage that owns them; adding a stat transform at draw
+time, for example, would contradict stage 4.</p>
+<p>The compiler also resolves the paper&rsquo;s hierarchy of defaults (§4):
+layers inherit the plot mapping per aesthetic, geoms get default stats
+(a histogram gets <code>bin</code>), and unmapped y defaults to
+<code>after_stat(&quot;count&quot;)</code> for bars and histograms (<code>src/build.rs</code>).</p>
+<h2 id="module-map">Module map</h2>
+<table>
+	<thead>
+			<tr>
+					<th>Module</th>
+					<th>Owns</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td><code>src/data.rs</code></td>
+					<td>Columnar <code>Data</code> (Float/Int/Str/Bool/Ordered), missing masks, Arrow import (<code>Data::from_record_batch</code>, <code>Column::from_arrow</code>)</td>
+			</tr>
+			<tr>
+					<td><code>src/mapping.rs</code></td>
+					<td><code>Aesthetic</code>, <code>Mapping</code> with merge rules, <code>AesSpec</code> (column, constant, after-stat), <code>Value</code></td>
+			</tr>
+			<tr>
+					<td><code>src/scale.rs</code>, <code>src/scale/</code></td>
+					<td>Transform, train, map; palettes (HCL, hues, manual, named colormaps via prismatica); breaks, labels, limits</td>
+			</tr>
+			<tr>
+					<td><code>src/stat.rs</code>, <code>src/stat/</code></td>
+					<td>The paper&rsquo;s Table 7 statistics and <code>StatParams</code></td>
+			</tr>
+			<tr>
+					<td><code>src/geom.rs</code></td>
+					<td><code>GeomKind</code> classification and <code>Geom</code></td>
+			</tr>
+			<tr>
+					<td><code>src/position.rs</code></td>
+					<td>identity, stack, dodge, jitter</td>
+			</tr>
+			<tr>
+					<td><code>src/coord.rs</code></td>
+					<td><code>Coord</code>: Cartesian, Polar, SemiLog; <code>ThetaAxis</code></td>
+			</tr>
+			<tr>
+					<td><code>src/facet.rs</code></td>
+					<td><code>Facet</code>: None, Wrap, Grid</td>
+			</tr>
+			<tr>
+					<td><code>src/layer.rs</code></td>
+					<td><code>Layer</code>: geom, optional stat, stat params, per-layer mapping and data</td>
+			</tr>
+			<tr>
+					<td><code>src/build.rs</code>, <code>src/build/</code></td>
+					<td>The compiler: pipeline, defaults, validation, <code>BuiltPlot</code></td>
+			</tr>
+			<tr>
+					<td><code>src/render.rs</code>, <code>src/render/</code></td>
+					<td>SVG, PNG, and PDF renderers over plotters, legends (<code>draw_legends</code>), image embedding</td>
+			</tr>
+			<tr>
+					<td><code>src/figure.rs</code>, <code>src/figure/</code></td>
+					<td><code>FigureSpec</code> composition, subplot layout, <code>gather_scales</code></td>
+			</tr>
+			<tr>
+					<td><code>src/error.rs</code></td>
+					<td><code>GogError</code> variants: Data, Spec, UnknownVariable, Scale, Render</td>
+			</tr>
+			<tr>
+					<td><code>src/lib.rs</code></td>
+					<td>Module declarations</td>
+			</tr>
+			<tr>
+					<td><code>src/python/mod.rs</code>, <code>src/python/</code></td>
+					<td>PyO3 bindings (behind the <code>python</code> feature)</td>
+			</tr>
+	</tbody>
+</table>
+<p>Dependencies worth knowing (<code>Cargo.toml</code>): plotters draws, arrow crates
+carry the data, the <code>image</code> crate decodes bitmaps, prismatica supplies
+the named colormaps and qualitative palettes, and plotters-svg&rsquo;s <code>image</code>
+feature embeds bitmaps directly in SVG instead of per-pixel fallbacks.</p>
+<h2 id="srcbuildrs-is-a-module-not-a-cargo-build-script">src/build.rs is a module, not a Cargo build script</h2>
+<p>The filename collides with Cargo&rsquo;s build-script convention, but the
+crate compiles it as an ordinary module: Cargo.toml declares no
+<code>build</code> key and no build-dependencies. Do not rename it and do not add
+a build script.</p>
+<h2 id="the-python-binding-pattern">The Python binding pattern</h2>
+<p>The public package is plain Python re-exporting compiled-class wrappers
+(<code>python/gog/__init__.py</code>, <code>_plot.py</code>, <code>_figure.py</code>, <code>_theme.py</code>):</p>
+<ul>
+<li><code>gog.Plot</code> holds a <code>gog._native.Plot</code> and delegates every method;
+<code>ggplot()</code>, <code>aes()</code> and <code>after_stat()</code> are thin functions over the
+native constructors;</li>
+<li><code>python/gog/_native.pyi</code> stubs the compiled classes, and a
+<code>py.typed</code> marker ships the types;</li>
+<li><code>src/python/mod.rs</code> maps <code>GogError</code> to exceptions: Render becomes
+<code>RuntimeError</code>, the rest become <code>ValueError</code>.</li>
+</ul>
+<p>Three tests keep the surface honest (tests/test_python_api.py):
+<code>test_stub_covers_every_plot_method</code> fails when a native binding lacks
+a stub, <code>test_every_binding_documented</code> fails when a binding lacks a
+docstring, and <code>test_public_api_is_documented_python</code> pins the wrapper
+layer. Adding a method means touching all four places: the binding,
+the wrapper, the stub, and a test.</p>
+<h2 id="adding-a-geom-end-to-end">Adding a geom end to end</h2>
+<p>A new geom touches, in this order:</p>
+<ol>
+<li><code>src/geom.rs</code>: add the <code>GeomKind</code> variant;</li>
+<li><code>src/stat.rs</code>: a stat if the geom needs computed columns, plus
+<code>StatParams</code> fields for its parameters;</li>
+<li><code>src/build.rs</code>: defaults (stat resolution, required aesthetics,
+mapping fixes) and validation, with inline unit tests;</li>
+<li><code>src/render.rs</code>: the draw path, including the legend key glyph;</li>
+<li><code>src/python/mod.rs</code>: the <code>Plot</code> binding;</li>
+<li><code>python/gog/__init__.py</code> and <code>python/gog/_native.pyi</code>: wrapper and
+stub with docstrings;</li>
+<li><code>tests/test_python_api.py</code>: coverage and behavior tests;</li>
+<li><code>CHANGELOG.md</code>: an entry under Unreleased.</li>
+</ol>
+<p>Run the full verification pass afterwards (AGENTS.md lists it).</p>
+<h2 id="tests">Tests</h2>
+<ul>
+<li>Rust unit tests are inline in each module (<code>#[cfg(test)]</code> or <code>tests.rs</code> submodules);</li>
+<li><code>tests/perf_1m_rows.rs</code> is the release performance gate: a 1M-row
+Arrow table through convert, build, and PNG with a 1 s budget;</li>
+<li><code>tests/test_python_api.py</code> is the Python API suite (stdlib unittest,
+pytest-compatible) and needs <code>maturin develop</code> first;</li>
+<li><code>examples/gallery.rs</code> and <code>python/gog/gallery.py</code> render the paper&rsquo;s
+running examples; they double as compile and render smoke tests.</li>
+</ul>
+<h2 id="changelog-practice">CHANGELOG practice</h2>
+<p>User-visible changes get an entry under <code>## Unreleased</code> in
+CHANGELOG.md, grouped under the headings already in use (grammar core,
+rendering, Python bindings, &hellip;). The file describes what the system
+does now, entry by entry; git history stays in git.</p>
+
+  </article>
+
+  </main>
+</body>
+</html>
