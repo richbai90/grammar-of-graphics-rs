@@ -1,6 +1,6 @@
 # gog-rs
 
-A layered grammar of graphics plotting engine (Rust) with Python bindings —
+A layered grammar of graphics plotting engine (Rust) with Python bindings:
 a direct implementation of Leland Wilkinson's [*The Grammar of
 Graphics*](https://www.springer.com/gp/book/9780387245447), second edition,
 in the spirit of ggplot2's declarative specification language.
@@ -11,10 +11,21 @@ component algebra, §3.1.2's eleven statistics, §4's hierarchy of defaults,
 `resources/A Layered Grammar of Graphics.txt` and is the source of truth
 for the semantics.
 
+## Documentation
+
+User documentation is organized as a GitBook in [`docs/`](docs/README.md) (see [`docs/SUMMARY.md`](docs/SUMMARY.md) for the full table of contents):
+
+- [Installation](docs/getting-started/installation.md)
+- [Quickstart (Python)](docs/getting-started/quickstart-python.md) & [Quickstart (Rust)](docs/getting-started/quickstart-rust.md)
+- [The layered grammar](docs/concepts/layered-grammar.md) & [Data and aesthetic mappings](docs/concepts/data-and-aesthetics.md)
+- [Python guide](docs/python-guide/layers-and-stats.md) (layers, scales & color schemes, facets, themes, images/matrices, figures, export & async)
+- [Rust API guide](docs/rust-guide/overview.md)
+- [Common errors and recipes](docs/reference/troubleshooting.md) & [Architecture](docs/architecture.md)
+
 ## Features
 
 - **Declarative specs**: data + mappings + layers of (geom, stat, position),
-  one scale per aesthetic, a coordinate system, a facet spec — compiled by
+  one scale per aesthetic, a coordinate system, and a facet spec, compiled by
   `build.rs` exactly in the paper's pipeline order: materialize → scale
   transform → facet split → stat → global scale training → scale mapping →
   position adjustment → draw-time coord transform.
@@ -28,14 +39,14 @@ for the semantics.
   limits and expansion.
 - **Geoms**: point, text, path, line, polygon, bar, histogram, boxplot,
   errorbar, ribbon, tile/raster (heatmap cells with stat extents, discrete
-  slot or inferred-grid widths), image (per-row image stamps) —
+  slot or inferred-grid widths), image (per-row image stamps), with
   location-based interval rendering so bars work in Cartesian and polar
   coordinates alike.
 - **Images**: image annotations spanning data-space rectangles
   (`annotate_image`), drawn under every layer in each panel, embedded
-  directly in SVG output; imshow-style rasters —
-  `ggplot(two_d_array).geom_raster()` and true-color
-  `geom_raster(image=rgb)` — with pixel-grid axes, `origin=` handling,
+  directly in SVG output; imshow-style rasters
+  (`ggplot(two_d_array).geom_raster()` and true-color
+  `geom_raster(image=rgb)`) with pixel-grid axes, `origin=` handling,
   and offscreen-rasterized SVG so image-sized grids stay small.
 - **Color schemes**: named scientific colormaps (matplotlib's
   viridis/magma/plasma/inferno/cividis plus 40 Crameri maps, via the
@@ -52,7 +63,7 @@ for the semantics.
 - **Facets**: `facet_wrap` and `facet_grid` (level-count layout, grid
   strips, global scale training across panels).
 - **Coordinates**: Cartesian, polar (`theta="y"` pies, `theta="x"`
-  bullseyes — expansion is dropped so pies span the full radius), and
+  bullseyes; expansion is dropped so pies span the full radius), and
   draw-time log coords that curve straight geoms (§6.3).
 - **Renderers**: SVG (plotters) and PNG (manual pixel fast path for very
   large scatters), legends whose keys respond to the geoms used (Fig. 7).
@@ -86,7 +97,7 @@ let spec = PlotSpec {
     layers: vec![Layer::new(Geom::new(GeomKind::Point))],
     ..PlotSpec::default()
 };
-let png = render_png(&build(&spec).unwrap()).unwrap();
+let png = render_png(&build(&spec).unwrap(), 96).unwrap();
 ```
 
 Run the full gallery (the paper's Fig. 3, 10, 13 and the §5 Minard
@@ -153,10 +164,18 @@ Run the Python gallery:
 python python/gog/gallery.py gallery_py/
 ```
 
+| Minard's march (multi-layer) | Multi-plot figure (`gather_scales`) |
+|---|---|
+| ![Minard's march rendered with gog](python/gallery/fig12_minard.svg) | ![Multi-plot figure with shared fill scale](python/gallery/tour_figure.svg) |
+
+| Correlation matrix (`geom_matrix`) | Polar pie (`coord_polar`) |
+|---|---|
+| ![Correlation matrix with percentage labels](python/gallery/tour_matrix_correlation.svg) | ![Pie chart built from stacked bars and polar coordinates](python/gallery/tour_pie.svg) |
+
 ## Editor support
 
 The public API (`Plot`, `aes`, `after_stat`, `ggplot`) is plain,
-documented Python wrapping the compiled module — every editor shows the
+documented Python wrapping the compiled module, so every editor shows the
 docstrings by reading the source, no binary inspection needed. Type
 stubs for the compiled `gog._native` classes live in
 `python/gog/_native.pyi` with a PEP 561 `py.typed` marker.
@@ -166,11 +185,11 @@ environment:
 
 - **VS Code / Pylance**: `.vscode/settings.json` in this repo pins the
   interpreter to `.venv/bin/python` and adds `python/` to the analysis
-  path — nothing to do.
+  path; nothing else to configure.
 - **nvim + pyright / basedpyright**: `[tool.pyright]` in
   `pyproject.toml` points pyright at `.venv` and the `python/` source
   dir. Pyright does not execute `.pth` files, so the editable install's
-  source path must be declared there — that is what makes hover
+  source path must be declared there, which is what makes hover
   documentation resolve.
 - **nvim + python-lsp (pylsp/jedi)**: pylsp serves docs from the Python
   it runs under, which is usually the system python where `gog` is not
@@ -195,7 +214,7 @@ environment:
 ## Development
 
 ```sh
-cargo test                 # unit + integration tests (79+)
+cargo test                 # unit + integration tests
 cargo test --release --test perf_1m_rows   # the performance gate
 cargo clippy --all-features && cargo fmt --check
 maturin develop            # build + install the Python module
@@ -204,19 +223,14 @@ python -m unittest tests.test_python_api   # Python API tests
 
 ## Layout
 
-- `src/data.rs` — columnar data (Float/Int/Str/Bool/Ordered) with missing
+- `src/data.rs`: columnar data (Float/Int/Str/Bool/Ordered) with missing
   masks, Arrow import (incl. dictionary/datetime casting)
-- `src/mapping.rs` — aesthetics, `aes` specs, after-stat references
-- `src/scale.rs` — transform/train/map scales, palettes, breaks, guides
-- `src/stat.rs` — Table 7 statistics
+- `src/mapping.rs`: aesthetics, `aes` specs, after-stat references
+- `src/scale.rs`: transform/train/map scales, palettes, breaks, guides
+- `src/stat.rs`: Table 7 statistics
 - `src/geom.rs`, `src/position.rs`, `src/coord.rs`, `src/facet.rs`,
-  `src/layer.rs` — the remaining grammar components
-- `src/build.rs` — the plot compiler (the paper's pipeline)
-- `src/render.rs` — SVG/PNG renderers over plotters
-- `src/python/mod.rs` — PyO3 bindings
-- `examples/gallery.rs`, `python/gog/gallery.py` — the gallery
-
-## Status
-
-Milestones M0–M6 from `.kilo/plans/1796248507732-rust-ggplot-python.md`
-are complete; see `CHANGELOG.md`.
+  `src/layer.rs`: the remaining grammar components
+- `src/build.rs`: the plot compiler (the paper's pipeline)
+- `src/render.rs`: SVG/PNG/PDF renderers over plotters
+- `src/python/mod.rs`: PyO3 bindings
+- `examples/gallery.rs`, `python/gog/gallery.py`: the gallery

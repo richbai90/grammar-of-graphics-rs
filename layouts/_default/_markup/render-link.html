@@ -1,0 +1,29 @@
+{{- $dest := .Destination -}}
+{{- if or (hasPrefix $dest "http://") (hasPrefix $dest "https://") (hasPrefix $dest "#") (hasPrefix $dest "mailto:") -}}
+  <a href="{{ $dest | safeURL }}">{{ .Text | safeHTML }}</a>
+{{- else -}}
+  {{- $parts := split $dest "#" -}}
+  {{- $path := index $parts 0 -}}
+  {{- $frag := "" -}}
+  {{- if gt (len $parts) 1 -}}
+    {{- $frag = printf "#%s" (index $parts 1) -}}
+  {{- end -}}
+  {{- if or (eq $path "README.md") (hasSuffix $path "/README.md") -}}
+    <a href="{{ "/" | relURL }}{{ $frag }}">{{ .Text | safeHTML }}</a>
+  {{- else if hasSuffix $path ".md" -}}
+    {{- $dir := "" -}}
+    {{- with .Page.File -}}
+      {{- $dir = .Dir -}}
+    {{- end -}}
+    {{- $joined := $path -}}
+    {{- if and $dir (not (hasPrefix $path "/")) -}}
+      {{- $joined = path.Join $dir $path -}}
+    {{- end -}}
+    {{- $clean := path.Clean $joined -}}
+    {{- $clean = strings.TrimPrefix "/" $clean -}}
+    {{- $clean = strings.TrimSuffix ".md" $clean -}}
+    <a href="{{ printf "/%s/" ($clean | lower) | relURL }}{{ $frag }}">{{ .Text | safeHTML }}</a>
+  {{- else -}}
+    <a href="{{ $dest | safeURL }}">{{ .Text | safeHTML }}</a>
+  {{- end -}}
+{{- end -}}

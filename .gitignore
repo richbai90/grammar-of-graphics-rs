@@ -225,3 +225,7 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
+
+# Hugo build output
+public/
+.hugo_build.lock

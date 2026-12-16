@@ -1,0 +1,17 @@
+{{ $current := .RelPermalink }}
+{{ $summary := readFile "docs/SUMMARY.md" }}
+{{ range split $summary "\n" }}
+  {{ $line := trim . " \r\t" }}
+  {{ if hasPrefix $line "## " }}
+    <div class="nav-group">{{ strings.TrimPrefix "## " $line }}</div>
+  {{ else if hasPrefix $line "* [" }}
+    {{ $title := replaceRE `^\* \[([^\]]+)\]\(([^)]+)\)$` "$1" $line }}
+    {{ $target := replaceRE `^\* \[([^\]]+)\]\(([^)]+)\)$` "$2" $line }}
+    {{ $url := "/" }}
+    {{ if ne $target "README.md" }}
+      {{ $clean := strings.TrimSuffix ".md" $target }}
+      {{ $url = printf "/%s/" $clean | lower }}
+    {{ end }}
+    <a class="nav-link{{ if eq $current $url }} active{{ end }}" href="{{ $url | relURL }}">{{ $title }}</a>
+  {{ end }}
+{{ end }}

@@ -1,0 +1,48 @@
+<svg width="800" height="600" viewBox="0 0 800 600" xmlns="http://www.w3.org/2000/svg">
+<rect x="0" y="0" width="800" height="600" opacity="1" fill="#FFFFFF" stroke="none"/>
+<rect x="100" y="27" width="682" height="499" opacity="1" fill="#EBF0F5" stroke="none"/>
+<rect x="131" y="27" width="1" height="499" opacity="1" fill="none" stroke="#FFFFFF"/>
+<rect x="286" y="27" width="1" height="499" opacity="1" fill="none" stroke="#FFFFFF"/>
+<rect x="442" y="27" width="1" height="499" opacity="1" fill="none" stroke="#FFFFFF"/>
+<rect x="598" y="27" width="1" height="499" opacity="1" fill="none" stroke="#FFFFFF"/>
+<rect x="100" y="390" width="682" height="1" opacity="1" fill="none" stroke="#FFFFFF"/>
+<rect x="100" y="277" width="682" height="1" opacity="1" fill="none" stroke="#FFFFFF"/>
+<rect x="100" y="164" width="682" height="1" opacity="1" fill="none" stroke="#FFFFFF"/>
+<polyline fill="none" opacity="1" stroke="#595959" stroke-width="2" points="131,277 134,270 137,263 140,256 143,248 146,241 149,234 152,227 155,220 159,213 162,207 165,200 168,193 171,187 174,180 177,174 180,167 183,161 187,155 190,149 193,143 196,137 199,132 202,126 205,121 208,116 212,111 215,106 218,102 221,97 224,93 227,89 230,85 233,81 236,78 240,74 243,71 246,68 249,66 252,63 255,61 258,59 261,57 264,55 268,54 271,53 274,52 277,51 280,51 283,50 286,50 289,50 293,51 296,51 299,52 302,53 305,55 308,56 311,58 314,60 317,62 321,64 324,67 327,70 330,73 333,76 336,79 339,83 342,87 345,91 349,95 352,99 355,104 358,108 361,113 364,118 367,124 370,129 374,134 377,140 380,146 383,152 386,158 389,164 392,170 395,176 398,183 402,189 405,196 408,203 411,210 414,217 417,223 420,230 423,237 426,245 430,252 433,259 436,266 439,273 442,280 445,287 448,295 451,302 455,309 458,316 461,323 464,330 467,337 470,344 473,350 476,357 479,364 483,370 486,377 489,383 492,390 495,396 498,402 501,408 504,413 507,419 511,425 514,430 517,435 520,440 523,445 526,450 529,454 532,459 536,463 539,467 542,471 545,474 548,478 551,481 554,484 557,487 560,489 564,492 567,494 570,496 573,498 576,499 579,501 582,502 585,503 588,503 592,504 595,504 598,504 601,504 604,503 607,502 610,501 613,500 617,499 620,497 623,495 626,493 629,491 632,489 635,486 638,483 641,480 645,477 648,473 651,469 654,466 657,461 660,457 663,453 666,448 669,443 673,438 676,433 679,428 682,423 685,417 688,411 691,406 694,400 698,394 701,387 704,381 707,375 710,368 713,362 716,355 719,348 722,341 726,334 729,327 732,320 735,313 738,306 741,299 744,292 747,285 751,278 "/>
+<rect x="100" y="526" width="682" height="1" opacity="1" fill="#000000" stroke="none"/>
+<rect x="99" y="27" width="1" height="499" opacity="1" fill="#000000" stroke="none"/>
+<text x="131" y="532" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
+0
+</text>
+<rect x="130" y="526" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
+<text x="286" y="532" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
+50
+</text>
+<rect x="285" y="526" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
+<text x="442" y="532" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
+100
+</text>
+<rect x="441" y="526" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
+<text x="598" y="532" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
+150
+</text>
+<rect x="597" y="526" width="2" height="4" opacity="1" fill="#000000" stroke="none"/>
+<text x="441" y="552" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="10.483870967741936" opacity="1" fill="#000000">
+index
+</text>
+<text x="94" y="390" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
+-0.5
+</text>
+<rect x="96" y="389" width="4" height="2" opacity="1" fill="#000000" stroke="none"/>
+<text x="94" y="277" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
+0
+</text>
+<rect x="96" y="276" width="4" height="2" opacity="1" fill="#000000" stroke="none"/>
+<text x="94" y="164" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="8.870967741935484" opacity="1" fill="#000000">
+0.5
+</text>
+<rect x="96" y="163" width="4" height="2" opacity="1" fill="#000000" stroke="none"/>
+<text x="44" y="276" dy="0.5ex" text-anchor="middle" font-family="sans-serif" font-size="10.483870967741936" opacity="1" fill="#000000">
+value
+</text>
+</svg>

@@ -73,6 +73,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 `build(&spec)` returns a `BuiltPlot`. Rendering a `BuiltPlot` is pure and repeatable, so you can compile once and emit SVG, PNG (at multiple DPIs), and PDF from the same compiled plot.
 
+![Faceted scatter plot rendered from Rust PlotSpec](../assets/quickstart_rust.svg)
+
 ## Next steps
 
 See the [Rust API guide](../rust-guide/overview.md) for Arrow `RecordBatch` ingestion, custom scales and palettes, themes, `FigureSpec` composition, and error handling.

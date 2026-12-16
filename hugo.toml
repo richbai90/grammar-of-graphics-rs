@@ -1,0 +1,22 @@
+baseURL = "/"
+locale = "en-us"
+title = "gog (gog-rs)"
+publishDir = "public"
+ignoreFiles = ["SUMMARY\\.md$", "^assets/"]
+
+[markup]
+  [markup.goldmark]
+    [markup.goldmark.renderer]
+      unsafe = true
+  [markup.highlight]
+    style = "github"
+    noClasses = false
+
+[module]
+  [[module.mounts]]
+    source = "docs"
+    target = "content"
+    files = ["**", "!assets/**", "!SUMMARY.md"]
+  [[module.mounts]]
+    source = "docs/assets"
+    target = "static/assets"

@@ -23,6 +23,8 @@ df = {
 
 `save()` writes SVG for a `.svg` path, vector PDF for a `.pdf` path, and PNG for everything else.
 
+![Basic scatter plot](../assets/quickstart_scatter.svg)
+
 ## 2. Add color, a log scale, and facets
 
 Chain additional grammar components onto the same plot. Here we color by group, apply a base-10 log transform to the x-axis, pick a named qualitative palette, and split the plot into one panel per group:
@@ -48,6 +50,8 @@ df = {
     .save("grouped.svg", width=800, height=450)
 )
 ```
+
+![Grouped scatter plot with log10 x-axis, trend lines, and facets](../assets/quickstart_grouped.svg)
 
 ## 3. Reuse partial specs
 
@@ -75,6 +79,10 @@ ggplot(signal).geom_line().save("signal.png")
 # Or plot its distribution by referencing the generated "value" column:
 ggplot(signal, aes(x="value")).geom_histogram(bins=20).save("hist.png")
 ```
+
+| 1-D line plot (`geom_line`) | Value distribution (`geom_histogram`) |
+|---|---|
+| ![1-D sine wave line plot](../assets/quickstart_signal.svg) | ![Histogram of sine wave values](../assets/quickstart_hist.svg) |
 
 Passing a 2-D NumPy array to `ggplot(arr).geom_raster()` renders it like `matplotlib.pyplot.imshow` (row 0 at the top, value mapped to fill).
 
