@@ -54,7 +54,18 @@ def _(aes, after_stat, continuous, ggplot, rng):
             tick_label_margin=15,
             background=None,
         )
-    ).save("test.png", dpi=400)
+    )
+
+
+@app.cell
+def _(ggplot, rng):
+    line = rng.rayleigh(size=400)
+
+    (
+        ggplot(line)
+        .geom_line()
+        .scale_color_manual({"value": (0.5, 0.2, 0.3)})
+    )
 
 
 if __name__ == "__main__":
