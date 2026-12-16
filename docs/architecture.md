@@ -1,16 +1,14 @@
 # Architecture
 
 How the crate is organized and how a plot flows through it. Read
-python-usage.md or rust-usage.md first if you only want to use the
+[Quickstart (Python)](getting-started/quickstart-python.md) or the
+[Rust API guide](rust-guide/overview.md) first if you only want to use the
 library; this document is for changing it.
-
-Claims cite the files they describe (checks dated 2026-12-10, commit
-99c8eb5).
 
 ## The one invariant: the pipeline order
 
-`src/build.rs` compiles a `PlotSpec` into a `BuiltPlot` in a fixed
-order (src/build.rs:276, paper §2.2):
+`src/build.rs` (`build()`) compiles a `PlotSpec` into a `BuiltPlot` in a fixed
+order (paper §2.2):
 
 1. materialize mapped columns per layer
 2. scale transform
@@ -29,7 +27,7 @@ time, for example, would contradict stage 4.
 The compiler also resolves the paper's hierarchy of defaults (§4):
 layers inherit the plot mapping per aesthetic, geoms get default stats
 (a histogram gets `bin`), and unmapped y defaults to
-`after_stat("count")` for bars and histograms (src/build.rs:294).
+`after_stat("count")` for bars and histograms (`src/build.rs`).
 
 ## Module map
 
@@ -37,24 +35,24 @@ layers inherit the plot mapping per aesthetic, geoms get default stats
 |---|---|
 | `src/data.rs` | Columnar `Data` (Float/Int/Str/Bool/Ordered), missing masks, Arrow import (`Data::from_record_batch`, `Column::from_arrow`) |
 | `src/mapping.rs` | `Aesthetic`, `Mapping` with merge rules, `AesSpec` (column, constant, after-stat), `Value` |
-| `src/scale.rs` | Transform, train, map; palettes (HCL, hues, manual, named colormaps via prismatica); breaks, labels, limits |
-| `src/stat.rs` | The paper's Table 7 statistics and `StatParams` |
+| `src/scale.rs`, `src/scale/` | Transform, train, map; palettes (HCL, hues, manual, named colormaps via prismatica); breaks, labels, limits |
+| `src/stat.rs`, `src/stat/` | The paper's Table 7 statistics and `StatParams` |
 | `src/geom.rs` | `GeomKind` classification and `Geom` |
 | `src/position.rs` | identity, stack, dodge, jitter |
 | `src/coord.rs` | `Coord`: Cartesian, Polar, SemiLog; `ThetaAxis` |
 | `src/facet.rs` | `Facet`: None, Wrap, Grid |
 | `src/layer.rs` | `Layer`: geom, optional stat, stat params, per-layer mapping and data |
-| `src/build.rs` | The compiler: pipeline, defaults, validation, `BuiltPlot` |
-| `src/render.rs` | SVG and PNG renderers over plotters, legends (`draw_legends`), image embedding |
-| `src/figure.rs` | `FigureSpec` composition, subplot layout, `gather_scales` |
+| `src/build.rs`, `src/build/` | The compiler: pipeline, defaults, validation, `BuiltPlot` |
+| `src/render.rs`, `src/render/` | SVG, PNG, and PDF renderers over plotters, legends (`draw_legends`), image embedding |
+| `src/figure.rs`, `src/figure/` | `FigureSpec` composition, subplot layout, `gather_scales` |
 | `src/error.rs` | `GogError` variants: Data, Spec, UnknownVariable, Scale, Render |
 | `src/lib.rs` | Module declarations |
-| `src/python/mod.rs` | PyO3 bindings (behind the `python` feature) |
+| `src/python/mod.rs`, `src/python/` | PyO3 bindings (behind the `python` feature) |
 
-Dependencies worth knowing (Cargo.toml): plotters draws, arrow crates
+Dependencies worth knowing (`Cargo.toml`): plotters draws, arrow crates
 carry the data, the `image` crate decodes bitmaps, prismatica supplies
-the 48 named colormaps, and plotters-svg's `image` feature is what
-embeds bitmaps directly in SVG instead of per-pixel fallbacks.
+the named colormaps and qualitative palettes, and plotters-svg's `image`
+feature embeds bitmaps directly in SVG instead of per-pixel fallbacks.
 
 ## src/build.rs is a module, not a Cargo build script
 
@@ -65,8 +63,8 @@ a build script.
 
 ## The Python binding pattern
 
-The public package is plain Python wrapping compiled classes
-(python/gog/__init__.py):
+The public package is plain Python re-exporting compiled-class wrappers
+(`python/gog/__init__.py`, `_plot.py`, `_figure.py`, `_theme.py`):
 
 - `gog.Plot` holds a `gog._native.Plot` and delegates every method;
   `ggplot()`, `aes()` and `after_stat()` are thin functions over the
@@ -103,14 +101,11 @@ Run the full verification pass afterwards (AGENTS.md lists it).
 
 ## Tests
 
-- Rust unit tests are inline in each module (`#[cfg(test)]`; scale.rs
-  carries 22, stat.rs 20, build.rs 18, render.rs 12, data.rs 10, the
-  rest fewer), counted by `cargo test` at 103 on 2026-12-10;
+- Rust unit tests are inline in each module (`#[cfg(test)]` or `tests.rs` submodules);
 - `tests/perf_1m_rows.rs` is the release performance gate: a 1M-row
-  Arrow table through convert, build and PNG with a 1 s budget (measured
-  0.49 s at commit 99c8eb5 on the development machine);
-- `tests/test_python_api.py` is the Python API suite (68 tests,
-  stdlib unittest, pytest-compatible) and needs `maturin develop` first;
+  Arrow table through convert, build, and PNG with a 1 s budget;
+- `tests/test_python_api.py` is the Python API suite (stdlib unittest,
+  pytest-compatible) and needs `maturin develop` first;
 - `examples/gallery.rs` and `python/gog/gallery.py` render the paper's
   running examples; they double as compile and render smoke tests.
 
