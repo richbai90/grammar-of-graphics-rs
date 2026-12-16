@@ -1,5 +1,5 @@
 {{- $src := .Destination -}}
 {{- if strings.Contains $src "assets/" -}}
-  {{- $src = replaceRE `^(\.\./)*assets/` "/assets/" $src -}}
+  {{- $src = replaceRE `^(\.\./)*assets/` "assets/" $src -}}
 {{- end -}}
 <img src="{{ $src | relURL }}" alt="{{ .Text }}"{{ with .Title }} title="{{ . }}"{{ end }}>

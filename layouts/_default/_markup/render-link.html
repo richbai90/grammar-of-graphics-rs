@@ -9,7 +9,7 @@
     {{- $frag = printf "#%s" (index $parts 1) -}}
   {{- end -}}
   {{- if or (eq $path "README.md") (hasSuffix $path "/README.md") -}}
-    <a href="{{ "/" | relURL }}{{ $frag }}">{{ .Text | safeHTML }}</a>
+    <a href="{{ "" | relURL }}{{ $frag }}">{{ .Text | safeHTML }}</a>
   {{- else if hasSuffix $path ".md" -}}
     {{- $dir := "" -}}
     {{- with .Page.File -}}
@@ -22,7 +22,7 @@
     {{- $clean := path.Clean $joined -}}
     {{- $clean = strings.TrimPrefix "/" $clean -}}
     {{- $clean = strings.TrimSuffix ".md" $clean -}}
-    <a href="{{ printf "/%s/" ($clean | lower) | relURL }}{{ $frag }}">{{ .Text | safeHTML }}</a>
+    <a href="{{ printf "%s/" ($clean | lower) | relURL }}{{ $frag }}">{{ .Text | safeHTML }}</a>
   {{- else -}}
     <a href="{{ $dest | safeURL }}">{{ .Text | safeHTML }}</a>
   {{- end -}}
